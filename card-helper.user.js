@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.7.3
+// @version      1.7.4
 // @author       Choyi
-// @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、手选作者/UID/单卡归夹与收藏夹整理、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
+// @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色标签归夹与收藏夹整理、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
 // @match        https://chat.mufy.ai/*
@@ -30,10 +30,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV173';
+  const HOOK_FLAG = '__cmhNetworkHookedV174';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.7.3';
+    : '1.7.4';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -70,6 +70,16 @@
   const DIAG_LOG_MAX = 160;
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
+    {
+      version: '1.7.4',
+      date: '2026-12-03',
+      added: [
+        '「按角色或标签查询」与「未归夹卡片」中的作者 UID 标签统一支持点击自动复制并跳转至「按UID查询」',
+        '收藏整理导航改名为「按作者查询」「按UID查询」「按角色或标签查询」',
+        '支持多个标签用空格隔开组合筛选，输入框内已标注提示，点击多个标签可自动空格叠加',
+      ],
+      fixed: [],
+    },
     {
       version: '1.7.3',
       date: '2026-12-03',
@@ -2931,9 +2941,12 @@
 
   function getSingleSearchMatches() {
     const q = String(state.orgSingleQuery || '').trim();
+    const directId = extractRoleIdFromInput(q);
     const map = new Map();
     for (const r of state.orgSingleRemoteResults) {
-      map.set(r.id, r);
+      if (!q || (directId && r.id === directId) || matchesSearch(r, q)) {
+        map.set(r.id, r);
+      }
     }
     if (q) {
       for (const r of state.roles) {
@@ -3465,7 +3478,7 @@
     if (!uid) return;
     if (autoCopy) {
       void copyToClipboard(uid).then((ok) => {
-        showToast(ok ? `已复制作者 UID 并跳转查卡` : '正在跳转按 UID 查卡...', 'ok');
+        showToast(ok ? '已复制作者 UID 并跳转至「按UID查询」' : '正在跳转至「按UID查询」...', 'ok');
       });
     }
     state.view = 'organize';
@@ -3496,11 +3509,24 @@
       : getRoleUrl(r);
   }
 
+  function toggleTagTokenInQuery(rawQuery, tag) {
+    const cleanTag = String(tag || '').trim().replace(/^#+/, '');
+    if (!cleanTag) return String(rawQuery || '');
+    const targetToken = `#${cleanTag}`;
+    const targetLower = targetToken.toLocaleLowerCase('zh-CN');
+    const tokens = String(rawQuery || '').trim().split(/\s+/).filter(Boolean);
+    const exists = tokens.some((t) => t.toLocaleLowerCase('zh-CN') === targetLower);
+    const next = exists
+      ? tokens.filter((t) => t.toLocaleLowerCase('zh-CN') !== targetLower)
+      : [...tokens, targetToken];
+    return next.join(' ');
+  }
+
   function matchesSearch(role, rawQuery) {
     const q = String(rawQuery || '').trim().toLocaleLowerCase('zh-CN');
     if (!q) return true;
     const tagsLower = (role.tags || []).map((t) => String(t).toLocaleLowerCase('zh-CN'));
-    const tokens = q.split(/\s+/).filter(Boolean);
+    const tokens = q.split(/[\s,，、]+/).filter(Boolean);
     const mustTags = tokens.filter((t) => t.startsWith('#') && t.length > 1).map((t) => t.slice(1));
     const banTags = tokens.filter((t) => t.startsWith('-#') && t.length > 2).map((t) => t.slice(2));
 
@@ -4449,19 +4475,20 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
     /* 收藏整理顶部导航 */
     .cmh-org-nav {
-      display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
+      display: grid; grid-template-columns: repeat(20, 1fr); gap: 6px;
     }
     .cmh-org-tab {
-      grid-column: span 2;
+      grid-column: span 6;
       border: 1px solid rgba(255, 255, 255, 0.94); border-radius: 999px;
       background: rgba(255, 255, 255, 0.86); color: var(--oreo-sub);
-      padding: 6px 6px; font-size: 11.5px; font-weight: 700; line-height: 1.2;
+      padding: 6px 5px; font-size: 11px; font-weight: 700; line-height: 1.2;
       cursor: pointer; transition: all .15s ease;
       display: inline-flex; align-items: center; justify-content: center; gap: 4px;
       box-shadow: 0 2px 7px rgba(102, 124, 150, 0.06);
       white-space: nowrap;
     }
-    .cmh-org-tab.wide { grid-column: span 3; }
+    .cmh-org-tab.lg { grid-column: span 8; }
+    .cmh-org-tab.wide { grid-column: span 10; }
     .cmh-org-tab:hover { background: #ffffff; color: #567EB0; }
     .cmh-org-tab.active {
       background: var(--salt-grad); color: #ffffff; border-color: transparent;
@@ -4903,7 +4930,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ['侧边悬浮条', '拖动至屏幕左右边缘自动贴边，点击可展开或收起面板。'],
           ['角色总览×一键say hi', '扫描账号全部角色、检测链接与标签、筛选分类、后台静默打招呼及有效/失效归档。'],
           ['当前页收藏', '自动读取当前浏览页面的角色，支持只看未收藏、按作者分组及批量收藏。'],
-          ['收藏整理', '按作者 UID 分组归夹、按 UID 查公开角色、单卡搜索加夹、排查未归夹角色与收藏夹管理。'],
+          ['收藏整理', '按作者查询、按UID查询、按角色或标签查询、排查未归夹角色与收藏夹管理。'],
           ['日志 / 导出 / 缩放', '首页顶栏提供日志、说明、导出与一键调尺寸；也可拖动右下角自由缩放窗口。'],
           ['云端更新', '后台每 30 分钟自动检测新版，有新版时会弹出更新提示，也可手动点击检查更新。'],
         ],
@@ -4930,9 +4957,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       organize: {
         title: '收藏整理 · 说明',
         items: [
-          ['手选作者', '点击「扫描作者列表」按 UID 分组，选中作者与角色后可归入指定收藏夹或新建收藏夹。'],
-          ['按UID查卡', '粘贴作者 UID 查找名下公开角色，默认全选且仅收藏不入夹；选择目标夹后会补充尚未入夹的角色。'],
-          ['单卡搜索', '输入关键词筛选或粘贴角色链接/角色ID 点「查单卡」，勾选后加入目标收藏夹。'],
+          ['按作者查询', '点击「扫描作者列表」按 UID 分组，选中作者与角色后可归入指定收藏夹或新建收藏夹。'],
+          ['按UID查询', '粘贴作者 UID 查找名下公开角色，默认全选且仅收藏不入夹；选择目标夹后会补充尚未入夹的角色。'],
+          ['按角色或标签查询', '支持多个标签用空格隔开组合筛选（如 #校园 #纯爱），也可搜角色/作者或粘贴链接/ID 点「查单卡」加入目标收藏夹。'],
           ['未归夹卡片', '逐个核对收藏夹，找出未归入任何收藏夹的已收藏角色并批量归夹。'],
           ['收藏夹整理', '支持快速新增收藏夹、搜索夹名与夹内角色、筛选空夹及删除收藏夹（删夹不取消角色收藏）。'],
         ],
@@ -5455,7 +5482,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           </div>
         ` : ''}
         <div class="cmh-search-row">
-          <input type="search" class="cmh-input" id="cmh-search" placeholder="搜索角色、作者、UID、#标签 或 -#排除标签..." value="${escHtml(state.searchQuery)}">
+          <input type="search" class="cmh-input" id="cmh-search" placeholder="搜索角色/作者/UID，多标签空格隔开（如 #校园 #纯爱 -#虐）..." value="${escHtml(state.searchQuery)}">
         </div>
       `;
 
@@ -5610,9 +5637,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const orphanBadge = state.orphanScannedOnce ? ` (${state.orphanRoles.length})` : '';
       controlsEl.innerHTML = `
         <div class="cmh-org-nav">
-          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'pick' ? 'active' : ''}" data-org-sub="pick">手选作者</button>
-          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'uid' ? 'active' : ''}" data-org-sub="uid">按UID查卡</button>
-          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'single' ? 'active' : ''}" data-org-sub="single">单卡搜索</button>
+          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'pick' ? 'active' : ''}" data-org-sub="pick">按作者查询</button>
+          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'uid' ? 'active' : ''}" data-org-sub="uid">按UID查询</button>
+          <button type="button" class="cmh-org-tab lg ${state.orgSubTab === 'single' ? 'active' : ''}" data-org-sub="single">按角色或标签查询</button>
           <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'orphan' ? 'active' : ''}" data-org-sub="orphan">未归夹卡片${orphanBadge}</button>
           <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'folders' ? 'active' : ''}" data-org-sub="folders">收藏夹整理</button>
         </div>
@@ -5672,7 +5699,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <div class="cmh-menu-icon">${ico('folder')}</div>
             <div class="cmh-menu-info">
               <div class="cmh-menu-title">收藏整理</div>
-              <div class="cmh-menu-desc">手选作者/UID/单卡归夹、快速新增与删除收藏夹、搜索夹内角色</div>
+              <div class="cmh-menu-desc">按作者/UID/角色标签归夹、快速新增与删除收藏夹、搜索夹内角色</div>
             </div>
             <div class="cmh-menu-right">
               <span class="cmh-menu-badge">${state.orgFolders.length || '整理'}</span>
@@ -5829,8 +5856,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
                 <span style="font-size:12px;font-weight:700;color:#3E3431;">${escHtml(selectedGroup.authorName)}</span>
                 <div style="display:flex;gap:4px;">
-                  ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-copy-uid" title="复制完整 UID">UID:${escHtml(selectedGroup.authorId.slice(0, 8))} 📋</button>` : ''}
-                  ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-go-uid">查全部公开卡 ↗</button>` : ''}
+                  ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-copy-uid" title="点击复制完整 UID 并跳转按UID查询：${escHtml(selectedGroup.authorId)}">UID:${escHtml(selectedGroup.authorId.slice(0, 8))}</button>` : ''}
                 </div>
               </div>
               <div class="cmh-btn-row">
@@ -5918,12 +5944,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         renderMainList();
       };
 
-      listEl.querySelector('#org-copy-uid')?.addEventListener('click', async () => {
-        if (!selectedGroup?.authorId) return;
-        const ok = await copyToClipboard(selectedGroup.authorId);
-        showToast(ok ? `已复制 UID：${selectedGroup.authorId}` : '复制失败', ok ? 'ok' : 'err');
-      });
-      listEl.querySelector('#org-go-uid')?.addEventListener('click', () => {
+      listEl.querySelector('#org-copy-uid')?.addEventListener('click', () => {
         if (selectedGroup?.authorId) jumpToAuthorUidLookup(selectedGroup.authorId);
       });
       listEl.querySelector('#org-pick-all')?.addEventListener('click', () => {
@@ -6070,9 +6091,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     if (state.orgSubTab === 'single') {
       listEl.innerHTML = `
         <div class="cmh-org-card">
-          <div class="cmh-org-label">① 搜索角色卡（支持角色名、作者、#标签，或粘贴链接/ID 查单卡）</div>
+          <div class="cmh-org-label">① 搜索角色或标签（多标签空格隔开，或粘贴链接/ID 查单卡）</div>
           <div class="cmh-search-row">
-            <input type="text" class="cmh-input" id="single-search-input" autocomplete="off" placeholder="输入关键词搜索，或粘贴角色链接/ID..." value="${escHtml(state.orgSingleQuery)}">
+            <input type="text" class="cmh-input" id="single-search-input" autocomplete="off" placeholder="多标签用空格隔开筛选（如 #校园 #纯爱），也可搜角色/作者或粘贴链接/ID" value="${escHtml(state.orgSingleQuery)}">
             <button type="button" class="cmh-btn primary" id="single-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>查单卡</button>
           </div>
           <div class="cmh-inline-row">
@@ -6115,7 +6136,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                 <input type="checkbox" class="cmh-chk" style="margin:0;" data-single-card="${escHtml(c.id)}" ${state.orgSingleSelectedIds.has(c.id) ? 'checked' : ''}>
                 <div style="flex:1;min-width:0;cursor:pointer;" data-single-toggle="${escHtml(c.id)}">
                   <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
-                  <div style="font-size:10px;color:#96908E;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✍️ ${escHtml(c.authorName || '未知作者')}</div>
+                  <div style="font-size:10px;color:#96908E;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
+                    <span>✍️ ${escHtml(c.authorName || (c.authorId ? '未命名作者' : '未知作者'))}</span>
+                    ${c.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(c.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(c.authorId)}">UID:${escHtml(c.authorId.slice(0, 6))}</button>` : ''}
+                  </div>
                 </div>
                 ${c.isFav ? '<span class="cmh-pill active">已藏</span>' : '<span class="cmh-pill unchatted">未藏</span>'}
                 <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
@@ -6138,18 +6162,24 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           };
         });
         resBox.querySelectorAll('[data-single-toggle]').forEach((div) => {
-          div.onclick = () => {
+          div.onclick = (e) => {
+            if (e.target.closest('[data-jump-uid]')) return;
             const cid = div.dataset.singleToggle;
             if (state.orgSingleSelectedIds.has(cid)) state.orgSingleSelectedIds.delete(cid);
             else state.orgSingleSelectedIds.add(cid);
             updateSingleResults();
           };
         });
+        resBox.querySelectorAll('[data-jump-uid]').forEach((uidBtn) => {
+          uidBtn.onclick = (e) => {
+            e.stopPropagation();
+            jumpToAuthorUidLookup(uidBtn.dataset.jumpUid);
+          };
+        });
         resBox.querySelectorAll('[data-single-tag]').forEach((tb) => {
           tb.onclick = (e) => {
             e.stopPropagation();
-            const tk = `#${tb.dataset.singleTag}`;
-            state.orgSingleQuery = state.orgSingleQuery.trim() === tk ? '' : tk;
+            state.orgSingleQuery = toggleTagTokenInQuery(state.orgSingleQuery, tb.dataset.singleTag);
             const inp = listEl.querySelector('#single-search-input');
             if (inp) inp.value = state.orgSingleQuery;
             updateSingleResults();
@@ -6221,7 +6251,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         ${state.orphanScannedOnce ? `
           <div class="cmh-org-card">
             <div class="cmh-search-row">
-              <input type="text" class="cmh-input" id="orphan-search-input" autocomplete="off" placeholder="筛选未归夹角色、作者或 #标签..." value="${escHtml(state.orphanQuery)}">
+              <input type="text" class="cmh-input" id="orphan-search-input" autocomplete="off" placeholder="多标签用空格隔开筛选（如 #校园 #纯爱），或搜角色/作者..." value="${escHtml(state.orphanQuery)}">
               <button type="button" class="cmh-btn" id="orphan-sel-all" style="padding:5px 8px;font-size:11px;">☑ 全选</button>
               <button type="button" class="cmh-btn" id="orphan-sel-none" style="padding:5px 8px;font-size:11px;">☐ 清空</button>
             </div>
@@ -6266,13 +6296,16 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                   <input type="checkbox" class="cmh-chk" style="margin:0;" data-orphan-chk="${escHtml(c.id)}" ${state.orphanSelectedIds.has(c.id) ? 'checked' : ''}>
                   <div style="flex:1;min-width:0;cursor:pointer;" data-orphan-toggle="${escHtml(c.id)}">
                     <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
-                    <div style="font-size:10px;color:#96908E;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✍️ ${escHtml(c.authorName || '未知作者')}${c.authorId ? ` · UID:${escHtml(c.authorId.slice(0, 6))}` : ''}</div>
+                    <div style="font-size:10px;color:#96908E;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
+                      <span>✍️ ${escHtml(c.authorName || (c.authorId ? '未命名作者' : '未知作者'))}</span>
+                      ${c.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(c.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(c.authorId)}">UID:${escHtml(c.authorId.slice(0, 6))}</button>` : ''}
+                    </div>
                   </div>
                   <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
                 </div>
                 ${tags.length ? `
                   <div class="cmh-tags" style="margin-top:0;padding-left:24px;">
-                    ${tags.map((t) => `<span class="cmh-tag" style="cursor:default;">#${escHtml(t)}</span>`).join('')}
+                    ${tags.map((t) => `<button type="button" class="cmh-tag" data-orphan-tag="${escHtml(t)}" title="点击添加/取消该标签筛选">#${escHtml(t)}</button>`).join('')}
                   </div>
                 ` : ''}
               </div>
@@ -6288,10 +6321,26 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             };
           });
           listBox.querySelectorAll('[data-orphan-toggle]').forEach((div) => {
-            div.onclick = () => {
+            div.onclick = (e) => {
+              if (e.target.closest('[data-jump-uid]')) return;
               const cid = div.dataset.orphanToggle;
               if (state.orphanSelectedIds.has(cid)) state.orphanSelectedIds.delete(cid);
               else state.orphanSelectedIds.add(cid);
+              updateOrphanList();
+            };
+          });
+          listBox.querySelectorAll('[data-jump-uid]').forEach((uidBtn) => {
+            uidBtn.onclick = (e) => {
+              e.stopPropagation();
+              jumpToAuthorUidLookup(uidBtn.dataset.jumpUid);
+            };
+          });
+          listBox.querySelectorAll('[data-orphan-tag]').forEach((tb) => {
+            tb.onclick = (e) => {
+              e.stopPropagation();
+              state.orphanQuery = toggleTagTokenInQuery(state.orphanQuery, tb.dataset.orphanTag);
+              const inp = listEl.querySelector('#orphan-search-input');
+              if (inp) inp.value = state.orphanQuery;
               updateOrphanList();
             };
           });
@@ -6648,8 +6697,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         if (state.view === 'page') {
           state.pageSearchQuery = state.pageSearchQuery === tag ? '' : tag;
         } else {
-          const token = `#${tag}`;
-          state.searchQuery = state.searchQuery.trim() === token ? '' : token;
+          state.searchQuery = toggleTagTokenInQuery(state.searchQuery, tag);
         }
         renderControls();
         renderMainList();
