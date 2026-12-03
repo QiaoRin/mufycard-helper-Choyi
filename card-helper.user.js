@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.7.0
+// @version      1.7.1
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、手选作者/UID/单卡归夹与收藏夹整理、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -30,10 +30,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV170';
+  const HOOK_FLAG = '__cmhNetworkHookedV171';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.7.0';
+    : '1.7.1';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -63,6 +63,7 @@
     chat: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
     ban: '<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>',
     spark: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',
+    oreo: '<svg class="cmh-oreo-svg" viewBox="0 0 28 28"><circle cx="14" cy="15.2" r="10.2" fill="#463834"/><circle cx="14" cy="14.2" r="10.2" fill="#FBF9F6"/><path d="M14 2.8a10.2 10.2 0 1 0 9.7 13.3 3.4 3.4 0 0 1-3.9-2.8 3.3 3.3 0 0 1-2.5-3.2 3.3 3.3 0 0 1-1.6-4.1A10.1 10.1 0 0 0 14 2.8z" fill="#4B3C38"/><circle cx="10.2" cy="11.5" r="1.15" fill="#7D6B66"/><circle cx="14.2" cy="9.2" r="1.05" fill="#7D6B66"/><circle cx="10.6" cy="16.2" r="1.1" fill="#7D6B66"/><circle cx="15.2" cy="17.2" r="1.1" fill="#7D6B66"/><circle cx="13.2" cy="13.4" r="1.45" fill="#89ABD4"/></svg>',
   };
   const ico = (name) => SVG_ICONS[name] || '';
 
@@ -4138,54 +4139,63 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
   // ══════════════════════════════════════════════════════
   const STYLE_CSS = `
     :host {
-      --bg-glass: linear-gradient(155deg, rgba(226, 243, 255, 0.72) 0%, rgba(242, 250, 255, 0.66) 52%, rgba(212, 237, 255, 0.74) 100%);
-      --bg-card: rgba(255, 255, 255, 0.68);
-      --bg-card-hover: rgba(255, 255, 255, 0.88);
-      --border: rgba(148, 206, 252, 0.58);
-      --border-strong: rgba(114, 188, 249, 0.78);
-      --baby-primary: linear-gradient(135deg, #8fd3ff 0%, #62b6f6 100%);
-      --baby-sky: linear-gradient(135deg, #a6ddff 0%, #74c2fa 100%);
-      --baby-warn: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
-      --baby-danger: linear-gradient(135deg, #fb7185 0%, #f43f5e 100%);
-      --text-title: #1e4b7a;
-      --text-main: #233b54;
-      --text-sub: #4d6a88;
-      --text-muted: #708ca8;
-      --shadow-lg: 0 22px 54px rgba(82, 152, 214, 0.24), 0 6px 20px rgba(30, 75, 122, 0.08);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-      color: var(--text-main);
+      /* 海盐奥利奥 · 清新奶蓝磨砂配色（参考 Sea Salt Oreo + PromptBox） */
+      --bg-glass: linear-gradient(180deg, rgba(217, 229, 241, 0.86) 0%, rgba(235, 241, 248, 0.84) 36%, rgba(249, 246, 242, 0.90) 100%);
+      --bg-card: rgba(255, 255, 255, 0.88);
+      --bg-card-hover: rgba(255, 255, 255, 0.98);
+      --border: rgba(203, 216, 232, 0.55);
+      --border-strong: rgba(146, 178, 214, 0.78);
+      --salt-blue: #84A9D6;
+      --salt-blue-deep: #6E94C4;
+      --salt-grad: linear-gradient(135deg, #95B7DF 0%, #7EA5D5 100%);
+      --salt-soft-grad: linear-gradient(135deg, #A4C2E5 0%, #8BB0DC 100%);
+      --caramel-grad: linear-gradient(135deg, #E7BA82 0%, #D9A366 100%);
+      --rose-grad: linear-gradient(135deg, #E5929F 0%, #D47888 100%);
+      --oreo-title: #3E3431;
+      --oreo-main: #4C4340;
+      --oreo-sub: #766E6B;
+      --oreo-muted: #9C9694;
+      --shadow-panel: 0 22px 54px rgba(88, 110, 138, 0.20), 0 4px 16px rgba(62, 52, 49, 0.06);
+      --shadow-card: 0 4px 14px rgba(112, 134, 160, 0.07), 0 1px 2px rgba(62, 52, 49, 0.03);
+      --shadow-pill: 0 3px 10px rgba(126, 165, 213, 0.30);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      color: var(--oreo-main);
       color-scheme: light;
     }
     * { box-sizing: border-box; }
     button, input, select { font-family: inherit; }
 
-    /* 统一极简 SVG 图标：彻底杜绝 iPhone 图标发歪或基线不齐 */
+    /* 统一极简 SVG 图标 & 奥利奥小饼干图标 */
     .cmh-svg {
       width: 13px; height: 13px; flex: 0 0 13px;
-      fill: none; stroke: currentColor; stroke-width: 2.1;
+      fill: none; stroke: currentColor; stroke-width: 2;
       stroke-linecap: round; stroke-linejoin: round;
       display: inline-block; vertical-align: middle;
     }
+    .cmh-oreo-svg {
+      width: 22px; height: 22px; flex: 0 0 22px; display: block;
+    }
 
+    /* 侧边吸附悬浮条（海盐奶白磨砂） */
     #cmh-fab {
       position: fixed; z-index: 2147483645;
       display: flex; align-items: center; justify-content: center;
-      background: linear-gradient(145deg, rgba(224, 243, 255, 0.80), rgba(245, 251, 255, 0.74));
-      backdrop-filter: blur(22px) saturate(190%);
-      -webkit-backdrop-filter: blur(22px) saturate(190%);
-      border: 1.5px solid rgba(154, 212, 255, 0.82);
-      color: #2b74b8; font-weight: 800;
-      box-shadow: 0 8px 24px rgba(96, 174, 240, 0.30), inset 0 1px 0 rgba(255,255,255,0.92);
+      background: linear-gradient(155deg, rgba(224, 234, 245, 0.90), rgba(249, 246, 242, 0.88));
+      backdrop-filter: blur(22px) saturate(170%);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      color: var(--oreo-title); font-weight: 800;
+      box-shadow: 0 8px 24px rgba(96, 122, 152, 0.22), inset 0 1px 0 rgba(255,255,255,0.95);
       cursor: pointer; user-select: none; touch-action: none;
-      opacity: 0.88;
+      opacity: 0.90;
       transition: width .18s ease, height .18s ease, border-radius .18s ease, opacity .18s ease, background .18s ease;
     }
     #cmh-fab:hover {
       opacity: 1;
-      background: rgba(242, 250, 255, 0.94);
-      box-shadow: 0 10px 28px rgba(96, 174, 240, 0.38);
+      background: rgba(252, 251, 249, 0.96);
+      box-shadow: 0 10px 28px rgba(96, 122, 152, 0.30);
     }
-    #cmh-fab.is-ball { width: 44px; height: 44px; border-radius: 50%; font-size: 16px; }
+    #cmh-fab.is-ball { width: 46px; height: 46px; border-radius: 50%; }
     #cmh-fab.is-bar { width: 34px; height: 92px; border-radius: 17px; }
     #cmh-fab .cmh-fab-icon {
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -4195,535 +4205,544 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     #cmh-fab.is-right-bar .cmh-fab-icon { transform: translateX(-7px); }
     #cmh-fab .cmh-fab-dot {
       width: 4px; height: 4px; border-radius: 50%;
-      background: #4ca5e8;
-      box-shadow: 0 0 5px rgba(98, 182, 246, 0.65);
+      background: #7FA5D4;
+      box-shadow: 0 0 4px rgba(127, 165, 212, 0.55);
     }
-
-    #cmh-panel {
-      position: fixed; right: 18px; top: 7vh; z-index: 2147483646;
-      width: min(460px, calc(100vw - 20px));
-      height: min(740px, 84vh);
-      min-width: 280px; min-height: 280px;
-      display: flex; flex-direction: column; overflow: hidden;
-      border-radius: 22px;
-      background: var(--bg-glass);
-      backdrop-filter: blur(30px) saturate(190%);
-      -webkit-backdrop-filter: blur(30px) saturate(190%);
-      border: 1.5px solid rgba(255, 255, 255, 0.80);
-      box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255,255,255,0.92);
-      color: var(--text-main);
-    }
-    #cmh-panel[hidden] { display: none !important; }
-
-    /* 顶栏 */
-    .cmh-header {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 10px 12px 9px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.62) 0%, rgba(224,243,255,0.34) 100%);
-      border-bottom: 1px solid var(--border);
-      cursor: move; user-select: none; touch-action: none;
-      flex-shrink: 0;
-    }
-    .cmh-title-box { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
-    .cmh-logo {
-      width: 24px; height: 24px; border-radius: 8px; flex: 0 0 24px;
-      background: var(--baby-primary); color: #fff;
-      display: inline-flex; align-items: center; justify-content: center;
-      box-shadow: 0 3px 10px rgba(98, 182, 246, 0.36);
-    }
-    .cmh-back-btn {
-      flex: 0 0 auto; white-space: nowrap;
-      display: inline-flex; align-items: center; justify-content: center; gap: 2px;
-      border: 1px solid var(--border); background: rgba(255,255,255,0.74);
-      color: #266fb3; border-radius: 9px; padding: 4px 8px;
-      font-size: 11.5px; font-weight: 700; line-height: 1.2; cursor: pointer;
-      transition: all .15s;
-    }
-    .cmh-back-btn:hover { background: rgba(255,255,255,0.95); border-color: var(--border-strong); }
-    .cmh-title {
-      font-size: 13.5px; font-weight: 800; color: var(--text-title);
-      letter-spacing: 0.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      min-width: 0;
-    }
-    .cmh-head-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-    .cmh-icon-btn {
-      position: relative; white-space: nowrap; flex: 0 0 auto;
-      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-      border: 1px solid var(--border); background: rgba(255,255,255,0.74);
-      color: #256bb0; border-radius: 9px; padding: 4px 7px;
-      font-size: 11px; font-weight: 650; line-height: 1.2; cursor: pointer;
-      transition: all .15s ease;
-    }
-    .cmh-icon-btn:hover { background: rgba(255,255,255,0.96); border-color: var(--border-strong); }
-    .cmh-icon-btn.sq { width: 26px; height: 26px; padding: 0; }
-    .cmh-icon-btn.has-err::after {
-      content: ''; position: absolute; top: -2px; right: -2px;
-      width: 7px; height: 7px; border-radius: 50%;
-      background: #f43f5e; border: 1.5px solid #fff;
-    }
-    .cmh-close {
-      width: 26px; height: 26px; padding: 0; flex: 0 0 26px;
-      display: inline-flex; align-items: center; justify-content: center;
-      border-radius: 50%; border: 1px solid var(--border);
-      background: rgba(255,255,255,0.76); color: #5b7896; cursor: pointer;
-      transition: all .15s;
-    }
-    .cmh-close:hover { background: #ffe4e6; color: #e11d48; border-color: #fda4af; }
-
-    /* 状态与进度条 */
-    .cmh-status-wrap {
-      padding: 6px 12px 5px;
-      background: rgba(255, 255, 255, 0.42);
-      border-bottom: 1px solid rgba(164, 214, 255, 0.45);
-      flex-shrink: 0;
-    }
-    .cmh-status-line {
-      font-size: 11px; font-weight: 600; color: var(--text-sub);
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .cmh-status-line.ok { color: #15803d; }
-    .cmh-status-line.warn { color: #b45309; }
-    .cmh-status-line.err { color: #dc2626; }
-    .cmh-progress-track {
-      margin-top: 4px; height: 4px; border-radius: 999px;
-      background: rgba(164, 214, 255, 0.42); overflow: hidden;
-    }
-    .cmh-progress-fill {
-      height: 100%; width: 0%; border-radius: inherit;
-      background: var(--baby-primary);
-      transition: width .2s ease;
-    }
-
-    /* 主页面（点击再打开的卡片菜单） */
-    .cmh-home-wrap {
-      padding: 10px 12px 14px;
-      display: flex; flex-direction: column; gap: 9px;
-    }
-    .cmh-home-summary {
-      padding: 11px 12px; border-radius: 15px;
-      background: linear-gradient(135deg, rgba(199, 231, 255, 0.56), rgba(242, 250, 255, 0.72));
-      border: 1px solid rgba(148, 206, 252, 0.60);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.85);
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center;
-    }
-    .cmh-sum-num { font-size: 16px; font-weight: 800; color: var(--text-title); line-height: 1.2; }
-    .cmh-sum-lbl { font-size: 10px; color: var(--text-sub); margin-top: 2px; }
-    .cmh-menu-list { display: flex; flex-direction: column; gap: 8px; }
-    .cmh-menu-card {
-      width: 100%; text-align: left;
-      display: flex; align-items: center; gap: 11px;
-      padding: 11px 12px; border-radius: 15px;
-      background: var(--bg-card);
-      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      border: 1px solid var(--border);
-      box-shadow: 0 4px 14px rgba(98, 174, 240, 0.08), inset 0 1px 0 rgba(255,255,255,0.85);
-      cursor: pointer; transition: all .18s ease;
-    }
-    .cmh-menu-card:hover {
-      background: var(--bg-card-hover); border-color: var(--border-strong);
-      transform: translateY(-1px);
-      box-shadow: 0 8px 20px rgba(98, 174, 240, 0.16);
-    }
-    .cmh-menu-icon {
-      width: 38px; height: 38px; border-radius: 12px; flex: 0 0 38px;
-      background: linear-gradient(135deg, rgba(206, 236, 255, 0.9), rgba(232, 246, 255, 0.95));
-      border: 1px solid rgba(148, 206, 252, 0.65);
-      color: #2b7bc4;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .cmh-menu-icon .cmh-svg { width: 18px; height: 18px; flex: 0 0 18px; }
-    .cmh-menu-info { flex: 1; min-width: 0; }
-    .cmh-menu-title { font-size: 13px; font-weight: 800; color: var(--text-title); display: flex; align-items: center; gap: 6px; }
-    .cmh-menu-desc { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; line-height: 1.45; }
-    .cmh-menu-right { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
-    .cmh-menu-badge {
-      font-size: 10.5px; font-weight: 700; color: #246eb3;
-      background: rgba(204, 234, 255, 0.85); border-radius: 999px;
-      padding: 2px 7px;
-    }
-    .cmh-menu-arrow { font-size: 16px; color: #7cc4fa; font-weight: 700; }
-    .cmh-home-note {
-      padding: 8px 10px; border-radius: 12px;
-      background: rgba(224, 243, 255, 0.56);
-      border: 1px dashed rgba(135, 202, 252, 0.8);
-      font-size: 10.5px; color: #286fb0; line-height: 1.5;
-    }
-
-    /* 控制区 */
-    .cmh-controls {
-      padding: 7px 11px; display: flex; flex-direction: column; gap: 6px;
-      background: rgba(238, 248, 255, 0.42);
-      border-bottom: 1px solid rgba(164, 214, 255, 0.48);
-      flex-shrink: 0;
-    }
-    .cmh-controls:empty { display: none; }
-    .cmh-btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    .cmh-btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-      border: 1px solid var(--border); border-radius: 10px;
-      padding: 6px 9px; font-size: 11.5px; font-weight: 650; line-height: 1.25;
-      background: rgba(255, 255, 255, 0.78); color: #2266a8;
-      cursor: pointer; transition: all .15s ease; white-space: nowrap;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.8);
-    }
-    .cmh-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.96); border-color: var(--border-strong); transform: translateY(-0.5px); }
-    .cmh-btn:disabled { opacity: 0.46; cursor: not-allowed; }
-    .cmh-btn.primary {
-      background: var(--baby-primary); color: #ffffff; border-color: transparent;
-      text-shadow: 0 1px 2px rgba(24, 92, 156, 0.25);
-      box-shadow: 0 4px 12px rgba(98, 182, 246, 0.34), inset 0 1px 0 rgba(255,255,255,0.35);
-    }
-    .cmh-btn.primary:hover:not(:disabled) { background: var(--baby-primary); color: #fff; border-color: transparent; filter: brightness(1.04); }
-    .cmh-btn.sky {
-      background: var(--baby-sky); color: #ffffff; border-color: transparent;
-      text-shadow: 0 1px 2px rgba(24, 92, 156, 0.24);
-      box-shadow: 0 3px 10px rgba(116, 194, 250, 0.30);
-    }
-    .cmh-btn.sky:hover:not(:disabled) { background: var(--baby-sky); color: #fff; border-color: transparent; filter: brightness(1.04); }
-    .cmh-btn.warn { background: var(--baby-warn); color: #fff; border-color: transparent; }
-    .cmh-btn.warn:hover:not(:disabled) { background: var(--baby-warn); color: #fff; border-color: transparent; filter: brightness(1.04); }
-    .cmh-btn.danger { background: var(--baby-danger); color: #fff; border-color: transparent; }
-    .cmh-btn.danger:hover:not(:disabled) { background: var(--baby-danger); color: #fff; border-color: transparent; filter: brightness(1.04); }
-    .cmh-btn.flex1 { flex: 1; min-width: 0; }
-
-    /* 6 分类统计网格（3x2） */
-    .cmh-cat-grid-6 {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
-    }
-    .cmh-btn.active-toggle {
-      background: rgba(199, 232, 255, 0.92); border-color: #5eb2f5; color: #1b5d9e;
-      box-shadow: inset 0 0 0 1px rgba(94, 178, 245, 0.35);
-    }
-    .cmh-cat-chip {
-      border: 1px solid var(--border); border-radius: 10px;
-      background: rgba(255, 255, 255, 0.72); padding: 5px 2px;
-      cursor: pointer; text-align: center; transition: all .15s ease;
-    }
-    .cmh-cat-chip:hover { background: rgba(255, 255, 255, 0.94); border-color: var(--border-strong); }
-    .cmh-cat-chip.active {
-      background: rgba(200, 233, 255, 0.92); border-color: #5ab0f5;
-      box-shadow: inset 0 0 0 1px rgba(90, 176, 245, 0.35);
-    }
-    .cmh-cat-num { display: block; font-size: 13px; font-weight: 800; color: var(--text-title); line-height: 1.2; }
-    .cmh-cat-lbl { display: block; font-size: 10px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; }
-    .cmh-cat-chip.active .cmh-cat-lbl { color: #1c5f9e; font-weight: 700; }
-
-    /* 搜索栏与下拉（协调小巧字号） */
-    .cmh-search-row { display: flex; gap: 6px; align-items: center; }
-    .cmh-input {
-      flex: 1; min-width: 0; padding: 6px 10px; font-size: 12px; line-height: 1.35;
-      border-radius: 10px; border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.84); color: var(--text-main);
-      outline: none; transition: border-color .15s, box-shadow .15s, background .15s;
-    }
-    .cmh-input:focus { background: #ffffff; border-color: #6abaf7; box-shadow: 0 0 0 3px rgba(124, 196, 250, 0.22); }
-    .cmh-input::placeholder { color: #8da6bf; }
-    .cmh-select {
-      padding: 6px 8px; font-size: 12px; font-weight: 600; line-height: 1.3;
-      border-radius: 10px; border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.86); color: var(--text-title); outline: none;
-    }
-
-    /* 收藏整理顶部导航 */
-    .cmh-org-nav {
-      display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px;
-    }
-    .cmh-org-tab {
-      grid-column: span 2;
-      border: 1px solid var(--border); border-radius: 10px;
-      background: rgba(255, 255, 255, 0.74); color: var(--text-sub);
-      padding: 6px 5px; font-size: 11.5px; font-weight: 700; line-height: 1.2;
-      cursor: pointer; transition: all .15s ease;
-      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-      white-space: nowrap;
-    }
-    .cmh-org-tab.wide { grid-column: span 3; }
-    .cmh-org-tab:hover { background: rgba(255,255,255,0.95); border-color: var(--border-strong); color: #2065a8; }
-    .cmh-org-tab.active {
-      background: var(--baby-primary); color: #ffffff; border-color: transparent;
-      text-shadow: 0 1px 2px rgba(24, 92, 156, 0.22);
-      box-shadow: 0 4px 12px rgba(98, 182, 246, 0.30);
-    }
-    .cmh-sub-pills {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
-    }
-    .cmh-sub-pill {
-      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-      border: 1px solid var(--border); border-radius: 9px;
-      background: rgba(255, 255, 255, 0.76); color: var(--text-sub);
-      padding: 5px 4px; font-size: 10.5px; font-weight: 700; line-height: 1.2;
-      cursor: pointer; text-align: center; transition: all .14s; white-space: nowrap;
-    }
-    .cmh-sub-pill:hover { background: #ffffff; border-color: var(--border-strong); color: #1f64a8; }
-    .cmh-sub-pill.active {
-      background: rgba(199, 232, 255, 0.92); border-color: #5ab0f5; color: #1b5d9e;
-      box-shadow: inset 0 0 0 1px rgba(90, 176, 245, 0.35);
-    }
-
-    /* 柔蓝提示卡 */
-    .cmh-soft-box {
-      padding: 8px 9px; border-radius: 12px;
-      background: linear-gradient(135deg, rgba(210, 237, 255, 0.62), rgba(240, 249, 255, 0.76));
-      border: 1px solid rgba(148, 206, 252, 0.68);
-      display: flex; flex-direction: column; gap: 6px;
-    }
-    .cmh-tip-text { font-size: 10.5px; color: #24649c; line-height: 1.45; }
-    .cmh-inline-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-    .cmh-num-input {
-      width: 48px; padding: 4px 5px; font-size: 11px; text-align: center;
-      border-radius: 8px; border: 1px solid var(--border); background: rgba(255,255,255,0.9); color: var(--text-main);
-    }
-    .cmh-chk-label {
-      display: inline-flex; align-items: center; gap: 5px;
-      font-size: 11px; font-weight: 600; color: var(--text-sub); cursor: pointer; user-select: none;
-    }
-
-    /* 列表区域 */
-    .cmh-list {
-      flex: 1 1 0; min-height: 0; overflow-y: auto;
-      padding: 8px 11px 16px; display: flex; flex-direction: column; gap: 7px;
-      -webkit-overflow-scrolling: touch;
-    }
-    .cmh-list > * { flex-shrink: 0; }
-    .cmh-list::-webkit-scrollbar { width: 4px; }
-    .cmh-list::-webkit-scrollbar-thumb { background: rgba(135, 200, 252, 0.7); border-radius: 999px; }
-
-    .cmh-card {
-      display: flex; align-items: flex-start; gap: 8px;
-      padding: 8px 9px; border-radius: 13px;
-      background: var(--bg-card);
-      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(168, 216, 255, 0.65);
-      box-shadow: 0 2px 8px rgba(98, 174, 240, 0.07), inset 0 1px 0 rgba(255,255,255,0.82);
-      transition: all .15s ease;
-    }
-    .cmh-card:hover { background: var(--bg-card-hover); border-color: var(--border-strong); }
-    .cmh-card.checked {
-      background: rgba(226, 244, 255, 0.90);
-      border-color: #62b6f6;
-      box-shadow: 0 0 0 1px rgba(98, 182, 246, 0.30);
-    }
-    .cmh-chk {
-      width: 16px; height: 16px; margin: 2px 0 0; flex: 0 0 auto;
-      accent-color: #54aef5; cursor: pointer;
-    }
-    .cmh-avatar {
-      width: 38px; height: 38px; border-radius: 10px; flex: 0 0 38px;
-      object-fit: cover; background: #e0f2fe; border: 1px solid rgba(148, 206, 252, 0.55);
-    }
-    .cmh-avatar-ph {
-      width: 38px; height: 38px; border-radius: 10px; flex: 0 0 38px;
-      background: linear-gradient(135deg, #d4eeff, #ebf7ff);
-      color: #3688cf; font-weight: 800; font-size: 13px;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .cmh-card-body { flex: 1; min-width: 0; }
-    .cmh-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .cmh-name {
-      font-size: 12.5px; font-weight: 700; color: var(--text-main);
-      text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .cmh-name:hover { color: #2b7bc4; text-decoration: underline; }
-    .cmh-star {
-      border: 0; background: transparent; padding: 0 2px;
-      font-size: 16px; line-height: 1; cursor: pointer; color: #c4d7e8; flex: 0 0 auto;
-    }
-    .cmh-star.fav { color: #f59e0b; }
-    .cmh-meta {
-      margin-top: 3px; font-size: 10.5px; color: var(--text-muted);
-      display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
-    }
-    .cmh-uid-btn {
-      border: 1px solid rgba(148, 206, 252, 0.72); background: rgba(229, 245, 255, 0.85);
-      color: #266fb3; border-radius: 5px; padding: 0 5px;
-      font-size: 9.5px; font-family: ui-monospace, SFMono-Regular, monospace;
-      cursor: pointer; line-height: 1.5;
-    }
-    .cmh-uid-btn:hover { background: #d2ecff; }
-
-    .cmh-pill {
-      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 6px;
-      font-size: 9.5px; font-weight: 700; line-height: 1.45;
-    }
-    .cmh-pill.active { background: #dcfce7; color: #15803d; }
-    .cmh-pill.expired { background: #fef3c7; color: #b45309; }
-    .cmh-pill.deleted { background: #ffe4e6; color: #be123c; }
-    .cmh-pill.unknown { background: #edf4fa; color: #5b748f; }
-    .cmh-pill.vis-public { background: #dff2ff; color: #1d6eb0; }
-    .cmh-pill.vis-link { background: #e3ebff; color: #4453b8; }
-    .cmh-pill.vis-private { background: #f3e8ff; color: #7e22ce; }
-    .cmh-pill.chatted { background: #e6f4ff; color: #246eb3; }
-    .cmh-pill.unchatted { background: #fff3e6; color: #c25710; }
-
-    .cmh-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-    .cmh-tag {
-      border: 1px solid rgba(154, 210, 252, 0.65); background: rgba(232, 246, 255, 0.80);
-      color: #246eb3; border-radius: 999px; padding: 1px 6px; font-size: 9.5px; line-height: 1.45;
-      cursor: pointer;
-    }
-    .cmh-tag:hover { background: #cde9ff; }
-
-    .cmh-card-footer {
-      margin-top: 6px; padding-top: 5px;
-      border-top: 1px dashed rgba(164, 214, 255, 0.68);
-      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-    }
-    .cmh-jump-link {
-      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-      padding: 3px 8px; border-radius: 999px; line-height: 1.2;
-      background: rgba(212, 238, 255, 0.82); border: 1px solid rgba(138, 202, 252, 0.78);
-      color: #1f64a8; font-size: 10px; font-weight: 700;
-      text-decoration: none; cursor: pointer; transition: all .14s; white-space: nowrap;
-    }
-    .cmh-jump-link .cmh-svg { width: 11px; height: 11px; flex: 0 0 11px; }
-    .cmh-jump-link:hover { background: #6abaf7; color: #ffffff; border-color: #6abaf7; }
-    .cmh-jump-link.secondary {
-      background: rgba(255, 255, 255, 0.82); color: var(--text-sub); border-color: var(--border);
-    }
-    .cmh-jump-link.secondary:hover { background: #e8f6ff; color: #1f64a8; border-color: var(--border-strong); }
-
-    .cmh-author-box {
-      flex-shrink: 0;
-      border: 1px solid rgba(148, 206, 252, 0.75); border-radius: 13px;
-      background: rgba(255, 255, 255, 0.68); overflow: hidden;
-    }
-    .cmh-author-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 10px; background: rgba(226, 243, 255, 0.74); cursor: pointer;
-    }
-    .cmh-author-bar:hover { background: rgba(208, 236, 255, 0.82); }
-    .cmh-author-title { font-size: 12px; font-weight: 800; color: var(--text-title); display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
-    .cmh-author-name-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cmh-author-body { padding: 6px; display: flex; flex-direction: column; gap: 6px; }
-
-    .cmh-org-card {
-      padding: 9px 11px; border-radius: 13px;
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid var(--border);
-      display: flex; flex-direction: column; gap: 7px;
-    }
-    .cmh-org-label { font-size: 11px; font-weight: 700; color: var(--text-title); }
-
-    .cmh-fm-row {
-      border: 1px solid var(--border); border-radius: 11px;
-      background: rgba(255, 255, 255, 0.78); overflow: hidden;
-    }
-    .cmh-fm-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 7px 9px; background: rgba(226, 243, 255, 0.62);
-    }
-    .cmh-fm-title-btn {
-      flex: 1; min-width: 0; border: 0; background: transparent; padding: 0;
-      text-align: left; cursor: pointer; display: flex; align-items: center; gap: 6px;
-      font-size: 11.5px; font-weight: 750; color: var(--text-title);
-    }
-    .cmh-fm-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cmh-fm-cards {
-      padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;
-      border-top: 1px dashed rgba(164, 214, 255, 0.72);
-      max-height: 180px; overflow-y: auto;
-    }
-    .cmh-fm-card-item {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 4px 6px; border-radius: 7px; background: rgba(240, 249, 255, 0.85); font-size: 11px;
-    }
-    .cmh-fm-mark { background: #bde2ff; color: #164878; border-radius: 3px; padding: 0 2px; }
-    .cmh-author-credit {
-      text-align: center; font-size: 10px; color: var(--text-muted);
-      padding: 4px 8px; border-radius: 10px;
-      background: rgba(255, 255, 255, 0.52); border: 1px solid rgba(164, 214, 255, 0.5);
-    }
-    .cmh-author-credit b { color: #246eb3; }
-
     #cmh-fab .cmh-fab-badge {
       position: absolute; top: 8px; right: 8px;
       width: 8px; height: 8px; border-radius: 50%;
-      background: #f43f5e; border: 1.5px solid #ffffff;
-      box-shadow: 0 0 6px rgba(244, 63, 94, 0.75);
+      background: #DF7B8A; border: 1.5px solid #ffffff;
+      box-shadow: 0 0 6px rgba(223, 123, 138, 0.7);
       display: none; pointer-events: none;
     }
     #cmh-fab.has-update .cmh-fab-badge { display: block; }
     #cmh-fab.is-left-bar .cmh-fab-badge { right: 5px; top: 10px; }
     #cmh-fab.is-right-bar .cmh-fab-badge { left: 5px; right: auto; top: 10px; }
 
+    /* 主面板（海盐蓝渐变奶白磨砂玻璃） */
+    #cmh-panel {
+      position: fixed; right: 18px; top: 7vh; z-index: 2147483646;
+      width: min(456px, calc(100vw - 20px));
+      height: min(740px, 84vh);
+      min-width: 280px; min-height: 280px;
+      display: flex; flex-direction: column; overflow: hidden;
+      border-radius: 24px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(28px) saturate(165%);
+      -webkit-backdrop-filter: blur(28px) saturate(165%);
+      border: 1.5px solid rgba(255, 255, 255, 0.88);
+      box-shadow: var(--shadow-panel), inset 0 1px 0 rgba(255,255,255,0.95);
+      color: var(--oreo-main);
+    }
+    #cmh-panel[hidden] { display: none !important; }
+
+    /* 顶栏（极简无重边框，海盐柔和通透） */
+    .cmh-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 12px 13px 9px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.46) 0%, rgba(255,255,255,0.10) 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.60);
+      cursor: move; user-select: none; touch-action: none;
+      flex-shrink: 0;
+    }
+    .cmh-title-box { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+    .cmh-logo {
+      width: 26px; height: 26px; border-radius: 50%; flex: 0 0 26px;
+      background: rgba(255, 255, 255, 0.90);
+      box-shadow: 0 2px 8px rgba(96, 118, 145, 0.14);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .cmh-back-btn {
+      flex: 0 0 auto; white-space: nowrap;
+      display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.92); background: rgba(255, 255, 255, 0.86);
+      color: var(--oreo-title); border-radius: 999px; padding: 4px 10px 4px 7px;
+      font-size: 11.5px; font-weight: 700; line-height: 1.2; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(96, 118, 145, 0.08);
+      transition: all .15s;
+    }
+    .cmh-back-btn:hover { background: #ffffff; color: #5C83B3; }
+    .cmh-title {
+      font-size: 14px; font-weight: 800; color: var(--oreo-title);
+      letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .cmh-head-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+    .cmh-icon-btn {
+      position: relative; white-space: nowrap; flex: 0 0 auto;
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.90); background: rgba(255, 255, 255, 0.82);
+      color: var(--oreo-main); border-radius: 999px; padding: 4px 9px;
+      font-size: 11px; font-weight: 650; line-height: 1.2; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(96, 118, 145, 0.07);
+      transition: all .15s ease;
+    }
+    .cmh-icon-btn:hover { background: #ffffff; color: #5B82B2; }
+    .cmh-icon-btn.sq { width: 26px; height: 26px; padding: 0; border-radius: 50%; }
+    .cmh-icon-btn.has-err::after {
+      content: ''; position: absolute; top: -1px; right: -1px;
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #DF7B8A; border: 1.5px solid #fff;
+    }
+    .cmh-close {
+      width: 26px; height: 26px; padding: 0; flex: 0 0 26px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.90);
+      background: rgba(255, 255, 255, 0.84); color: var(--oreo-sub); cursor: pointer;
+      box-shadow: 0 2px 6px rgba(96, 118, 145, 0.07);
+      transition: all .15s;
+    }
+    .cmh-close:hover { background: #FDECEF; color: #C25567; border-color: #F4C4CC; }
+
+    /* 状态与细进度条 */
+    .cmh-status-wrap {
+      padding: 6px 14px 6px;
+      background: rgba(255, 255, 255, 0.34);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+      flex-shrink: 0;
+    }
+    .cmh-status-line {
+      font-size: 11px; font-weight: 600; color: var(--oreo-sub);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cmh-status-line.ok { color: #4A8565; }
+    .cmh-status-line.warn { color: #B47832; }
+    .cmh-status-line.err { color: #C25567; }
+    .cmh-progress-track {
+      margin-top: 4px; height: 3.5px; border-radius: 999px;
+      background: rgba(154, 182, 214, 0.28); overflow: hidden;
+    }
+    .cmh-progress-fill {
+      height: 100%; width: 0%; border-radius: inherit;
+      background: var(--salt-grad);
+      transition: width .2s ease;
+    }
+
+    /* 主页面（清新海盐奶白卡片菜单） */
+    .cmh-home-wrap {
+      padding: 10px 13px 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .cmh-home-summary {
+      padding: 13px 12px; border-radius: 18px;
+      background: rgba(255, 255, 255, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: var(--shadow-card);
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center;
+    }
+    .cmh-sum-num { font-size: 17px; font-weight: 800; color: var(--oreo-title); line-height: 1.2; }
+    .cmh-sum-lbl { font-size: 10px; color: var(--oreo-muted); margin-top: 3px; }
+    .cmh-menu-list { display: flex; flex-direction: column; gap: 9px; }
+    .cmh-menu-card {
+      width: 100%; text-align: left;
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 14px; border-radius: 18px;
+      background: var(--bg-card);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: var(--shadow-card);
+      cursor: pointer; transition: all .18s ease;
+    }
+    .cmh-menu-card:hover {
+      background: var(--bg-card-hover);
+      transform: translateY(-1.5px);
+      box-shadow: 0 8px 22px rgba(105, 130, 160, 0.13);
+    }
+    .cmh-menu-icon {
+      width: 40px; height: 40px; border-radius: 14px; flex: 0 0 40px;
+      background: linear-gradient(145deg, #E8F0F9, #F5F8FC);
+      border: 1px solid rgba(214, 227, 242, 0.75);
+      color: #6B93C4;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cmh-menu-icon .cmh-svg { width: 18px; height: 18px; flex: 0 0 18px; }
+    .cmh-menu-info { flex: 1; min-width: 0; }
+    .cmh-menu-title { font-size: 13.5px; font-weight: 800; color: var(--oreo-title); display: flex; align-items: center; gap: 6px; }
+    .cmh-menu-desc { font-size: 10.5px; color: var(--oreo-muted); margin-top: 3px; line-height: 1.45; }
+    .cmh-menu-right { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+    .cmh-menu-badge {
+      font-size: 10.5px; font-weight: 700; color: #5F84B2;
+      background: #EDF3FA; border-radius: 999px;
+      padding: 2px 8px;
+    }
+    .cmh-menu-arrow { font-size: 16px; color: #B4C7DC; font-weight: 700; }
+    .cmh-home-note {
+      padding: 9px 12px; border-radius: 14px;
+      background: rgba(255, 255, 255, 0.62);
+      border: 1px dashed rgba(176, 198, 222, 0.75);
+      font-size: 10.5px; color: #677E99; line-height: 1.55;
+    }
+
+    /* 控制区（告别杂乱蓝框，统一奶油白胶囊+海盐蓝主色） */
+    .cmh-controls {
+      padding: 8px 13px 9px; display: flex; flex-direction: column; gap: 7px;
+      background: rgba(255, 255, 255, 0.22);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+      flex-shrink: 0;
+    }
+    .cmh-controls:empty { display: none; }
+    .cmh-btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .cmh-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.92); border-radius: 999px;
+      padding: 6px 12px; font-size: 11.5px; font-weight: 650; line-height: 1.25;
+      background: rgba(255, 255, 255, 0.88); color: var(--oreo-main);
+      cursor: pointer; transition: all .15s ease; white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(102, 124, 150, 0.08);
+    }
+    .cmh-btn:hover:not(:disabled) { background: #ffffff; color: #567EB0; transform: translateY(-0.5px); box-shadow: 0 4px 12px rgba(102, 124, 150, 0.13); }
+    .cmh-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .cmh-btn.primary {
+      background: var(--salt-grad); color: #ffffff; border-color: transparent;
+      box-shadow: var(--shadow-pill);
+    }
+    .cmh-btn.primary:hover:not(:disabled) { background: var(--salt-grad); color: #fff; border-color: transparent; filter: brightness(1.03); }
+    .cmh-btn.sky {
+      background: var(--salt-soft-grad); color: #ffffff; border-color: transparent;
+      box-shadow: 0 3px 10px rgba(139, 176, 220, 0.28);
+    }
+    .cmh-btn.sky:hover:not(:disabled) { background: var(--salt-soft-grad); color: #fff; border-color: transparent; filter: brightness(1.03); }
+    .cmh-btn.warn { background: var(--caramel-grad); color: #fff; border-color: transparent; box-shadow: 0 3px 10px rgba(217, 163, 102, 0.28); }
+    .cmh-btn.warn:hover:not(:disabled) { background: var(--caramel-grad); color: #fff; border-color: transparent; filter: brightness(1.03); }
+    .cmh-btn.danger { background: var(--rose-grad); color: #fff; border-color: transparent; box-shadow: 0 3px 10px rgba(212, 120, 136, 0.28); }
+    .cmh-btn.danger:hover:not(:disabled) { background: var(--rose-grad); color: #fff; border-color: transparent; filter: brightness(1.03); }
+    .cmh-btn.flex1 { flex: 1; min-width: 0; }
+    .cmh-btn.active-toggle {
+      background: var(--salt-blue); border-color: transparent; color: #ffffff;
+      box-shadow: var(--shadow-pill);
+    }
+
+    /* 6 分类统计网格（3x2 · 参考 PromptBox 胶囊质感） */
+    .cmh-cat-grid-6 {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    }
+    .cmh-cat-chip {
+      border: 1px solid rgba(255, 255, 255, 0.94); border-radius: 14px;
+      background: rgba(255, 255, 255, 0.86); padding: 6px 4px;
+      cursor: pointer; text-align: center; transition: all .16s ease;
+      box-shadow: 0 2px 8px rgba(102, 124, 150, 0.06);
+    }
+    .cmh-cat-chip:hover { background: #ffffff; transform: translateY(-0.5px); }
+    .cmh-cat-chip.active {
+      background: var(--salt-grad); border-color: transparent;
+      box-shadow: var(--shadow-pill);
+    }
+    .cmh-cat-num { display: block; font-size: 13.5px; font-weight: 800; color: var(--oreo-title); line-height: 1.2; }
+    .cmh-cat-lbl { display: block; font-size: 10px; color: var(--oreo-muted); margin-top: 1px; white-space: nowrap; }
+    .cmh-cat-chip.active .cmh-cat-num { color: #ffffff; }
+    .cmh-cat-chip.active .cmh-cat-lbl { color: rgba(255, 255, 255, 0.92); font-weight: 700; }
+
+    /* 搜索栏与下拉 */
+    .cmh-search-row { display: flex; gap: 6px; align-items: center; }
+    .cmh-input {
+      flex: 1; min-width: 0; padding: 7px 12px; font-size: 12px; line-height: 1.35;
+      border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.88); color: var(--oreo-main);
+      box-shadow: inset 0 1px 2px rgba(96, 118, 145, 0.05), 0 2px 8px rgba(102, 124, 150, 0.06);
+      outline: none; transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    .cmh-input:focus { background: #ffffff; border-color: #9BBBE0; box-shadow: 0 0 0 3px rgba(132, 169, 214, 0.22); }
+    .cmh-input::placeholder { color: #A6A19F; }
+    .cmh-select {
+      padding: 6px 10px; font-size: 12px; font-weight: 600; line-height: 1.3;
+      border-radius: 12px; border: 1px solid rgba(212, 224, 238, 0.85);
+      background: rgba(255, 255, 255, 0.92); color: var(--oreo-title); outline: none;
+    }
+
+    /* 收藏整理顶部导航 */
+    .cmh-org-nav {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
+    }
+    .cmh-org-tab {
+      grid-column: span 2;
+      border: 1px solid rgba(255, 255, 255, 0.94); border-radius: 999px;
+      background: rgba(255, 255, 255, 0.86); color: var(--oreo-sub);
+      padding: 6px 6px; font-size: 11.5px; font-weight: 700; line-height: 1.2;
+      cursor: pointer; transition: all .15s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      box-shadow: 0 2px 7px rgba(102, 124, 150, 0.06);
+      white-space: nowrap;
+    }
+    .cmh-org-tab.wide { grid-column: span 3; }
+    .cmh-org-tab:hover { background: #ffffff; color: #567EB0; }
+    .cmh-org-tab.active {
+      background: var(--salt-grad); color: #ffffff; border-color: transparent;
+      box-shadow: var(--shadow-pill);
+    }
+    .cmh-sub-pills {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+    }
+    .cmh-sub-pill {
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.94); border-radius: 999px;
+      background: rgba(255, 255, 255, 0.86); color: var(--oreo-sub);
+      padding: 5px 5px; font-size: 10.5px; font-weight: 700; line-height: 1.2;
+      cursor: pointer; text-align: center; transition: all .14s; white-space: nowrap;
+      box-shadow: 0 1px 5px rgba(102, 124, 150, 0.06);
+    }
+    .cmh-sub-pill:hover { background: #ffffff; color: #567EB0; }
+    .cmh-sub-pill.active {
+      background: var(--salt-blue); border-color: transparent; color: #ffffff;
+      box-shadow: var(--shadow-pill);
+    }
+
+    /* 柔雾提示卡 */
+    .cmh-soft-box {
+      padding: 9px 10px; border-radius: 15px;
+      background: rgba(255, 255, 255, 0.66);
+      border: 1px solid rgba(255, 255, 255, 0.90);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.9);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .cmh-tip-text { font-size: 10.5px; color: #677A8F; line-height: 1.5; }
+    .cmh-inline-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .cmh-num-input {
+      width: 48px; padding: 4px 5px; font-size: 11px; text-align: center;
+      border-radius: 9px; border: 1px solid var(--border); background: rgba(255,255,255,0.94); color: var(--oreo-main);
+    }
+    .cmh-chk-label {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11px; font-weight: 600; color: var(--oreo-sub); cursor: pointer; user-select: none;
+    }
+
+    /* 列表区域 */
+    .cmh-list {
+      flex: 1 1 0; min-height: 0; overflow-y: auto;
+      padding: 9px 13px 18px; display: flex; flex-direction: column; gap: 9px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .cmh-list > * { flex-shrink: 0; }
+    .cmh-list::-webkit-scrollbar { width: 4px; }
+    .cmh-list::-webkit-scrollbar-thumb { background: rgba(164, 188, 216, 0.65); border-radius: 999px; }
+
+    /* 角色卡片（PromptBox 风格：大圆角、奶油纯白、极淡投影、无喧宾夺主的蓝框） */
+    .cmh-card {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 11px 12px; border-radius: 17px;
+      background: var(--bg-card);
+      border: 1px solid rgba(255, 255, 255, 0.96);
+      box-shadow: var(--shadow-card);
+      transition: all .16s ease;
+    }
+    .cmh-card:hover { background: var(--bg-card-hover); box-shadow: 0 6px 18px rgba(105, 130, 160, 0.12); }
+    .cmh-card.checked {
+      background: rgba(238, 245, 252, 0.96);
+      border-color: #9BBBE0;
+      box-shadow: 0 0 0 1px rgba(132, 169, 214, 0.35);
+    }
+    .cmh-chk {
+      width: 16px; height: 16px; margin: 2px 0 0; flex: 0 0 auto;
+      accent-color: #7FA5D4; cursor: pointer;
+    }
+    .cmh-avatar {
+      width: 42px; height: 42px; border-radius: 12px; flex: 0 0 42px;
+      object-fit: cover; background: #EDF3FA; border: 1px solid rgba(214, 226, 240, 0.6);
+    }
+    .cmh-avatar-ph {
+      width: 42px; height: 42px; border-radius: 12px; flex: 0 0 42px;
+      background: linear-gradient(145deg, #E6EFF8, #F6F8FB);
+      color: #6E94C4; font-weight: 800; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cmh-card-body { flex: 1; min-width: 0; }
+    .cmh-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .cmh-name {
+      font-size: 13px; font-weight: 750; color: var(--oreo-title);
+      text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .cmh-name:hover { color: #5C83B3; text-decoration: underline; }
+    .cmh-star {
+      border: 0; background: transparent; padding: 0 2px;
+      font-size: 16px; line-height: 1; cursor: pointer; color: #D5D0CE; flex: 0 0 auto;
+    }
+    .cmh-star.fav { color: #E8AD56; }
+    .cmh-meta {
+      margin-top: 3px; font-size: 10.5px; color: var(--oreo-muted);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    }
+    .cmh-uid-btn {
+      border: 1px solid rgba(208, 222, 238, 0.8); background: #F2F6FB;
+      color: #6588B4; border-radius: 6px; padding: 0 5px;
+      font-size: 9.5px; font-family: ui-monospace, SFMono-Regular, monospace;
+      cursor: pointer; line-height: 1.5;
+    }
+    .cmh-uid-btn:hover { background: #E3EEF9; color: #4A71A3; }
+
+    /* 低饱和莫兰迪奶油状态标签 */
+    .cmh-pill {
+      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
+      font-size: 9.5px; font-weight: 700; line-height: 1.45;
+    }
+    .cmh-pill.active { background: #EAF5EE; color: #488261; }
+    .cmh-pill.expired { background: #FDF3E1; color: #A6732C; }
+    .cmh-pill.deleted { background: #FDECEF; color: #B85265; }
+    .cmh-pill.unknown { background: #F2F3F5; color: #7C7876; }
+    .cmh-pill.vis-public { background: #EAF2FA; color: #5C83B3; }
+    .cmh-pill.vis-link { background: #EFEFF9; color: #6B72A8; }
+    .cmh-pill.vis-private { background: #F5EFF9; color: #8A68A8; }
+    .cmh-pill.chatted { background: #F0F4F9; color: #6E88A8; }
+    .cmh-pill.unchatted { background: #FCF2E8; color: #B5703E; }
+
+    .cmh-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .cmh-tag {
+      border: 0; background: #F1F5FA;
+      color: #6282AA; border-radius: 999px; padding: 2px 7px; font-size: 9.5px; line-height: 1.4;
+      cursor: pointer; transition: background .14s;
+    }
+    .cmh-tag:hover { background: #E1ECF8; color: #476D9E; }
+
+    .cmh-card-footer {
+      margin-top: 7px; padding-top: 6px;
+      border-top: 1px dashed rgba(208, 220, 234, 0.72);
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .cmh-jump-link {
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      padding: 3px 9px; border-radius: 999px; line-height: 1.2;
+      background: #EDF3FA; border: 1px solid rgba(196, 214, 236, 0.7);
+      color: #557CAB; font-size: 10px; font-weight: 700;
+      text-decoration: none; cursor: pointer; transition: all .14s; white-space: nowrap;
+    }
+    .cmh-jump-link .cmh-svg { width: 11px; height: 11px; flex: 0 0 11px; }
+    .cmh-jump-link:hover { background: var(--salt-blue); color: #ffffff; border-color: transparent; }
+    .cmh-jump-link.secondary {
+      background: #FAF8F6; color: var(--oreo-sub); border-color: rgba(220, 216, 212, 0.85);
+    }
+    .cmh-jump-link.secondary:hover { background: #EDF3FA; color: #557CAB; border-color: rgba(182, 204, 230, 0.8); }
+
+    .cmh-author-box {
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.94); border-radius: 16px;
+      background: rgba(255, 255, 255, 0.82); overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+    .cmh-author-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 11px; background: rgba(235, 242, 250, 0.65); cursor: pointer;
+    }
+    .cmh-author-bar:hover { background: rgba(224, 236, 248, 0.78); }
+    .cmh-author-title { font-size: 12px; font-weight: 800; color: var(--oreo-title); display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
+    .cmh-author-name-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cmh-author-body { padding: 7px; display: flex; flex-direction: column; gap: 7px; }
+
+    .cmh-org-card {
+      padding: 11px 12px; border-radius: 16px;
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.96);
+      box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .cmh-org-label { font-size: 11.5px; font-weight: 750; color: var(--oreo-title); }
+
+    .cmh-fm-row {
+      border: 1px solid rgba(222, 232, 242, 0.8); border-radius: 13px;
+      background: rgba(255, 255, 255, 0.90); overflow: hidden;
+    }
+    .cmh-fm-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; background: rgba(240, 245, 251, 0.78);
+    }
+    .cmh-fm-title-btn {
+      flex: 1; min-width: 0; border: 0; background: transparent; padding: 0;
+      text-align: left; cursor: pointer; display: flex; align-items: center; gap: 6px;
+      font-size: 11.5px; font-weight: 750; color: var(--oreo-title);
+    }
+    .cmh-fm-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cmh-fm-cards {
+      padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;
+      border-top: 1px dashed rgba(212, 224, 238, 0.75);
+      max-height: 180px; overflow-y: auto;
+    }
+    .cmh-fm-card-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 5px 7px; border-radius: 9px; background: #F7F9FC; font-size: 11px;
+    }
+    .cmh-fm-mark { background: #D7E6F7; color: #3D5E86; border-radius: 3px; padding: 0 2px; }
+    .cmh-author-credit {
+      text-align: center; font-size: 10px; color: var(--oreo-muted);
+      padding: 5px 10px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.62); border: 1px solid rgba(255, 255, 255, 0.85);
+    }
+    .cmh-author-credit b { color: var(--oreo-title); }
+
     .cmh-update-banner {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 6px 11px;
-      background: linear-gradient(135deg, rgba(254, 243, 199, 0.88), rgba(206, 236, 255, 0.90));
-      border-bottom: 1px solid rgba(138, 202, 252, 0.65);
-      font-size: 11px; font-weight: 700; color: var(--text-title);
+      padding: 7px 12px;
+      background: linear-gradient(135deg, rgba(253, 244, 226, 0.92), rgba(232, 241, 251, 0.94));
+      border-bottom: 1px solid rgba(255, 255, 255, 0.75);
+      font-size: 11px; font-weight: 700; color: var(--oreo-title);
       flex-shrink: 0;
     }
     .cmh-update-banner[hidden] { display: none !important; }
     .cmh-update-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
 
     .cmh-ver-btn {
-      font-size: 9.5px; font-weight: 700; color: #246eb3;
-      background: rgba(212, 238, 255, 0.88); border: 1px solid rgba(148, 206, 252, 0.78);
-      padding: 2px 6px; border-radius: 999px; cursor: pointer;
+      font-size: 9.5px; font-weight: 700; color: #5C83B3;
+      background: rgba(255, 255, 255, 0.88); border: 1px solid rgba(204, 220, 238, 0.8);
+      padding: 2px 7px; border-radius: 999px; cursor: pointer;
       white-space: nowrap; flex: 0 0 auto; line-height: 1.2;
       transition: all .15s;
     }
-    .cmh-ver-btn:hover { background: #6abaf7; color: #ffffff; border-color: #6abaf7; }
-    .cmh-ver-btn.has-new { background: var(--baby-warn); color: #ffffff; border-color: transparent; }
+    .cmh-ver-btn:hover { background: var(--salt-blue); color: #ffffff; border-color: transparent; }
+    .cmh-ver-btn.has-new { background: var(--caramel-grad); color: #ffffff; border-color: transparent; }
 
     .cmh-home-update-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 7px 10px; border-radius: 12px;
-      background: rgba(255, 255, 255, 0.66);
-      border: 1px solid var(--border);
-      font-size: 11px; color: var(--text-sub);
+      padding: 8px 11px; border-radius: 14px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      box-shadow: var(--shadow-card);
+      font-size: 11px; color: var(--oreo-sub);
     }
 
     .cmh-empty {
-      text-align: center; padding: 28px 14px; color: var(--text-muted);
+      text-align: center; padding: 28px 14px; color: var(--oreo-muted);
       font-size: 11.5px; line-height: 1.7;
     }
 
     /* 日志列表 */
     .cmh-log-box {
-      max-height: 52vh; overflow-y: auto; padding: 8px; border-radius: 11px;
-      background: rgba(255, 255, 255, 0.86); border: 1px solid var(--border);
+      max-height: 52vh; overflow-y: auto; padding: 8px; border-radius: 13px;
+      background: rgba(255, 255, 255, 0.90); border: 1px solid var(--border);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 10.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 5px;
     }
-    .cmh-log-entry { padding: 4px 6px; border-radius: 7px; background: rgba(235, 247, 255, 0.65); word-break: break-all; }
-    .cmh-log-entry.warn { background: rgba(254, 243, 199, 0.75); color: #92400e; }
-    .cmh-log-entry.error, .cmh-log-entry.err { background: rgba(255, 228, 230, 0.82); color: #9f1239; }
+    .cmh-log-entry { padding: 5px 7px; border-radius: 8px; background: #F2F6FB; word-break: break-all; color: var(--oreo-main); }
+    .cmh-log-entry.warn { background: #FDF3E1; color: #9A6824; }
+    .cmh-log-entry.error, .cmh-log-entry.err { background: #FDECEF; color: #B3485C; }
 
     /* Toast */
     #cmh-toast {
-      position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 25;
-      padding: 8px 12px; border-radius: 12px;
-      background: rgba(42, 118, 186, 0.90); color: #ffffff;
+      position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 25;
+      padding: 8px 14px; border-radius: 999px;
+      background: rgba(70, 58, 54, 0.88); color: #ffffff;
       backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
       font-size: 11.5px; font-weight: 600; text-align: center;
-      box-shadow: 0 8px 24px rgba(30, 75, 122, 0.22);
+      box-shadow: 0 8px 24px rgba(62, 52, 49, 0.22);
       opacity: 0; pointer-events: none; transform: translateY(8px);
       transition: opacity .2s ease, transform .2s ease;
     }
     #cmh-toast.show { opacity: 1; transform: translateY(0); }
-    #cmh-toast.err { background: rgba(212, 46, 78, 0.92); }
-    #cmh-toast.warn { background: rgba(202, 112, 18, 0.92); }
+    #cmh-toast.err { background: rgba(196, 86, 104, 0.92); }
+    #cmh-toast.warn { background: rgba(196, 134, 62, 0.92); }
 
     /* 弹窗 */
     .cmh-modal-mask {
       position: absolute; inset: 0; z-index: 30;
-      background: rgba(25, 62, 102, 0.24); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-      display: flex; align-items: center; justify-content: center; padding: 12px;
+      background: rgba(62, 52, 49, 0.22); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 13px;
     }
     .cmh-modal {
       width: 100%; max-height: 86%; display: flex; flex-direction: column; gap: 9px;
-      padding: 13px; border-radius: 16px;
-      background: linear-gradient(160deg, rgba(235, 247, 255, 0.94), rgba(248, 252, 255, 0.96));
-      border: 1.5px solid rgba(154, 212, 255, 0.85);
-      box-shadow: 0 18px 40px rgba(42, 118, 186, 0.24);
+      padding: 14px; border-radius: 20px;
+      background: linear-gradient(175deg, rgba(232, 240, 249, 0.96), rgba(250, 248, 245, 0.98));
+      border: 1.5px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 18px 44px rgba(72, 92, 118, 0.24);
     }
-    .cmh-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 800; color: var(--text-title); font-size: 13.5px; }
+    .cmh-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 800; color: var(--oreo-title); font-size: 13.5px; }
     .cmh-modal-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; max-height: 48vh; }
     .cmh-folder-row {
-      display: flex; align-items: center; gap: 8px; padding: 7px 9px;
-      border-radius: 10px; background: rgba(255,255,255,0.88); border: 1px solid var(--border); font-size: 11.5px; cursor: pointer;
+      display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+      border-radius: 12px; background: rgba(255,255,255,0.92); border: 1px solid rgba(226, 234, 244, 0.85); font-size: 11.5px; cursor: pointer;
     }
 
     /* 手机+电脑通用触摸友好缩放手柄 */
@@ -4733,26 +4752,26 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       display: flex; align-items: flex-end; justify-content: flex-end; padding: 6px;
     }
     .cmh-resize::after {
-      content: ''; width: 12px; height: 12px; border-radius: 0 0 4px 0;
-      border-right: 2.5px solid rgba(84, 174, 245, 0.82);
-      border-bottom: 2.5px solid rgba(84, 174, 245, 0.82);
+      content: ''; width: 11px; height: 11px; border-radius: 0 0 4px 0;
+      border-right: 2.5px solid rgba(132, 169, 214, 0.78);
+      border-bottom: 2.5px solid rgba(132, 169, 214, 0.78);
       display: block;
     }
 
-    /* 手机端默认布局（去掉 !important，允许自由拖拽和缩放！） */
+    /* 手机端默认布局（允许自由拖拽和缩放！） */
     @media (max-width: 640px) {
       #cmh-panel {
         left: 10px; right: auto; top: 8vh;
         width: calc(100vw - 20px); height: 76vh;
-        border-radius: 18px;
+        border-radius: 22px;
       }
-      .cmh-header { padding: 9px 10px 8px; gap: 5px; }
+      .cmh-header { padding: 10px 11px 8px; gap: 5px; }
       .cmh-title { font-size: 13px; }
-      .cmh-icon-btn { padding: 4px 6px; font-size: 10.5px; }
-      .cmh-input { font-size: 12.5px; padding: 6px 9px; }
-      .cmh-select { font-size: 12px; padding: 5px 7px; }
-      .cmh-btn { font-size: 11.5px; padding: 6px 8px; }
-      #cmh-fab.is-ball { width: 42px; height: 42px; }
+      .cmh-icon-btn { padding: 4px 7px; font-size: 10.5px; }
+      .cmh-input { font-size: 12.5px; padding: 6px 11px; }
+      .cmh-select { font-size: 12px; padding: 5px 8px; }
+      .cmh-btn { font-size: 11.5px; padding: 6px 10px; }
+      #cmh-fab.is-ball { width: 44px; height: 44px; }
     }
   `;
 
@@ -4807,24 +4826,24 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         </div>
         <div style="display:flex;flex-direction:column;gap:9px;">
           <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12px;font-weight:750;color:#1e3a8a;">1. 全部角色卡明细（Excel）</div>
-            <div style="font-size:11px;color:#64748b;line-height:1.5;">导出全部 12 项完整信息（角色名、作者/UID、状态、可见性、标签、角色与会话链接等）。</div>
+            <div style="font-size:12px;font-weight:750;color:#3E3431;">1. 全部角色卡明细（Excel）</div>
+            <div style="font-size:11px;color:#96908E;line-height:1.5;">导出全部 12 项完整信息（角色名、作者/UID、状态、可见性、标签、角色与会话链接等）。</div>
             <button type="button" class="cmh-btn primary" data-exp="all" ${!allN ? 'disabled' : ''}>📊 导出全部角色卡（${allN} 张）</button>
           </div>
 
           <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12px;font-weight:750;color:#1e3a8a;">2. 按收藏夹分类导出（Excel）</div>
-            <div style="font-size:11px;color:#64748b;line-height:1.5;">优先按当前收藏夹分组（收藏夹名 → 作者 → 角色名与链接），未入任何收藏夹的归为「未收藏」。</div>
+            <div style="font-size:12px;font-weight:750;color:#3E3431;">2. 按收藏夹分类导出（Excel）</div>
+            <div style="font-size:11px;color:#96908E;line-height:1.5;">优先按当前收藏夹分组（收藏夹名 → 作者 → 角色名与链接），未入任何收藏夹的归为「未收藏」。</div>
             <button type="button" class="cmh-btn sky" data-exp="folders">📂 按收藏夹分类导出</button>
           </div>
 
           <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12px;font-weight:750;color:#1e3a8a;">3. 清爽分享链接目录（Word .docx）</div>
-            <div style="font-size:11px;color:#64748b;line-height:1.5;">按「作者名（UID）→ 角色名：分享链接」清爽排版，失效/已删除角色在文末单独列出。${missingShareN ? `<br><span style="color:#2563eb;">提示：有 ${missingShareN} 张有效卡待查询分享码，导出时会自动补全并缓存。</span>` : ''}</div>
-            <button type="button" class="cmh-btn" style="border-color:#60a5fa;color:#1d4ed8;" data-exp="word" ${!allN ? 'disabled' : ''}>📝 导出 Word 目录（${validN} 有效 / ${allN - validN} 失效）</button>
+            <div style="font-size:12px;font-weight:750;color:#3E3431;">3. 清爽分享链接目录（Word .docx）</div>
+            <div style="font-size:11px;color:#96908E;line-height:1.5;">按「作者名（UID）→ 角色名：分享链接」清爽排版，失效/已删除角色在文末单独列出。${missingShareN ? `<br><span style="color:#6C94C4;">提示：有 ${missingShareN} 张有效卡待查询分享码，导出时会自动补全并缓存。</span>` : ''}</div>
+            <button type="button" class="cmh-btn" style="border-color:#8FB3DF;color:#5C83B3;" data-exp="word" ${!allN ? 'disabled' : ''}>📝 导出 Word 目录（${validN} 有效 / ${allN - validN} 失效）</button>
           </div>
 
-          <div id="exp-progress-box" style="display:none;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:11px;color:#1e40af;line-height:1.5;">
+          <div id="exp-progress-box" style="display:none;padding:8px 10px;border-radius:10px;background:#F1F6FC;border:1px solid #C2D6EC;font-size:11px;color:#557CAB;line-height:1.5;">
             <div id="exp-progress-text">正在准备导出...</div>
             <button type="button" class="cmh-btn" id="exp-skip-sc" style="display:none;margin-top:6px;padding:3px 8px;font-size:11px;">⏭ 跳过剩余分享码查询，立即生成 Word</button>
           </div>
@@ -4938,8 +4957,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         <div class="cmh-modal-list" style="max-height:60vh;gap:7px;">
           ${g.items.map(([action, result]) => `
             <div style="padding:8px 10px;border-radius:10px;background:#fff;border:1px solid var(--border);font-size:12px;line-height:1.55;">
-              <div style="font-weight:800;color:#1d4ed8;margin-bottom:2px;">${escHtml(action)}</div>
-              <div style="color:#334155;">${escHtml(result)}</div>
+              <div style="font-weight:800;color:#5C83B3;margin-bottom:2px;">${escHtml(action)}</div>
+              <div style="color:#524946;">${escHtml(result)}</div>
             </div>
           `).join('')}
         </div>
@@ -5038,7 +5057,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           <span>按收藏夹筛选「收藏未聊」</span>
           <button type="button" class="cmh-close" data-close>✕</button>
         </div>
-        <div style="font-size:11px;color:#64748b;">正在读取收藏夹列表...</div>
+        <div style="font-size:11px;color:#96908E;">正在读取收藏夹列表...</div>
       </div>
     `;
     panel.appendChild(mask);
@@ -5073,7 +5092,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <label class="cmh-folder-row">
               <input type="checkbox" class="cmh-chk" data-fid="${escHtml(f.id)}" checked>
               <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(f.name || '未命名收藏夹')}</span>
-              <span style="color:#64748b;font-size:11px;">${memberMap.get(String(f.id))?.size || 0} 张</span>
+              <span style="color:#96908E;font-size:11px;">${memberMap.get(String(f.id))?.size || 0} 张</span>
             </label>
           `).join('') || '<div class="cmh-empty">暂无收藏夹</div>'}
         </div>
@@ -5125,7 +5144,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           <span>加入指定收藏夹 · ${escHtml(role.name)}</span>
           <button type="button" class="cmh-close" data-close>✕</button>
         </div>
-        <div style="font-size:11px;color:#64748b;">正在读取收藏夹列表...</div>
+        <div style="font-size:11px;color:#96908E;">正在读取收藏夹列表...</div>
       </div>
     `;
     panel.appendChild(mask);
@@ -5264,7 +5283,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     };
     if (state.view === 'home') {
       headerTitleBoxEl.innerHTML = `
-        <div class="cmh-logo">${ico('spark')}</div>
+        <div class="cmh-logo">${ico('oreo')}</div>
         <span class="cmh-title">角色卡小助手ᗜ×ᗜ</span>
         <button type="button" class="cmh-ver-btn ${state.updateAvailable ? 'has-new' : ''}" id="cmh-ver-check" title="点击检查云端更新">
           ${state.updateAvailable ? `v${escHtml(SCRIPT_VERSION)} 新版` : `v${escHtml(SCRIPT_VERSION)}`}
@@ -5305,9 +5324,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     const expiredN = roles.filter((r) => r.linkStatus === 'expired').length;
     const deletedN = roles.filter((r) => r.linkStatus === 'deleted').length;
     const qaActiveBtn = controlsEl.querySelector('#btn-quick-active');
-    if (qaActiveBtn) qaActiveBtn.textContent = `${ico('check')}<span>一键收藏到「有效卡」(${activeN} 张)</span>`;
+    if (qaActiveBtn) qaActiveBtn.innerHTML = `${ico('check')}<span>一键收藏到「有效卡」(${activeN} 张)</span>`;
     const qaInvalidBtn = controlsEl.querySelector('#btn-quick-invalid');
-    if (qaInvalidBtn) qaInvalidBtn.textContent = `${ico('ban')}<span>分享失效入夹 (${expiredN})</span>`;
+    if (qaInvalidBtn) qaInvalidBtn.innerHTML = `${ico('ban')}<span>分享失效入夹 (${expiredN})</span>`;
     const subAll = controlsEl.querySelector('[data-inv-sub="all"]');
     if (subAll) subAll.textContent = `全部失效 (${counts.invalid})`;
     const subExp = controlsEl.querySelector('[data-inv-sub="expired"]');
@@ -5403,9 +5422,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             </div>
             <div class="cmh-inline-row">
               <input type="text" class="cmh-input" id="roles-greet-msg" placeholder="默认发送 hi" value="${escHtml(state.silentMessage)}" style="flex:1;min-width:100px;">
-              <span style="font-size:11px;color:#475569;">间隔(秒)</span>
+              <span style="font-size:11px;color:#766E6B;">间隔(秒)</span>
               <input type="number" class="cmh-num-input" id="roles-delay-min" min="0.5" max="60" step="0.5" value="${state.silentDelayMin}">
-              <span style="font-size:11px;color:#475569;">~</span>
+              <span style="font-size:11px;color:#766E6B;">~</span>
               <input type="number" class="cmh-num-input" id="roles-delay-max" min="0.5" max="120" step="0.5" value="${state.silentDelayMax}">
             </div>
             <div class="cmh-btn-row">
@@ -5497,7 +5516,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const unfavSelected = visiblePageItems.filter((r) => state.selectedPageIds.has(r.id) && !(r.favoriteKnown && r.isFav)).length;
       const allVisibleSelected = visiblePageItems.length > 0 && visiblePageItems.every((r) => state.selectedPageIds.has(r.id));
       controlsEl.innerHTML = `
-        <div class="cmh-tip-text" style="background:rgba(239,246,255,0.85);padding:5px 9px;border-radius:8px;border:1px solid rgba(191,219,254,0.7);">
+        <div class="cmh-tip-text" style="background:rgba(255,255,255,0.72);padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.92);">
           💡 新增收藏默认<b>仅收藏，不自动创建或加入收藏夹</b>；已收藏的卡不会重复操作。
         </div>
         <div class="cmh-btn-row">
@@ -5604,8 +5623,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       <div class="cmh-home-wrap">
         <div class="cmh-home-summary">
           <div><div class="cmh-sum-num">${total}</div><div class="cmh-sum-lbl">角色卡数量</div></div>
-          <div><div class="cmh-sum-num" style="color:#4338ca;">${linkOnlyN}</div><div class="cmh-sum-lbl">仅链接数量</div></div>
-          <div><div class="cmh-sum-num" style="color:${invalidN ? '#dc2626' : '#1e3a8a'};">${invalidN}</div><div class="cmh-sum-lbl">已失效数量</div></div>
+          <div><div class="cmh-sum-num" style="color:#6B72A8;">${linkOnlyN}</div><div class="cmh-sum-lbl">仅链接数量</div></div>
+          <div><div class="cmh-sum-num" style="color:${invalidN ? '#C25567' : '#3E3431'};">${invalidN}</div><div class="cmh-sum-lbl">已失效数量</div></div>
         </div>
 
         <div class="cmh-menu-list">
@@ -5651,7 +5670,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             ${state.updateChecking
               ? '⏳ 正在连接 GitHub 检查新版本...'
               : state.updateAvailable
-                ? `🎉 检测到新版本 <b style="color:#d97706;">v${escHtml(state.latestVersion)}</b>（当前 v${escHtml(SCRIPT_VERSION)}）`
+                ? `🎉 检测到新版本 <b style="color:#B47832;">v${escHtml(state.latestVersion)}</b>（当前 v${escHtml(SCRIPT_VERSION)}）`
                 : state.latestVersion
                   ? `✅ 已是最新 <b>v${escHtml(SCRIPT_VERSION)}</b>`
                   : `☁️ 云端版本：当前 <b>v${escHtml(SCRIPT_VERSION)}</b>`
@@ -5743,9 +5762,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ${isOpen ? `
             <div class="cmh-fm-cards">
               ${members && members.error
-                ? `<div style="font-size:11px;color:#dc2626;padding:4px;">读取失败：${escHtml(members.error)}</div>`
+                ? `<div style="font-size:11px;color:#C25567;padding:4px;">读取失败：${escHtml(members.error)}</div>`
                 : !Array.isArray(members)
-                  ? `<div style="font-size:11px;color:#64748b;padding:4px;">正在读取夹内角色...</div>`
+                  ? `<div style="font-size:11px;color:#96908E;padding:4px;">正在读取夹内角色...</div>`
                   : shown.length
                     ? shown.map((c) => `
                         <div class="cmh-fm-card-item">
@@ -5753,7 +5772,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                           <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
                         </div>
                       `).join('')
-                    : `<div style="font-size:11px;color:#64748b;padding:4px;">空收藏夹</div>`
+                    : `<div style="font-size:11px;color:#96908E;padding:4px;">空收藏夹</div>`
               }
             </div>
           ` : ''}
@@ -5792,7 +5811,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ${selectedGroup ? `
             <div class="cmh-soft-box" style="padding:7px 9px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                <span style="font-size:12px;font-weight:700;color:#1e3a8a;">${escHtml(selectedGroup.authorName)}</span>
+                <span style="font-size:12px;font-weight:700;color:#3E3431;">${escHtml(selectedGroup.authorName)}</span>
                 <div style="display:flex;gap:4px;">
                   ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-copy-uid" title="复制完整 UID">UID:${escHtml(selectedGroup.authorId.slice(0, 8))} 📋</button>` : ''}
                   ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-go-uid">查全部公开卡 ↗</button>` : ''}
@@ -5801,7 +5820,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               <div class="cmh-btn-row">
                 <button type="button" class="cmh-btn" id="org-pick-all" style="padding:3px 8px;font-size:11px;">☑ 全选</button>
                 <button type="button" class="cmh-btn" id="org-pick-none" style="padding:3px 8px;font-size:11px;">☐ 全不选</button>
-                <span style="font-size:11px;color:#475569;margin-left:auto;">已选 ${pickedCount}/${selectedGroup.chars.length} 张</span>
+                <span style="font-size:11px;color:#766E6B;margin-left:auto;">已选 ${pickedCount}/${selectedGroup.chars.length} 张</span>
               </div>
               <div style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,0.75);padding:6px;border-radius:8px;border:1px solid var(--border);">
                 ${selectedGroup.chars.map((c) => `
@@ -5944,17 +5963,17 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         ${state.orgUidCards.length ? `
           <div class="cmh-org-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-              <span style="font-size:13px;font-weight:800;color:#1e3a8a;">✍️ ${escHtml(state.orgUidAuthorName)}</span>
-              <span style="font-size:11px;color:#475569;">共 ${state.orgUidCards.length} 张 · 已藏 ${favN} · 聊过 ${chatN} · 未碰 ${noneN}</span>
+              <span style="font-size:13px;font-weight:800;color:#3E3431;">✍️ ${escHtml(state.orgUidAuthorName)}</span>
+              <span style="font-size:11px;color:#766E6B;">共 ${state.orgUidCards.length} 张 · 已藏 ${favN} · 聊过 ${chatN} · 未碰 ${noneN}</span>
             </div>
 
             <div class="cmh-inline-row">
-              <span style="font-size:11px;color:#475569;">已勾选 <b>${selUidCount}</b> / ${visibleUidCards.length} 张</span>
+              <span style="font-size:11px;color:#766E6B;">已勾选 <b>${selUidCount}</b> / ${visibleUidCards.length} 张</span>
               <button type="button" class="cmh-btn" id="uid-sel-all" style="padding:3px 9px;font-size:11px;margin-left:auto;">☑ 全选</button>
               <button type="button" class="cmh-btn" id="uid-sel-none" style="padding:3px 9px;font-size:11px;">☐ 取消全选</button>
             </div>
 
-            <div style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(248,251,255,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);">
+            <div style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(246,249,252,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);">
               ${visibleUidCards.map((c) => {
                 const tagHtml = c.isFollowed
                   ? `<span class="cmh-pill active">已收藏</span>`
@@ -5962,7 +5981,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                     ? `<span class="cmh-pill chatted">聊过</span>`
                     : `<span class="cmh-pill unknown">没碰过</span>`;
                 return `
-                  <div style="display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 6px;border-radius:8px;background:#fff;border:1px solid rgba(219,234,254,0.85);">
+                  <div style="display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 6px;border-radius:8px;background:#fff;border:1px solid rgba(218,230,242,0.75);">
                     <input type="checkbox" class="cmh-chk" style="margin:0;" data-uid-card="${escHtml(c.id)}" ${state.orgUidSelectedIds.has(c.id) ? 'checked' : ''}>
                     <span class="cmh-name" style="flex:1;font-size:12px;cursor:pointer;" data-uid-toggle-row="${escHtml(c.id)}" title="${escHtml(c.name)}">${escHtml(c.name)}</span>
                     ${tagHtml}
@@ -5973,7 +5992,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             </div>
 
             <div class="cmh-inline-row">
-              <span style="font-size:12px;font-weight:700;color:#1e3a8a;">目标夹：</span>
+              <span style="font-size:12px;font-weight:700;color:#3E3431;">目标夹：</span>
               <select class="cmh-select" id="uid-folder-select" style="flex:1;">
                 <option value="" ${!state.orgUidTargetFolderId ? 'selected' : ''}>不归夹（仅收藏）</option>
                 <option value="__new__" ${state.orgUidTargetFolderId === '__new__' ? 'selected' : ''}>➕ 新建收藏夹...</option>
@@ -6038,11 +6057,11 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <button type="button" class="cmh-btn primary" id="single-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>查单卡</button>
           </div>
           <div class="cmh-inline-row">
-            <span style="font-size:11px;color:#475569;" id="single-stats-line"></span>
+            <span style="font-size:11px;color:#766E6B;" id="single-stats-line"></span>
             <button type="button" class="cmh-btn" id="single-sel-all" style="padding:3px 8px;font-size:11px;margin-left:auto;">☑ 全选</button>
             <button type="button" class="cmh-btn" id="single-sel-none" style="padding:3px 8px;font-size:11px;">☐ 清空</button>
           </div>
-          <div id="single-results-box" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(248,251,255,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);"></div>
+          <div id="single-results-box" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(246,249,252,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);"></div>
         </div>
 
         <div class="cmh-org-card">
@@ -6072,12 +6091,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           const tags = (c.tags || []).slice(0, 8);
           const more = (c.tags || []).length > 8 ? `<span class="cmh-pill unknown">+${c.tags.length - 8}</span>` : '';
           return `
-            <div style="flex-shrink:0;display:flex;flex-direction:column;gap:5px;font-size:12px;padding:7px 8px;border-radius:10px;background:#fff;border:1px solid rgba(219,234,254,0.9);">
+            <div style="flex-shrink:0;display:flex;flex-direction:column;gap:5px;font-size:12px;padding:7px 8px;border-radius:10px;background:#fff;border:1px solid rgba(218,230,242,0.8);">
               <div style="display:flex;align-items:center;gap:7px;">
                 <input type="checkbox" class="cmh-chk" style="margin:0;" data-single-card="${escHtml(c.id)}" ${state.orgSingleSelectedIds.has(c.id) ? 'checked' : ''}>
                 <div style="flex:1;min-width:0;cursor:pointer;" data-single-toggle="${escHtml(c.id)}">
-                  <div style="font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
-                  <div style="font-size:10px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✍️ ${escHtml(c.authorName || '未知作者')}</div>
+                  <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
+                  <div style="font-size:10px;color:#96908E;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✍️ ${escHtml(c.authorName || '未知作者')}</div>
                 </div>
                 ${c.isFav ? '<span class="cmh-pill active">已藏</span>' : '<span class="cmh-pill unchatted">未藏</span>'}
                 <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
@@ -6187,8 +6206,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               <button type="button" class="cmh-btn" id="orphan-sel-all" style="padding:5px 8px;font-size:11px;">☑ 全选</button>
               <button type="button" class="cmh-btn" id="orphan-sel-none" style="padding:5px 8px;font-size:11px;">☐ 清空</button>
             </div>
-            <div id="orphan-stats-line" style="font-size:11px;color:#475569;"></div>
-            <div id="orphan-list-box" style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(248,251,255,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);"></div>
+            <div id="orphan-stats-line" style="font-size:11px;color:#766E6B;"></div>
+            <div id="orphan-list-box" style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(246,249,252,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);"></div>
           </div>
 
           <div class="cmh-org-card">
@@ -6223,12 +6242,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           listBox.innerHTML = items.length ? items.slice(0, 120).map((c) => {
             const tags = (c.tags || []).slice(0, 6);
             return `
-              <div style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;font-size:12px;padding:7px 8px;border-radius:9px;background:#fff;border:1px solid rgba(219,234,254,0.9);">
+              <div style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;font-size:12px;padding:7px 8px;border-radius:9px;background:#fff;border:1px solid rgba(218,230,242,0.8);">
                 <div style="display:flex;align-items:center;gap:7px;">
                   <input type="checkbox" class="cmh-chk" style="margin:0;" data-orphan-chk="${escHtml(c.id)}" ${state.orphanSelectedIds.has(c.id) ? 'checked' : ''}>
                   <div style="flex:1;min-width:0;cursor:pointer;" data-orphan-toggle="${escHtml(c.id)}">
-                    <div style="font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
-                    <div style="font-size:10px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✍️ ${escHtml(c.authorName || '未知作者')}${c.authorId ? ` · UID:${escHtml(c.authorId.slice(0, 6))}` : ''}</div>
+                    <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
+                    <div style="font-size:10px;color:#96908E;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✍️ ${escHtml(c.authorName || '未知作者')}${c.authorId ? ` · UID:${escHtml(c.authorId.slice(0, 6))}` : ''}</div>
                   </div>
                   <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
                 </div>
@@ -6325,7 +6344,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           <button type="button" class="cmh-btn ${state.folderMgrOnlyEmpty ? 'active-toggle' : ''}" id="fm-only-empty">只看空夹</button>
           <button type="button" class="cmh-btn" id="fm-refresh-btn">🔄 刷新全部</button>
         </div>
-        <div id="fm-status" style="font-size:11px;color:#475569;"></div>
+        <div id="fm-status" style="font-size:11px;color:#766E6B;"></div>
         <div id="fm-list" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
     `;
@@ -6480,7 +6499,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                   <span>${isOpen ? '▾' : '▸'}</span>
                   <span class="cmh-author-name-txt" title="${escHtml(g.authorName)}">${escHtml(g.authorName)}</span>
                   ${g.authorId ? `<span class="cmh-uid-btn" style="pointer-events:none;">UID:${escHtml(g.authorId.slice(0, 6))}</span>` : ''}
-                  <span style="font-size:10px;color:#64748b;font-weight:600;">(${g.rows.length}张)</span>
+                  <span style="font-size:10px;color:#96908E;font-weight:600;">(${g.rows.length}张)</span>
                 </div>
                 <button type="button" class="cmh-btn sky" style="padding:4px 9px;font-size:11px;"
                   data-page-author-fav="${escHtml(g.key)}" data-page-author-name="${escHtml(g.authorName)}"
@@ -6890,7 +6909,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       } else {
         fab.classList.add('is-ball');
         fab.style.borderRadius = '50%';
-        fab.innerHTML = `<span class="cmh-fab-icon">✦</span><span class="cmh-fab-badge"></span>`;
+        fab.innerHTML = `<span class="cmh-fab-icon">${ico('oreo')}</span><span class="cmh-fab-badge"></span>`;
       }
     };
     const saveFabPos = () => {
