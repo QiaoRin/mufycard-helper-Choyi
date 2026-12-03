@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.7.2
+// @version      1.7.3
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、手选作者/UID/单卡归夹与收藏夹整理、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -30,10 +30,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV172';
+  const HOOK_FLAG = '__cmhNetworkHookedV173';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.7.2';
+    : '1.7.3';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -68,8 +68,19 @@
 
   const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
   const DIAG_LOG_MAX = 160;
-  // 更新内容记录（自下次更新起按版本追加，格式：{ version: '1.7.3', date: '2026-12-xx', added: ['...'], fixed: ['...'] }）
-  const SCRIPT_CHANGELOG = [];
+  // 更新内容记录（按版本倒序记录新增功能与修复问题）
+  const SCRIPT_CHANGELOG = [
+    {
+      version: '1.7.3',
+      date: '2026-12-03',
+      added: [
+        '点击卡片上的作者 UID 标签时，自动复制完整 UID 并跳转至「按UID查卡」查询该作者全部公开角色',
+        '「按UID查卡」结果栏新增「作者主页」直达链接',
+        '「当前页收藏」按作者分组时，作者 UID 标签同样支持一键复制并跳转查卡',
+      ],
+      fixed: [],
+    },
+  ];
   let diagLogs = [];
   let pageBridgeStatus = 'pending'; // pending | active | blocked
 
@@ -3449,13 +3460,19 @@
     }
   }
 
-  function jumpToAuthorUidLookup(authorId) {
-    if (!authorId) return;
+  function jumpToAuthorUidLookup(authorId, autoCopy = true) {
+    const uid = String(authorId || '').trim();
+    if (!uid) return;
+    if (autoCopy) {
+      void copyToClipboard(uid).then((ok) => {
+        showToast(ok ? `已复制作者 UID 并跳转查卡` : '正在跳转按 UID 查卡...', 'ok');
+      });
+    }
     state.view = 'organize';
     state.orgSubTab = 'uid';
-    state.orgUidInput = authorId;
+    state.orgUidInput = uid;
     renderAll();
-    void lookupAuthorByUid(authorId);
+    void lookupAuthorByUid(uid);
   }
 
   // ══════════════════════════════════════════════════════
@@ -5962,7 +5979,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         ${state.orgUidCards.length ? `
           <div class="cmh-org-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-              <span style="font-size:13px;font-weight:800;color:#3E3431;">✍️ ${escHtml(state.orgUidAuthorName)}</span>
+              <div style="display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;">
+                <span style="font-size:13px;font-weight:800;color:#3E3431;">${escHtml(state.orgUidAuthorName)}</span>
+                ${state.orgUidInput ? `<a class="cmh-jump-link" href="${escHtml(ORIGIN + '/profile/role?id=' + encodeURIComponent(state.orgUidInput))}" target="_blank" rel="noopener">${ico('link')}<span>作者主页</span></a>` : ''}
+              </div>
               <span style="font-size:11px;color:#766E6B;">共 ${state.orgUidCards.length} 张 · 已藏 ${favN} · 聊过 ${chatN} · 未互动 ${noneN}</span>
             </div>
 
@@ -6409,7 +6429,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           </div>
           <div class="cmh-meta">
             <span>✍️ ${escHtml(r.authorName || (r.authorId ? '未命名作者' : '未知作者'))}</span>
-            ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击按此作者 UID 查卡与归夹：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
+            ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转查卡：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
             ${!isPageItem ? `<span class="cmh-pill ${statusCls}">${escHtml(getStatusLabel(r))}</span>` : ''}
             ${r.visibility && r.visibility !== '未知' ? `<span class="cmh-pill ${visCls}">${escHtml(r.visibility)}</span>` : ''}
             ${isPageItem
@@ -6497,7 +6517,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                 <div class="cmh-author-title">
                   <span>${isOpen ? '▾' : '▸'}</span>
                   <span class="cmh-author-name-txt" title="${escHtml(g.authorName)}">${escHtml(g.authorName)}</span>
-                  ${g.authorId ? `<span class="cmh-uid-btn" style="pointer-events:none;">UID:${escHtml(g.authorId.slice(0, 6))}</span>` : ''}
+                  ${g.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(g.authorId)}" title="点击复制完整 UID 并跳转查卡：${escHtml(g.authorId)}">UID:${escHtml(g.authorId.slice(0, 6))}</button>` : ''}
                   <span style="font-size:10px;color:#96908E;font-weight:600;">(${g.rows.length}张)</span>
                 </div>
                 <button type="button" class="cmh-btn sky" style="padding:4px 9px;font-size:11px;"
@@ -6521,7 +6541,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
         listEl.querySelectorAll('[data-page-author-toggle]').forEach((bar) => {
           bar.onclick = (e) => {
-            if (e.target.closest('[data-page-author-fav]')) return;
+            if (e.target.closest('[data-page-author-fav], [data-jump-uid]')) return;
             const k = bar.dataset.pageAuthorToggle;
             if (state.pageOpenAuthors.has(k)) state.pageOpenAuthors.delete(k);
             else state.pageOpenAuthors.add(k);
