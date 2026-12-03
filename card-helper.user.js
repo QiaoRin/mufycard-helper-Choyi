@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.8.3
+// @version      1.9.0
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色标签归夹与收藏夹整理、聊天时间整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -30,10 +30,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV183';
+  const HOOK_FLAG = '__cmhNetworkHookedV190';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.8.3';
+    : '1.9.0';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -67,6 +67,11 @@
     clock: '<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>',
     download: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     edit: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+    doubleUp: '<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>',
+    toTop: '<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="5"/><polyline points="17 14 12 9 7 14"/><line x1="12" y1="9" x2="12" y2="20"/></svg>',
+    toBottom: '<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="19"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="4" x2="12" y2="15"/></svg>',
+    scrollTool: '<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="8 9 12 5 16 9"/><polyline points="8 15 12 19 16 15"/></svg>',
+    stopSq: '<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   };
   const ico = (name) => SVG_ICONS[name] || '';
 
@@ -74,6 +79,88 @@
   const DIAG_LOG_MAX = 160;
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
+    {
+      version: '1.9.0',
+      date: '2026-12-03',
+      added: [
+        '首页新增「翻页小工具」：点击召唤常驻半透明海盐磨砂悬浮条（可自由拖动），支持「连翻」自动上滑加载长对话历史、「回顶」一键回顶与「回底」一键回底',
+      ],
+      fixed: [
+        '强化阅读模式「隐藏标签」过滤：自动清理 <input type="checkbox"...> 等所有 HTML/XML 标签代码（勾选框自动美化为 ☑/☐），实际导出 .txt 仍保留完整原内容',
+        '阅读模式（含新页放大）恢复左右气泡排布：我（user）在右侧、角色（char）在左侧，兼顾清晰区分与小说级阅读舒适度',
+        '「存档查询与导出」改为手风琴展开逻辑：点开另一个角色的存档时，之前展开的存档自动折叠收起',
+        '修复无历史存档但有主对话内容的角色点「预览」长时间卡在加载中的问题，优先直连已有会话秒开预览',
+        '严格区分「已下架/已删」与「链接失效」标签，修复分享链接失效角色（如 503）被误标为已下架/已删的问题',
+      ],
+    },
+    {
+      version: '1.8.9',
+      date: '2026-12-03',
+      added: [],
+      fixed: [
+        '紧急修复 v1.8.8 阅读模式标签过滤正则中换行符未转义导致的脚本语法报错（修复后悬浮按钮与面板恢复正常显示）',
+      ],
+    },
+    {
+      version: '1.8.8',
+      date: '2026-12-03',
+      added: [
+        '预览升级为「小说阅读模式」：每页精简为 10 条（约 5 轮）适合连续阅读，支持点击页码直接跳页，标题栏精简为「当前为阅读模式」，支持直接改名与删除存档，并移除「角色页」按钮',
+        '预览新增「隐藏标签」前端过滤（默认开启）：自动隐藏 <think>...</think>、<!-- 注释 --> 等技术标签让正文更清爽，实际导出 .txt 仍完整保留全部原始内容',
+        '新增「存档容量预警」机制：当主对话达到 400 轮（800 条）或历史存档触及平台 500 轮（1000 条）上限时，在主页、存档页、聊天整理与阅读模式中醒目提醒及时检查与导出备份',
+        '存档页新增「已下架/已删」与「容量预警」筛选；已下架/已删除角色支持自定义「改备注」，修改后在角色总览、存档查询、聊天整理、收藏整理与导出文件中全页面同步显示',
+      ],
+      fixed: [
+        '保留历史存档「载入」与阅读模式「载入打开」功能，并同步统计主对话消息数用于容量预警',
+      ],
+    },
+    {
+      version: '1.8.7',
+      date: '2026-12-03',
+      added: [
+        '「存档查询与导出」新增官方「载入」按钮（对接 POST /api/sessions/load），确认后直接将历史存档载入为当前对话并在 Mufy 原网页打开（同时保留「预览」纯只读查看）',
+        '预览弹窗顶部同步新增「载入打开」按钮，确认好存档内容后可直接一键载入',
+      ],
+      fixed: [
+        '修复对话查询接口解包丢失顶层 total / hasNext 导致「预览」只能看第 1 页无法翻页的问题，并在未知总数时自动支持动态连续翻页',
+        '修复百万字超长存档导出时因缺少 dialogsId 导致页指纹重复（误判第 2 页结束）而只导出部分记录的严重 Bug，同时增强重试与中断保底机制',
+      ],
+    },
+    {
+      version: '1.8.6',
+      date: '2026-12-03',
+      added: [
+        '「存档查询与导出」新增纯只读「预览」功能：直接调用官方只读存档接口分页预览任意历史存档与当前主对话，绝不调用导入接口、不覆盖当前正在聊的进度',
+        '预览阅读器内置气泡排版、开头/最新一键跳页、页内关键词高亮搜索，以及「新页放大」独立只读网页阅读模式',
+      ],
+      fixed: [
+        '用可靠的「预览」替代历史存档原有易失效的直接跳转按钮，避免因历史会话重置导致点开空白页或误跳到主对话',
+      ],
+    },
+    {
+      version: '1.8.5',
+      date: '2026-12-03',
+      added: [
+        '「存档查询与导出」重新拆分为「扫描全部存档」与「计算轮数/初识」两个独立按钮，先轻量扫存档不卡顿，有需要时再按需计算轮数与初识日期',
+        '「聊天整理」顶部明确说明此处检测的是各角色「当前存档」的聊天轮数与最新聊天时间，方便筛选当前没有对话记录的卡片',
+      ],
+      fixed: [
+        '统一将「角色总览×一键SayHi」更名为「角色总览×一键SayHi」，并精简优化各主入口简介文案',
+        '「当前页收藏」简介补充「查看当前网页角色」说明，「存档查询与导出」导出按钮精简为「导出」/「导出存档」',
+        '降低批量扫描存档与统计轮数时的界面重绘频率，明显减轻页面卡顿',
+      ],
+    },
+    {
+      version: '1.8.4',
+      date: '2026-12-03',
+      added: [
+        '「存档查询与导出」合并为统一的「一键扫描存档与轮数」两阶段流程：先快速扫全角色存档，再优先统计有存档角色的跨档轮数与初识日期，随后补全无存档聊过角色的主对话轮数与首次聊天时间（支持随时停止与续扫）',
+        '「聊天整理」顶部新增未扫描角色提醒与「前往角色总览」快捷跳转按钮',
+      ],
+      fixed: [
+        '「聊天整理」聊天数量统一改为按轮数显示（一来一回算 1 轮），排序项同步改为「轮数最多」',
+      ],
+    },
     {
       version: '1.8.3',
       date: '2026-12-03',
@@ -1064,7 +1151,7 @@
     return false;
   }
 
-  async function apiRequest(path, method = 'GET', body = null, signal = undefined) {
+  async function apiRequest(path, method = 'GET', body = null, signal = undefined, rawEnvelope = false) {
     scanStoredAuth();
     const url = new URL(path, location.origin).href;
     const payloadStr = body ? JSON.stringify(body) : undefined;
@@ -1109,6 +1196,7 @@
       err.rawText = rawText;
       throw err;
     }
+    if (rawEnvelope) return json;
     return json && Object.prototype.hasOwnProperty.call(json, 'data') ? json.data : json;
   }
 
@@ -1409,7 +1497,7 @@
   const state = {
     view: 'home', // home | roles | page | organize
 
-    // 角色总览×一键say hi（6 个分类：全部 / 公开卡片 / 聊过未收藏 / 收藏未聊 / 仅链接 / 已经失效）
+    // 角色总览×一键SayHi（6 个分类：全部 / 公开卡片 / 聊过未收藏 / 收藏未聊 / 仅链接 / 已经失效）
     category: 'all', // all | public | unfav | fav-unchatted | link-only | invalid
     invalidSubFilter: 'all', // all | expired | deleted
     recheckingInvalid: false,
@@ -1528,10 +1616,15 @@
     archiveExpandedIds: new Set(),
     archiveLoadingIds: new Set(),
     archiveExportJob: null, // { roleId, roleName, label, pages, fetched, total, chars, stopAndSave, cancel }
-    roleStatsMap: new Map(), // roleId -> { totalRounds, totalMessages, sessionCount, firstMetTs, checkedAt }
+    roleStatsMap: new Map(), // roleId -> { totalRounds, totalMessages, mainTotal, sessionCount, firstMetTs, checkedAt }
+    roleRemarkMap: new Map(), // roleId -> 自定义备注名（全页面同步显示）
     roleStatsLoadingIds: new Set(),
     statsBatchScanning: false,
     statsBatchStopRequested: false,
+
+    // 首页可召唤常驻翻页小工具
+    scrollDockVisible: false,
+    scrollAutoClimbing: false,
 
     statusText: '准备就绪，请选择功能模块',
     statusTone: 'info',
@@ -1583,6 +1676,10 @@
       [...state.roleStatsMap.entries()].filter(([, v]) => v && typeof v === 'object' && !v.error)
     );
     await storeSet(storageKey('role_stats_v1'), statsObj);
+    const remarksObj = Object.fromEntries(
+      [...state.roleRemarkMap.entries()].filter(([, v]) => typeof v === 'string' && v.trim())
+    );
+    await storeSet(storageKey('role_remarks_v1'), remarksObj);
   }
 
   async function loadCachedDataForAccount() {
@@ -1655,6 +1752,17 @@
       if (parsedStats && typeof parsedStats === 'object') {
         for (const [k, v] of Object.entries(parsedStats)) {
           if (k && v && typeof v === 'object') state.roleStatsMap.set(k, v);
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const rawRemarks = await storeGet(storageKey('role_remarks_v1'), null);
+      const parsedRemarks = typeof rawRemarks === 'string' ? JSON.parse(rawRemarks) : rawRemarks;
+      state.roleRemarkMap.clear();
+      if (parsedRemarks && typeof parsedRemarks === 'object') {
+        for (const [k, v] of Object.entries(parsedRemarks)) {
+          if (k && typeof v === 'string' && v.trim()) state.roleRemarkMap.set(k, v.trim());
         }
       }
     } catch (_) {}
@@ -2384,6 +2492,163 @@
   // ══════════════════════════════════════════════════════
   function isRoleInvalid(r) {
     return r.linkStatus === 'deleted' || r.linkStatus === 'expired';
+  }
+
+  // 严格识别真正的「已下架/已删除」角色（与「链接失效」彻底区分，不混淆 503 分享失效）
+  function isRoleRemovedOrDeleted(r) {
+    if (!r) return false;
+    if (r.linkStatus === 'deleted') return true;
+    return /已下架|已删除|角色不存在/.test(String(r.name || ''));
+  }
+
+  // 严格识别「链接失效」角色（卡可能仍在平台，仅分享链接暂时打不开）
+  function isRoleLinkExpired(r) {
+    if (!r) return false;
+    return r.linkStatus === 'expired' && !isRoleRemovedOrDeleted(r);
+  }
+
+  function getRoleRemark(roleOrId) {
+    const id = typeof roleOrId === 'string' ? roleOrId : String(roleOrId?.id || '');
+    return id ? String(state.roleRemarkMap.get(id) || '').trim() : '';
+  }
+
+  function getRoleDisplayName(r) {
+    if (!r) return '未命名角色';
+    const remark = getRoleRemark(r.id);
+    if (remark) return remark;
+    return String(r.name || '未命名角色');
+  }
+
+  function getRoleTitleTooltip(r) {
+    if (!r) return '';
+    const remark = getRoleRemark(r.id);
+    const orig = String(r.name || '未命名角色');
+    return remark ? `${remark}（平台原名：${orig}）` : orig;
+  }
+
+  async function editRoleRemark(role) {
+    if (!role || !role.id) return;
+    const cur = getRoleRemark(role.id);
+    const orig = String(role.name || '未命名角色');
+    const input = W.prompt(
+      `为「${orig}」设置自定义备注名（留空则恢复原名）：\n设置后将在角色总览、存档查询、聊天整理、收藏整理与导出中全局同步显示。`,
+      cur
+    );
+    if (input === null) return;
+    const next = input.trim();
+    if (next) state.roleRemarkMap.set(role.id, next);
+    else state.roleRemarkMap.delete(role.id);
+    await saveCacheNow();
+    const tip = next ? `已备注为「${next}」（全页面同步）` : '已清除自定义备注';
+    setStatus(tip, 'ok');
+    showToast(tip, 'ok');
+    renderAll();
+  }
+
+  // 存档容量预警计算（平台单档快照/导出上限为 1000 条 ≈ 500 轮）
+  const CAPACITY_WARN_MSGS = 800; // 400 轮起预警
+  const CAPACITY_DANGER_MSGS = 960; // 480 轮起高危预警
+
+  function getRoleMainSessionTotal(role) {
+    if (!role || !role.id) return 0;
+    const cm = state.chatMetaMap.get(role.id);
+    const cTotal = (cm && !cm.error && Number.isFinite(cm.total)) ? Number(cm.total) : 0;
+    const st = state.roleStatsMap.get(role.id);
+    const sTotal = (st && !st.error && Number.isFinite(st.mainTotal)) ? Number(st.mainTotal) : 0;
+    return Math.max(cTotal, sTotal);
+  }
+
+  function getRoleCapacityAlert(role) {
+    if (!role || !role.id) return null;
+    const mainMsgs = getRoleMainSessionTotal(role);
+    const mainRounds = Math.floor(mainMsgs / 2);
+    const archList = state.archiveMap.get(role.id);
+    let maxArchMsgs = 0;
+    let cappedArchCount = 0;
+    if (Array.isArray(archList)) {
+      for (const a of archList) {
+        const t = Number(a?.__resolvedTotal || 0);
+        if (t > maxArchMsgs) maxArchMsgs = t;
+        if (t >= 980) cappedArchCount++;
+      }
+    }
+    if (mainMsgs >= CAPACITY_DANGER_MSGS) {
+      return {
+        level: 'danger',
+        mainMsgs,
+        mainRounds,
+        cappedArchCount,
+        shortText: `主对话已 ${mainRounds} 轮 · 建议尽快导出`,
+        fullText: `当前主对话已达 ${mainRounds} 轮（${mainMsgs} 条），接近/超出平台单档 500 轮(1000条)上限，请立即导出备份并分段存档！`,
+      };
+    }
+    if (mainMsgs >= CAPACITY_WARN_MSGS) {
+      return {
+        level: 'warn',
+        mainMsgs,
+        mainRounds,
+        cappedArchCount,
+        shortText: `主对话 ${mainRounds} 轮 · 接近上限`,
+        fullText: `当前主对话已 ${mainRounds} 轮（${mainMsgs} 条），接近平台单档 500 轮上限，建议提前检查存档并导出备份。`,
+      };
+    }
+    if (cappedArchCount > 0) {
+      return {
+        level: 'danger',
+        mainMsgs,
+        mainRounds,
+        cappedArchCount,
+        shortText: `${cappedArchCount} 个存档已达 500 轮上限`,
+        fullText: `有 ${cappedArchCount} 个历史存档已触及平台 500 轮(1000条)上限，可能存在早期截断，建议检查并导出保存。`,
+      };
+    }
+    if (maxArchMsgs >= CAPACITY_WARN_MSGS) {
+      const ar = Math.floor(maxArchMsgs / 2);
+      return {
+        level: 'warn',
+        mainMsgs,
+        mainRounds,
+        cappedArchCount,
+        shortText: `有存档达 ${ar} 轮 · 快满`,
+        fullText: `历史存档最高已达 ${ar} 轮，接近 500 轮单档上限，建议检查并导出备份。`,
+      };
+    }
+    return null;
+  }
+
+  function countCapacityAlertRoles() {
+    let n = 0;
+    for (const r of state.roles) {
+      if (getRoleCapacityAlert(r)) n++;
+    }
+    return n;
+  }
+
+  // 阅读模式前端隐藏标签（彻底隐藏 <think>、<!-- 注释 -->、<input ...> 等 HTML/XML 标签代码，不影响导出 .txt 原文）
+  function formatPreviewDisplayText(text, hideTags = true) {
+    let s = String(text ?? '');
+    if (!hideTags) return s;
+    s = s
+      .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+      .replace(/<thinking\b[^>]*>[\s\S]*?<\/thinking>/gi, '')
+      .replace(/<\/?(?:think|thinking)\b[^>]*>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<(style|script|svg|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<hr\s*\/?>/gi, '\n')
+      .replace(/<input\b[^>]*>/gi, (m) => {
+        if (/type\s*=\s*["']?checkbox["']?/i.test(m)) {
+          return /\bchecked\b/i.test(m) ? ' ☑ ' : ' ☐ ';
+        }
+        return '';
+      })
+      .replace(/<\/?[a-zA-Z][a-zA-Z0-9:_-]*(?:\s[^<>]*)?\/?>/g, '')
+      .replace(/\r\n/g, '\n')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    return s || '（该条消息仅包含已隐藏的标签内容，关闭「隐藏标签」可查看原文）';
   }
 
   function getFavUnchattedList() {
@@ -3644,41 +3909,69 @@
   // ══════════════════════════════════════════════════════
   // 10.5 聊天整理（真实消息数 & 最新聊天时间）与 存档查询/跨存档统计/完整导出
   // ══════════════════════════════════════════════════════
-  function parseDialogPagePayload(data) {
-    const rows = extractRowsFromPayload(data).filter((r) => r && typeof r === 'object');
-    const totalCandidates = [
-      data?.total, data?.totalCount, data?.count,
-      data?.data?.total, data?.data?.totalCount, data?.data?.count,
-      data?.pagination?.total, data?.data?.pagination?.total,
-    ];
+  function parseDialogPagePayload(envelope) {
+    const rows = extractRowsFromPayload(envelope).filter((r) => r && typeof r === 'object');
+    const containers = [
+      envelope,
+      envelope?.data,
+      envelope?.result,
+      envelope?.pagination,
+      envelope?.data?.pagination,
+      envelope?.page,
+      envelope?.data?.page,
+    ].filter((c) => c && typeof c === 'object' && !Array.isArray(c));
+
     let total = null;
-    for (const tv of totalCandidates) {
-      const n = Number(tv);
-      if (Number.isFinite(n) && n >= 0) {
-        total = n;
-        break;
+    for (const c of containers) {
+      for (const k of ['total', 'totalCount', 'count', 'totalElements', 'totalRecords', 'totalSize']) {
+        if (c[k] == null || c[k] === '') continue;
+        const n = Number(c[k]);
+        if (Number.isFinite(n) && n >= 0) {
+          total = n;
+          break;
+        }
       }
+      if (total != null) break;
     }
-    const explicitHasNext = (typeof data?.hasNext === 'boolean')
-      ? data.hasNext
-      : (typeof data?.hasMore === 'boolean'
-        ? data.hasMore
-        : (typeof data?.data?.hasNext === 'boolean'
-          ? data.data.hasNext
-          : (typeof data?.data?.hasMore === 'boolean' ? data.data.hasMore : null)));
+
+    let totalPages = null;
+    for (const c of containers) {
+      for (const k of ['totalPages', 'pageCount', 'pages', 'totalPage']) {
+        if (c[k] == null || c[k] === '') continue;
+        const n = Number(c[k]);
+        if (Number.isFinite(n) && n > 0) {
+          totalPages = n;
+          break;
+        }
+      }
+      if (totalPages != null) break;
+    }
+
+    let explicitHasNext = null;
+    for (const c of containers) {
+      for (const k of ['hasNext', 'hasMore', 'has_next', 'has_more']) {
+        if (typeof c[k] === 'boolean') {
+          explicitHasNext = c[k];
+          break;
+        }
+      }
+      if (explicitHasNext !== null) break;
+    }
+
     return {
       rows,
       total: total != null ? total : rows.length,
       hasTotal: total != null,
+      totalPages,
       explicitHasNext,
-      raw: data,
+      raw: envelope,
     };
   }
 
   async function requestDialogPage(characterId, sessionId, pageNum = 1, pageSize = 50) {
     const path = `/api/dialogs/query?sessionId=${encodeURIComponent(String(sessionId))}&pageNum=${pageNum}&pageSize=${pageSize}&characterId=${encodeURIComponent(String(characterId))}`;
-    const data = await apiRequest(path);
-    return parseDialogPagePayload(data);
+    const envelope = await apiRequest(path, 'GET', null, undefined, true);
+    return parseDialogPagePayload(envelope);
   }
 
   function getArchiveRecordId(archive) {
@@ -3691,8 +3984,78 @@
   // 平台官方存档导出查询接口：GET /api/sessions/export/query_dialogs?archiveId=...&pageNum=...&pageSize=80
   async function requestArchiveExportDialogPage(archiveId, pageNum = 1, pageSize = 80) {
     const path = `/api/sessions/export/query_dialogs?archiveId=${encodeURIComponent(String(archiveId))}&pageNum=${pageNum}&pageSize=${pageSize}`;
-    const data = await apiRequest(path);
-    return parseDialogPagePayload(data);
+    const envelope = await apiRequest(path, 'GET', null, undefined, true);
+    return parseDialogPagePayload(envelope);
+  }
+
+  // 平台官方载入/导入存档接口：POST /api/sessions/load { characterId, archiveId } -> 返回新 sessionId
+  async function loadArchiveApi(characterId, archiveId) {
+    const idVal = /^\d+$/.test(String(archiveId)) ? Number(archiveId) : String(archiveId);
+    return safeApiWrite('/api/sessions/load', 'POST', {
+      characterId: String(characterId),
+      archiveId: idVal,
+    });
+  }
+
+  async function loadArchiveAndOpen(role, archiveIdx) {
+    const archList = state.archiveMap.get(role.id);
+    const arch = Array.isArray(archList) ? archList[archiveIdx] : null;
+    if (!arch) return;
+    const aid = getArchiveRecordId(arch);
+    if (aid == null) {
+      showToast('未识别到该存档的 archiveId，请先点击「刷新」再试', 'warn');
+      return;
+    }
+    const label = getArchiveDisplayTitle(arch, archiveIdx);
+    const timeStr = formatDateTimeShort(arch?.createdAt || arch?.updatedAt || '');
+    const ok = W.confirm(
+      `确认调用官方载入接口，将「${role.name}」的存档「${label}」（${timeStr}）设为当前对话并打开吗？\n\n` +
+      `· 等同于在 Mufy 网页里点击该存档的「载入」\n` +
+      `· 如果当前主对话有未保存的新剧情，请先在网页存个档，避免被覆盖`
+    );
+    if (!ok) return;
+
+    // 同步预开空白标签页，防止异步 await 后被浏览器拦截弹窗
+    let popup = null;
+    try { popup = W.open('about:blank', '_blank'); } catch (_) {}
+
+    try {
+      setStatus(`正在通过官方接口载入「${role.name} · ${label}」...`);
+      const res = await loadArchiveApi(role.id, aid);
+      const newSid = realSessionId(
+        typeof res === 'string'
+          ? res
+          : (res?.sessionId || res?.data || res?.id || '')
+      );
+      const targetUrl = newSid
+        ? `${ORIGIN}/chat?roleId=${encodeURIComponent(String(role.id))}&sessionId=${encodeURIComponent(newSid)}`
+        : `${ORIGIN}/chat?roleId=${encodeURIComponent(String(role.id))}`;
+
+      if (newSid) {
+        role.lastSessionId = newSid;
+        role.hasChatHistory = true;
+        arch.__resolvedSid = newSid;
+        await saveCacheNow();
+      }
+
+      if (popup && !popup.closed) {
+        popup.location.href = targetUrl;
+      } else {
+        W.open(targetUrl, '_blank', 'noopener');
+      }
+
+      addDiagLog('info', `官方载入存档成功: ${role.name} · ${label}`, `archiveId=${aid}, newSid=${newSid || '(none)'}`);
+      setStatus(`已载入存档「${label}」并打开聊天页`, 'ok');
+      showToast(`已载入「${label}」`, 'ok');
+      renderAll();
+    } catch (err) {
+      if (popup && !popup.closed) {
+        try { popup.close(); } catch (_) {}
+      }
+      addDiagLog('error', `官方载入存档失败: archiveId=${aid}`, err?.message || String(err));
+      setStatus(`载入存档失败：${err?.message || err}`, 'err');
+      showToast(`载入失败：${err?.message || err}`, 'err');
+    }
   }
 
   // 平台官方存档重命名接口：PUT /api/sessions/archive { archiveId, remark }
@@ -3949,7 +4312,7 @@
   }
 
   // 刷新单个角色的最新 lastSessionId（解决网页载入旧存档后单独重测仍是旧会话的问题）
-  async function refreshLatestSessionIdForRole(role) {
+  async function refreshLatestSessionIdForRole(role, maxPages = 15) {
     const id = String(role.id);
 
     // 1) 如果当前浏览器正停在这个角色的聊天页，直接读取 URL 里的最新 sessionId
@@ -3966,7 +4329,7 @@
 
     // 2) 从会话列表实时查找该角色最新的 lastSessionId（刚载入/聊过的角色通常在第 1~3 页）
     for (const isFollowed of ['false', 'true']) {
-      for (let page = 1; page <= 15; page++) {
+      for (let page = 1; page <= maxPages; page++) {
         try {
           const data = await apiRequest(`/api/characters/query_session?pageNum=${page}&pageSize=20&isFollowed=${isFollowed}`);
           const rows = extractRowsFromPayload(data);
@@ -4372,6 +4735,7 @@
     const seenSigs = new Set();
     let earliestTs = 0;
     let earliestFallbackTs = 0;
+    let mainTotal = 0;
 
     const recordTime = (ts) => {
       if (ts > 0 && (!earliestTs || ts < earliestTs)) earliestTs = ts;
@@ -4394,6 +4758,7 @@
           const firstId = String(p1.rows[0]?.dialogsId || p1.rows[0]?.dialogId || p1.rows[0]?.id || '');
           const sig = firstId ? `${p1.total}:${firstId}` : '';
           if (sig) seenSigs.add(sig);
+          mainTotal = p1.total;
           seenKeys.add('sess:' + latestSid);
           countedBuckets.push({ key: 'sess:' + latestSid, total: p1.total });
 
@@ -4484,6 +4849,7 @@
     const statsObj = {
       totalRounds,
       totalMessages,
+      mainTotal,
       sessionCount: countedBuckets.length,
       firstMetTs: finalFirstTs,
       checkedAt: Date.now(),
@@ -4526,153 +4892,21 @@
     }
   }
 
-  // 一键批量扫描：统计全部聊过/有存档角色的跨存档轮数、初识日期与已相识天数（仅参考）
-  async function scanAllRolesStatsBatch(onlyUnchecked = true) {
-    if (state.statsBatchScanning || state.archiveScanning || state.archiveExportJob) return;
-    scanStoredAuth();
-    if (!authToken) {
-      showToast('未检测到登录凭证，请先确认已登录', 'err');
-      return;
-    }
-
-    state.statsBatchScanning = true;
-    state.statsBatchStopRequested = false;
-    renderControls();
-
-    try {
-      // 1) 一次性同步最新会话列表（涵盖首次直接来此页或刚载入旧存档的角色）
-      setStatus('正在同步最新会话与收藏列表...');
-      setProgress('准备批量统计', 5);
-      try {
-        const [chattedRows, favRows] = await Promise.all([
-          fetchSessionList('false', '聊过列表'),
-          fetchSessionList('true', '收藏列表'),
-        ]);
-        if (state.statsBatchStopRequested) return;
-        const map = new Map(state.roles.map((r) => [r.id, r]));
-        for (const r of [...chattedRows, ...favRows]) {
-          const prev = map.get(r.id);
-          if (prev) {
-            const merged = mergeRoleItem(prev, r);
-            if (r.lastSessionId) merged.lastSessionId = r.lastSessionId;
-            map.set(r.id, merged);
-          } else {
-            map.set(r.id, r);
-          }
-        }
-        state.roles = [...map.values()];
-        await saveCacheNow();
-      } catch (_) {}
-
-      // 优先扫描聊过、有主会话或已有存档记录的角色
-      const pool = state.roles.filter((r) => {
-        const arch = state.archiveMap.get(r.id);
-        return Boolean(r.hasChatHistory || r.lastSessionId || (Array.isArray(arch) && arch.length > 0));
-      });
-      const targets = onlyUnchecked
-        ? pool.filter((r) => {
-            const st = state.roleStatsMap.get(r.id);
-            return !st || Boolean(st.error);
-          })
-        : pool;
-
-      if (!targets.length) {
-        const tip = pool.length ? '全部已聊角色的轮数与初识日期都已统计完成' : '暂无可统计的已聊角色';
-        setStatus(tip, 'ok');
-        showToast(tip, 'ok');
-        return;
-      }
-
-      // 优先处理已有存档的角色，让高轮数角色尽快排到最前
-      targets.sort((a, b) => {
-        const ca = Array.isArray(state.archiveMap.get(a.id)) ? state.archiveMap.get(a.id).length : 0;
-        const cb = Array.isArray(state.archiveMap.get(b.id)) ? state.archiveMap.get(b.id).length : 0;
-        return cb - ca;
-      });
-
-      let cursor = 0;
-      let done = 0;
-      let okN = 0;
-      let errN = 0;
-      let cooldownUntil = 0;
-      let lastRender = 0;
-      const total = targets.length;
-
-      const worker = async () => {
-        while (!state.statsBatchStopRequested && cursor < total) {
-          while (!state.statsBatchStopRequested && Date.now() < cooldownUntil) {
-            await sleep(300);
-          }
-          if (state.statsBatchStopRequested) break;
-          const r = targets[cursor++];
-          if (!r) continue;
-          let success = false;
-          for (let attempt = 0; attempt < 2 && !state.statsBatchStopRequested; attempt++) {
-            try {
-              await computeRoleCrossArchiveStatsCore(r, {
-                skipSessionSync: true,
-                silentProgress: true,
-                shouldStop: () => state.statsBatchStopRequested,
-              });
-              okN++;
-              success = true;
-              break;
-            } catch (err) {
-              const kind = classifyDetailError(err);
-              if (kind === 'ratelimit') {
-                cooldownUntil = Math.max(cooldownUntil, Date.now() + 6000);
-                setStatus('请求较快，等待 6 秒后自动继续统计...', 'warn');
-                await sleep(6000);
-                continue;
-              }
-              if (attempt === 1) {
-                errN++;
-                addDiagLog('warn', `批量统计失败: ${r.name}`, err?.message || String(err));
-              } else {
-                await sleep(600);
-              }
-            }
-          }
-          done++;
-          if (success) scheduleSaveCache();
-          const now = Date.now();
-          if (now - lastRender > 420 || done === total) {
-            lastRender = now;
-            setProgress(`扫描轮数与初识 (${done}/${total})`, Math.round((done / total) * 100));
-            setStatus(`正在统计轮数与初识日期：${done}/${total} · 已完成 ${okN} 卡${errN ? ` · 失败 ${errN}` : ''}（默认按轮数从高到低排序）`);
-            if (state.view === 'archives') renderAll();
-          }
-          await sleep(100);
-        }
-      };
-
-      await Promise.all([worker(), worker()]);
-      await saveCacheNow();
-      state.archiveSortMode = 'rounds-desc';
-      const summary = `${state.statsBatchStopRequested ? '已停止扫描' : '轮数与初识日期扫描完成'}：已统计 ${okN} 个角色${errN ? `（失败 ${errN}）` : ''}，已按轮数从高到低排序（仅参考）`;
-      setProgress(state.statsBatchStopRequested ? '已停止' : '扫描完成', 100);
-      setStatus(summary, errN ? 'warn' : 'ok');
-      showToast(summary, errN ? 'warn' : 'ok');
-    } catch (err) {
-      setStatus(`批量统计失败：${err?.message || err}`, 'err');
-      showToast(`批量统计失败：${err?.message || err}`, 'err');
-    } finally {
-      state.statsBatchScanning = false;
-      state.statsBatchStopRequested = false;
-      renderAll();
-    }
-  }
-
   async function loadArchivesForSingleRole(role, forceRefresh = false) {
     const id = String(role.id);
     if (state.archiveLoadingIds.has(id)) return;
     if (!forceRefresh && Array.isArray(state.archiveMap.get(id))) {
-      if (state.archiveExpandedIds.has(id)) state.archiveExpandedIds.delete(id);
-      else state.archiveExpandedIds.add(id);
+      if (state.archiveExpandedIds.has(id)) {
+        state.archiveExpandedIds.delete(id);
+      } else {
+        state.archiveExpandedIds.clear();
+        state.archiveExpandedIds.add(id);
+      }
       renderMainList();
       return;
     }
     state.archiveLoadingIds.add(id);
+    state.archiveExpandedIds.clear();
     state.archiveExpandedIds.add(id);
     renderMainList();
     try {
@@ -4690,8 +4924,9 @@
     }
   }
 
+  // 轻量扫描全部角色存档列表（每卡仅 1 次请求，不触发重型轮数计算，避免卡顿）
   async function scanAllRoleArchives(onlyUnchecked = false) {
-    if (state.archiveScanning) return;
+    if (state.archiveScanning || state.statsBatchScanning || state.archiveExportJob) return;
     scanStoredAuth();
     if (!authToken) {
       showToast('未检测到登录凭证，请先确认已登录', 'err');
@@ -4773,19 +5008,20 @@
           }
           done++;
           const now = Date.now();
-          if (now - lastRender > 320 || done === total) {
+          if (now - lastRender > 650 || done === total) {
             lastRender = now;
             setProgress(`扫描存档 (${done}/${total})`, Math.round((done / total) * 100));
             setStatus(`已扫 ${done}/${total} 个角色 · 发现 ${withArchiveRoles} 个角色有存档（共 ${totalArchiveCount} 个存档）`);
             if (state.view === 'archives') renderAll();
           }
-          await sleep(90);
+          await sleep(85);
         }
       };
 
       await Promise.all([worker(), worker(), worker()]);
       await saveCacheNow();
       const summary = `${state.archiveStopRequested ? '已停止扫描' : '存档扫描完成'}：共发现 ${withArchiveRoles} 个角色有存档（累计 ${totalArchiveCount} 个存档）`;
+      setProgress(state.archiveStopRequested ? '已手动停止' : '扫描完成', 100);
       setStatus(summary, 'ok');
       showToast(summary, 'ok');
     } catch (err) {
@@ -4798,38 +5034,230 @@
     }
   }
 
-  // 通用完整分页读取器（同时适配官方存档导出接口与主对话接口）
+  // 独立按需按钮：批量计算跨存档轮数与初识日期（优先有存档角色，再补全无存档聊过角色；降频渲染防卡顿）
+  async function scanAllRolesStatsBatch(onlyUnchecked = true) {
+    if (state.statsBatchScanning || state.archiveScanning || state.archiveExportJob) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+
+    state.statsBatchScanning = true;
+    state.statsBatchStopRequested = false;
+    renderControls();
+
+    try {
+      if (!state.roles.length || !onlyUnchecked) {
+        setStatus('正在同步最新会话与收藏列表...');
+        setProgress('准备轮数计算', 5);
+        try {
+          const [chattedRows, favRows] = await Promise.all([
+            fetchSessionList('false', '聊过列表'),
+            fetchSessionList('true', '收藏列表'),
+          ]);
+          if (state.statsBatchStopRequested) return;
+          const map = new Map(state.roles.map((r) => [r.id, r]));
+          for (const r of [...chattedRows, ...favRows]) {
+            const prev = map.get(r.id);
+            if (prev) {
+              const merged = mergeRoleItem(prev, r);
+              if (r.lastSessionId) merged.lastSessionId = r.lastSessionId;
+              map.set(r.id, merged);
+            } else {
+              map.set(r.id, r);
+            }
+          }
+          state.roles = [...map.values()];
+          await saveCacheNow();
+        } catch (_) {}
+      }
+
+      const withArchRoles = [];
+      const noArchChattedRoles = [];
+      for (const r of state.roles) {
+        const arch = state.archiveMap.get(r.id);
+        const hasArch = Array.isArray(arch) && arch.length > 0;
+        const st = state.roleStatsMap.get(r.id);
+        const needStats = !onlyUnchecked || !st || Boolean(st.error);
+        if (!needStats) continue;
+        if (hasArch) withArchRoles.push(r);
+        else if (r.hasChatHistory || r.lastSessionId) noArchChattedRoles.push(r);
+      }
+
+      withArchRoles.sort((a, b) => {
+        const ca = Array.isArray(state.archiveMap.get(a.id)) ? state.archiveMap.get(a.id).length : 0;
+        const cb = Array.isArray(state.archiveMap.get(b.id)) ? state.archiveMap.get(b.id).length : 0;
+        return cb - ca;
+      });
+
+      const targets = [
+        ...withArchRoles.map((r) => ({ role: r, hasArch: true })),
+        ...noArchChattedRoles.map((r) => ({ role: r, hasArch: false })),
+      ];
+
+      if (!targets.length) {
+        const tip = '已聊角色的轮数与初识日期都已计算完成';
+        setStatus(tip, 'ok');
+        showToast(tip, 'ok');
+        return;
+      }
+
+      let cursor = 0;
+      let done = 0;
+      let doneWithArch = 0;
+      let doneNoArch = 0;
+      let okN = 0;
+      let errN = 0;
+      let cooldownUntil = 0;
+      let lastRender = 0;
+      const total = targets.length;
+      const withTotal = withArchRoles.length;
+      const noTotal = noArchChattedRoles.length;
+
+      const worker = async () => {
+        while (!state.statsBatchStopRequested && cursor < total) {
+          while (!state.statsBatchStopRequested && Date.now() < cooldownUntil) {
+            await sleep(300);
+          }
+          if (state.statsBatchStopRequested) break;
+          const task = targets[cursor++];
+          if (!task) continue;
+          const r = task.role;
+          let success = false;
+
+          for (let attempt = 0; attempt < 2 && !state.statsBatchStopRequested; attempt++) {
+            try {
+              await computeRoleCrossArchiveStatsCore(r, {
+                skipSessionSync: true,
+                silentProgress: true,
+                shouldStop: () => state.statsBatchStopRequested,
+              });
+              okN++;
+              success = true;
+              break;
+            } catch (err) {
+              const kind = classifyDetailError(err);
+              if (kind === 'ratelimit') {
+                cooldownUntil = Math.max(cooldownUntil, Date.now() + 6000);
+                setStatus('请求较快，等待 6 秒后自动继续计算...', 'warn');
+                await sleep(6000);
+                continue;
+              }
+              if (attempt === 1) {
+                errN++;
+                addDiagLog('warn', `轮数计算失败: ${r.name}`, err?.message || String(err));
+              } else {
+                await sleep(600);
+              }
+            }
+          }
+
+          done++;
+          if (task.hasArch) doneWithArch++;
+          else doneNoArch++;
+          if (success) scheduleSaveCache();
+
+          const now = Date.now();
+          if (now - lastRender > 800 || done === total) {
+            lastRender = now;
+            const phaseDesc = task.hasArch
+              ? `有存档角色 ${doneWithArch}/${withTotal}`
+              : `无存档聊过角色 ${doneNoArch}/${noTotal}`;
+            setProgress(`计算轮数与初识 (${done}/${total})`, Math.round((done / total) * 100));
+            setStatus(`正在计算${phaseDesc} · 已完成 ${okN} 卡${errN ? ` · 失败 ${errN}` : ''}（默认按轮数降序）`);
+            if (state.view === 'archives') renderMainList();
+          }
+          await sleep(110);
+        }
+      };
+
+      await Promise.all([worker(), worker()]);
+      await saveCacheNow();
+      state.archiveSortMode = 'rounds-desc';
+      const summary = `${state.statsBatchStopRequested ? '已停止计算' : '轮数与初识日期计算完成'}：已统计 ${okN} 个角色${errN ? `（失败 ${errN}）` : ''}，已按轮数从高到低排序（仅参考）`;
+      setProgress(state.statsBatchStopRequested ? '已手动停止' : '计算完成', 100);
+      setStatus(summary, errN ? 'warn' : 'ok');
+      showToast(summary, errN ? 'warn' : 'ok');
+    } catch (err) {
+      setStatus(`批量计算失败：${err?.message || err}`, 'err');
+      showToast(`批量计算失败：${err?.message || err}`, 'err');
+    } finally {
+      state.statsBatchScanning = false;
+      state.statsBatchStopRequested = false;
+      renderAll();
+    }
+  }
+
+  function getDialogRowUniqueId(r) {
+    if (!r || typeof r !== 'object') return '';
+    const v = r.dialogsId ?? r.dialogId ?? r.dialog_id ?? r.messageId ?? r.message_id ?? r.msgId ?? r.id ?? '';
+    const s = String(v ?? '').trim();
+    return s;
+  }
+
+  // 通用完整分页读取器（同时适配官方存档导出接口与主对话接口，修复空ID误判重复页与大档中断问题）
   async function readDialogsCompleteWithFetcher(fetchPage, job, pageSize, modeLabel = '') {
     const collected = [];
     const seenIds = new Set();
     const pageSigs = new Set();
     let expectedTotal = 0;
+    let expectedTotalPages = 0;
     let reachedEnd = false;
+    let abortedByError = '';
     let lastUiUpdate = 0;
     let charCount = 0;
+    let consecutiveDupPages = 0;
 
-    for (let page = 1; page <= 5000; page++) {
+    for (let page = 1; page <= 8000; page++) {
       if (job.cancel || job.stopAndSave) break;
       let res = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      let lastErr = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
         if (job.cancel || job.stopAndSave) break;
         try {
           res = await fetchPage(page, pageSize);
+          lastErr = null;
           break;
         } catch (err) {
+          lastErr = err;
           const kind = classifyDetailError(err);
           if (kind === 'ratelimit') {
-            setStatus(`导出请求较快，等待 5 秒后继续（已读 ${collected.length} 条）...`, 'warn');
-            await sleep(5000);
+            const waitMs = Math.min(18000, 4500 * (attempt + 1));
+            setStatus(`导出请求较快，等待 ${Math.round(waitMs / 1000)} 秒后继续（已读 ${collected.length} 条）...`, 'warn');
+            await sleep(waitMs);
             continue;
           }
-          if (attempt === 2) throw err;
-          await sleep(1000);
+          if (kind === 'auth') throw err;
+          if (attempt < 4) {
+            const waitMs = 1200 * (attempt + 1);
+            setStatus(`第 ${page} 页波动，${(waitMs / 1000).toFixed(1)} 秒后自动重试 (${attempt + 1}/4)...`, 'warn');
+            await sleep(waitMs);
+          }
         }
       }
-      if (job.cancel || job.stopAndSave || !res) break;
+
+      if (job.cancel || job.stopAndSave) break;
+      if (!res) {
+        if (collected.length > 0) {
+          abortedByError = String(lastErr?.message || lastErr || '请求超时');
+          addDiagLog('warn', `分页读取第 ${page} 页连续失败，保留已读 ${collected.length} 条`, abortedByError);
+          break;
+        }
+        throw lastErr || new Error('读取对话失败');
+      }
+
+      if (page === 1) {
+        const rawTopKeys = res.raw && typeof res.raw === 'object' ? Object.keys(res.raw).join(',') : typeof res.raw;
+        const rawDataKeys = res.raw?.data && typeof res.raw.data === 'object' && !Array.isArray(res.raw.data)
+          ? Object.keys(res.raw.data).join(',')
+          : (Array.isArray(res.raw?.data) ? `Array(${res.raw.data.length})` : '');
+        const sampleRowKeys = res.rows[0] ? Object.keys(res.rows[0]).slice(0, 12).join(',') : '';
+        addDiagLog('info', `导出首包探测 (${modeLabel})`, `rows=${res.rows.length}, total=${res.hasTotal ? res.total : 'none'}, pages=${res.totalPages ?? 'none'}, hasNext=${res.explicitHasNext}, top=[${rawTopKeys}], data=[${rawDataKeys}], row=[${sampleRowKeys}]`);
+      }
 
       if (res.hasTotal && res.total > expectedTotal) expectedTotal = res.total;
+      if (res.totalPages && res.totalPages > expectedTotalPages) expectedTotalPages = res.totalPages;
       job.pages = page;
       job.total = expectedTotal;
 
@@ -4839,21 +5267,24 @@
         break;
       }
 
-      const sig = rows.map((r) => String(r.dialogsId || r.dialogId || r.id || '')).join('|');
-      if (sig && pageSigs.has(sig)) {
-        reachedEnd = true;
-        break;
-      }
-      if (sig) pageSigs.add(sig);
+      const rowPrints = [];
+      let newAdded = 0;
 
-      for (const r of rows) {
-        const rid = String(r.dialogsId || r.dialogId || r.id || '');
+      for (let ri = 0; ri < rows.length; ri++) {
+        const r = rows[ri];
+        const rid = getDialogRowUniqueId(r);
         const speaker = normalizeDialogSpeakerRole(r);
         const text = plainDialogTextFast(r);
-        const timeStr = String(r.createdTime || r.updatedTime || r.createdAt || '');
-        const key = rid || `${speaker}|${timeStr}|${text.slice(0, 60)}`;
-        if (seenIds.has(key)) continue;
-        seenIds.add(key);
+        const timeStr = String(r.createdTime || r.updatedTime || r.createdAt || r.createTime || '');
+        const print = rid || `${speaker}|${timeStr}|${text.length}|${text.slice(0, 40)}|${text.slice(-24)}`;
+        rowPrints.push(print);
+
+        // 只有在确实拿到唯一 ID 或非空时间戳/正文时才跨页去重，避免多条完全相同短句（如多次发 "1"）被误删
+        const dedupeKey = rid ? `id:${rid}` : (timeStr ? `tm:${speaker}|${timeStr}|${text.length}|${text.slice(0, 48)}` : '');
+        if (dedupeKey && seenIds.has(dedupeKey)) continue;
+        if (dedupeKey) seenIds.add(dedupeKey);
+
+        newAdded++;
         charCount += text.length;
         collected.push({
           role: speaker,
@@ -4863,30 +5294,49 @@
         });
       }
 
+      const sig = `${rows.length}:${rowPrints[0] || ''}::${rowPrints[rowPrints.length - 1] || ''}::${rowPrints.slice(0, 8).join('|')}`;
+      if (pageSigs.has(sig)) {
+        if (newAdded === 0) {
+          reachedEnd = true;
+          break;
+        }
+        consecutiveDupPages++;
+        if (consecutiveDupPages >= 2) {
+          reachedEnd = true;
+          break;
+        }
+      } else {
+        pageSigs.add(sig);
+        consecutiveDupPages = 0;
+      }
+
       job.fetched = collected.length;
       job.chars = charCount;
 
       const now = Date.now();
       if (now - lastUiUpdate > 240) {
         lastUiUpdate = now;
-        const pct = expectedTotal > 0 ? Math.min(99, Math.round((collected.length / expectedTotal) * 100)) : Math.min(95, page * 4);
+        const pct = expectedTotal > 0
+          ? Math.min(99, Math.round((collected.length / expectedTotal) * 100))
+          : (expectedTotalPages > 0 ? Math.min(99, Math.round((page / expectedTotalPages) * 100)) : Math.min(95, page * 3));
         const wan = (charCount / 10000).toFixed(1);
         setProgress(`导出 (${collected.length}${expectedTotal ? '/' + expectedTotal : ''} 条)`, pct);
-        setStatus(`正在读取「${job.roleName} · ${job.label}」${modeLabel ? `(${modeLabel})` : ''}：${collected.length}${expectedTotal ? '/' + expectedTotal : ''} 条 · 约 ${wan} 万字`);
+        setStatus(`正在读取「${job.roleName} · ${job.label}」${modeLabel ? `(${modeLabel})` : ''}：第 ${page} 页 · ${collected.length}${expectedTotal ? '/' + expectedTotal : ''} 条 · 约 ${wan} 万字`);
         if (state.view === 'archives') renderControls();
       }
 
       const doneByExplicit = res.explicitHasNext === false;
       const doneByTotal = expectedTotal > 0 && collected.length >= expectedTotal;
-      if (doneByExplicit || doneByTotal) {
+      const doneByTotalPages = expectedTotalPages > 0 && page >= expectedTotalPages && (expectedTotal === 0 || collected.length >= expectedTotal);
+      if (doneByExplicit || doneByTotal || doneByTotalPages) {
         reachedEnd = true;
         break;
       }
-      await sleep(80);
+      await sleep(75);
     }
 
-    const complete = reachedEnd && (expectedTotal === 0 || collected.length >= expectedTotal);
-    return { collected, expectedTotal, reachedEnd, complete, charCount };
+    const complete = !abortedByError && reachedEnd && (expectedTotal === 0 || collected.length >= expectedTotal);
+    return { collected, expectedTotal, reachedEnd, complete, charCount, abortedByError };
   }
 
   // 自动识别消息时间方向，确保导出的文本始终为「从早到晚」的正常阅读顺序
@@ -4923,7 +5373,7 @@
     const label = archive ? getArchiveDisplayTitle(archive, archiveIdx) : '当前主对话';
     const job = {
       roleId: role.id,
-      roleName: role.name || '未命名角色',
+      roleName: getRoleDisplayName(role),
       label,
       pages: 0,
       fetched: 0,
@@ -5034,7 +5484,7 @@
         `导出时间：${new Date().toLocaleString('zh-CN')}`,
         `消息条数：${collected.length}${expectedTotal ? ` / ${expectedTotal}` : ''}（我 ${userCount} 条 · 角色 ${charMsgCount} 条 · 约 ${rounds} 轮）`,
         `总字数：约 ${charCount.toLocaleString('zh-CN')} 字`,
-        `完整性：${reachedEnd && !job.stopAndSave && (!expectedTotal || collected.length >= expectedTotal) ? '已完整读取至末尾' : '部分导出（已手动停止或接口分页受限）'}`,
+        `完整性：${result.complete && !job.stopAndSave ? '已完整读取至末尾' : (result.abortedByError ? `部分导出（中途接口中断：${result.abortedByError}）` : '部分导出（已手动停止或接口分页受限）')}`,
         '==================================================',
         '',
       ];
@@ -5080,11 +5530,14 @@
       const count = hasList ? arch.length : -1;
 
       if (state.archiveFilterMode === 'has' && !(count > 0)) return false;
+      if (state.archiveFilterMode === 'removed' && !isRoleRemovedOrDeleted(r)) return false;
+      if (state.archiveFilterMode === 'warn' && !getRoleCapacityAlert(r)) return false;
       if (state.archiveFilterMode === 'unchecked' && hasList) return false;
 
       if (!q) return true;
       const archNames = hasList ? arch.map((a, idx) => getArchiveDisplayTitle(a, idx)).join(' ') : '';
-      const hay = `${r.name} ${r.authorName} ${r.authorId} ${r.id} ${archNames}`.toLocaleLowerCase('zh-CN');
+      const remark = getRoleRemark(r.id);
+      const hay = `${remark} ${r.name} ${r.authorName} ${r.authorId} ${r.id} ${archNames}`.toLocaleLowerCase('zh-CN');
       return q.split(/\s+/).filter(Boolean).every((term) => hay.includes(term));
     });
 
@@ -5184,7 +5637,7 @@
     const textTerms = tokens.filter((t) => !t.startsWith('#') && !t.startsWith('-#'));
     if (!textTerms.length) return true;
 
-    const hay = `${role.name} ${role.authorName} ${role.authorId} ${role.id} ${tagsLower.join(' ')} ${getStatusLabel(role)} ${role.visibility}`.toLocaleLowerCase('zh-CN');
+    const hay = `${getRoleRemark(role.id)} ${role.name} ${role.authorName} ${role.authorId} ${role.id} ${tagsLower.join(' ')} ${getStatusLabel(role)} ${role.visibility}`.toLocaleLowerCase('zh-CN');
     return textTerms.every((term) => hay.includes(term));
   }
 
@@ -5252,7 +5705,7 @@
       const sessUrl = getSessionUrl(r);
       const cells = [
         idx + 1,
-        r.name || '未命名角色',
+        getRoleDisplayName(r),
         r.authorName || (r.authorId ? `作者(${r.authorId.slice(0, 8)})` : '未知作者'),
         r.authorId || '',
         getStatusLabel(r),
@@ -5371,7 +5824,7 @@ tr:nth-child(even) td{background:#f8fbff;}
             <td style="mso-number-format:'\\@';">${escHtml(grp.folderName)}</td>
             <td style="mso-number-format:'\\@';">${escHtml(authorDisp)}</td>
             <td style="mso-number-format:'\\@';">${escHtml(r.authorId || '')}</td>
-            <td style="mso-number-format:'\\@';">${escHtml(r.name || '未命名角色')}</td>
+            <td style="mso-number-format:'\\@';">${escHtml(getRoleDisplayName(r))}</td>
             <td style="mso-number-format:'\\@';">${escHtml(getStatusLabel(r))}</td>
             <td><a href="${escHtml(roleUrl)}">${escHtml(roleUrl)}</a></td>
             <td><a href="${escHtml(sessUrl)}">${escHtml(sessUrl)}</a></td>
@@ -5620,9 +6073,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           const shareUrl = getShareUrl(r);
           if (shareUrl) {
             shareCodeHitCount++;
-            addRoleLinkLine(`${r.name || '未命名角色'}：`, shareUrl);
+            addRoleLinkLine(`${getRoleDisplayName(r)}：`, shareUrl);
           } else {
-            addRoleLinkLine(`${r.name || '未命名角色'}：`, getRoleUrl(r), '（无分享码，附角色链接）');
+            addRoleLinkLine(`${getRoleDisplayName(r)}：`, getRoleUrl(r), '（无分享码，附角色链接）');
           }
         }
       }
@@ -5637,7 +6090,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           for (const r of expiredRoles) {
             const authorPart = r.authorName ? ` [作者：${r.authorName}${r.authorId ? ` / ${r.authorId.slice(0, 8)}` : ''}]` : '';
             const link = getShareUrl(r) || getRoleUrl(r);
-            addRoleLinkLine(`${r.name || '未命名角色'}${authorPart}：`, link);
+            addRoleLinkLine(`${getRoleDisplayName(r)}${authorPart}：`, link);
           }
         }
 
@@ -5645,7 +6098,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           addAuthorTitle(`角色已删除 / 下架（${deletedRoles.length} 张）`);
           for (const r of deletedRoles) {
             const authorPart = r.authorName ? ` [作者：${r.authorName}${r.authorId ? ` / ${r.authorId.slice(0, 8)}` : ''}]` : '';
-            addRoleLinkLine(`${r.name || '未命名角色'}${authorPart}：`, getRoleUrl(r));
+            addRoleLinkLine(`${getRoleDisplayName(r)}${authorPart}：`, getRoleUrl(r));
           }
         }
       }
@@ -6455,6 +6908,150 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       border-radius: 12px; background: rgba(255,255,255,0.92); border: 1px solid rgba(226, 234, 244, 0.85); font-size: 11.5px; cursor: pointer;
     }
 
+    /* 小说阅读模式 · 存档预览阅读器 */
+    .cmh-modal.preview-modal {
+      width: 100%; height: 94%; max-height: 94%;
+      padding: 12px; gap: 7px;
+    }
+    .cmh-pv-title-row {
+      display: flex; align-items: center; gap: 6px; min-width: 0;
+    }
+    .cmh-pv-subbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      font-size: 10.5px; color: #677A8F;
+      background: rgba(255, 255, 255, 0.76); border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 11px; padding: 5px 8px;
+    }
+    .cmh-pv-warnbar {
+      padding: 6px 9px; border-radius: 10px; font-size: 10.5px; line-height: 1.45;
+      background: rgba(253, 242, 224, 0.92); border: 1px solid rgba(232, 188, 126, 0.72);
+      color: #8F5B1F; font-weight: 650;
+    }
+    .cmh-pv-warnbar.danger {
+      background: rgba(253, 236, 239, 0.94); border-color: rgba(226, 152, 165, 0.78);
+      color: #A84054;
+    }
+    .cmh-pv-scroll {
+      flex: 1 1 0; min-height: 0; overflow-y: auto;
+      padding: 12px 11px 16px; border-radius: 15px;
+      background: #FAF8F4; border: 1px solid rgba(214, 222, 232, 0.78);
+      display: flex; flex-direction: column; gap: 11px;
+      -webkit-overflow-scrolling: touch;
+      user-select: text;
+    }
+    .cmh-pv-scroll::-webkit-scrollbar { width: 4px; }
+    .cmh-pv-scroll::-webkit-scrollbar-thumb { background: rgba(164, 188, 216, 0.7); border-radius: 999px; }
+    .cmh-pv-msg {
+      display: flex; flex-direction: column; max-width: 86%;
+    }
+    .cmh-pv-msg.user { align-self: flex-end; align-items: flex-end; }
+    .cmh-pv-msg.assistant { align-self: flex-start; align-items: flex-start; }
+    .cmh-pv-msg.system { align-self: center; align-items: center; max-width: 94%; }
+    .cmh-pv-meta {
+      font-size: 10px; color: #928A86; margin-bottom: 3px; padding: 0 4px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .cmh-pv-msg.user .cmh-pv-meta { flex-direction: row-reverse; }
+    .cmh-pv-speaker {
+      font-size: 11px; font-weight: 800; color: #5479A8;
+    }
+    .cmh-pv-msg.user .cmh-pv-speaker { color: #5E83B0; }
+    .cmh-pv-bubble {
+      padding: 10px 13px; border-radius: 15px;
+      font-size: 13px; line-height: 1.80; letter-spacing: 0.015em; color: #3D3532;
+      white-space: pre-wrap; word-break: break-word;
+      box-shadow: 0 2px 6px rgba(84, 72, 64, 0.06);
+    }
+    .cmh-pv-msg.assistant .cmh-pv-bubble {
+      background: #FFFFFF; border: 1px solid rgba(220, 226, 236, 0.85);
+      border-top-left-radius: 5px;
+    }
+    .cmh-pv-msg.user .cmh-pv-bubble {
+      background: linear-gradient(135deg, #E8F2FC, #DCEAF9);
+      border: 1px solid rgba(178, 204, 234, 0.85);
+      border-top-right-radius: 5px;
+      color: #2F3C4D;
+    }
+    .cmh-pv-msg.system .cmh-pv-bubble {
+      background: rgba(240, 243, 247, 0.9); border: 1px dashed rgba(190, 204, 220, 0.85);
+      color: #766E6B; font-size: 11.5px; text-align: center;
+    }
+
+    /* 常驻半透明磨砂翻页小工具 */
+    #cmh-scroll-dock {
+      position: fixed; z-index: 2147483644;
+      right: 22px; bottom: 92px;
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+      padding: 6px 5px; border-radius: 22px;
+      background: linear-gradient(160deg, rgba(224, 234, 245, 0.78), rgba(249, 246, 242, 0.84));
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      border: 1.5px solid rgba(255, 255, 255, 0.90);
+      box-shadow: 0 10px 26px rgba(96, 122, 152, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      user-select: none; touch-action: none;
+      opacity: 0.86;
+      transition: opacity .18s ease, box-shadow .18s ease;
+    }
+    #cmh-scroll-dock:hover {
+      opacity: 1;
+      box-shadow: 0 12px 30px rgba(96, 122, 152, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+    }
+    #cmh-scroll-dock[hidden] { display: none !important; }
+    .cmh-sd-drag {
+      width: 24px; height: 12px; cursor: move;
+      display: flex; align-items: center; justify-content: center; gap: 3px;
+    }
+    .cmh-sd-drag span {
+      width: 3.5px; height: 3.5px; border-radius: 50%;
+      background: rgba(126, 165, 213, 0.80);
+    }
+    .cmh-sd-btn {
+      width: 38px; padding: 5px 2px; border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.88);
+      background: rgba(255, 255, 255, 0.74); color: var(--oreo-title);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      font-size: 9px; font-weight: 750; line-height: 1.1; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(102, 124, 150, 0.08);
+      transition: all .14s ease;
+    }
+    .cmh-sd-btn .cmh-svg { width: 13px; height: 13px; flex: 0 0 13px; color: #5E85B5; }
+    .cmh-sd-btn:hover { background: #ffffff; color: #4C74A6; transform: translateY(-0.5px); }
+    .cmh-sd-btn.climbing {
+      background: var(--rose-grad); color: #ffffff; border-color: transparent;
+      box-shadow: 0 3px 10px rgba(212, 120, 136, 0.32);
+    }
+    .cmh-sd-btn.climbing .cmh-svg { color: #ffffff; }
+    .cmh-sd-close {
+      width: 24px; height: 20px; padding: 0; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.82);
+      background: rgba(255, 255, 255, 0.56); color: var(--oreo-muted);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all .14s;
+    }
+    .cmh-sd-close .cmh-svg { width: 10px; height: 10px; flex: 0 0 10px; }
+    .cmh-sd-close:hover { background: #FDECEF; color: #C25567; border-color: #F4C4CC; }
+    .cmh-pv-mark {
+      background: #FCE598; color: #3E3431; border-radius: 3px; padding: 0 2px;
+    }
+    .cmh-pv-pager {
+      display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap;
+      padding-top: 2px;
+    }
+    .cmh-pv-page-btn {
+      border: 1px solid rgba(206, 220, 236, 0.85); background: rgba(255, 255, 255, 0.9);
+      color: #4C4340; border-radius: 999px; padding: 3px 10px;
+      font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .cmh-pv-page-btn:hover:not(:disabled) { background: #EDF3FA; color: #4E76A8; }
+    .cmh-cap-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 11px; border-radius: 14px;
+      background: linear-gradient(135deg, rgba(253, 236, 239, 0.94), rgba(253, 244, 225, 0.94));
+      border: 1px solid rgba(226, 162, 170, 0.72);
+      font-size: 11px; color: #8F3E4E; line-height: 1.45;
+      box-shadow: var(--shadow-card);
+    }
+
     /* 手机+电脑通用触摸友好缩放手柄 */
     .cmh-resize {
       position: absolute; right: 0; bottom: 0; width: 30px; height: 30px;
@@ -6485,7 +7082,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
   `;
 
-  let host, shadow, fab, panel, headerTitleBoxEl, updateBannerEl, listEl, controlsEl, statusEl, progressFillEl, toastEl;
+  let host, shadow, fab, scrollDock, panel, headerTitleBoxEl, updateBannerEl, listEl, controlsEl, statusEl, progressFillEl, toastEl;
   let toastTimer = 0;
 
   function showToast(msg, tone = 'ok') {
@@ -6617,17 +7214,18 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         title: '主页说明',
         items: [
           ['侧边悬浮条', '拖动至屏幕左右边缘自动贴边，点击可展开或收起面板。'],
-          ['角色总览×一键say hi', '扫描账号全部角色、检测链接与标签、筛选分类、后台静默打招呼及有效/失效归档。'],
-          ['当前页收藏', '自动读取当前浏览页面的角色，支持只看未收藏、按作者分组及批量收藏。'],
+          ['角色总览×一键SayHi', '扫描全部卡片状态，支持标签搜索、分类筛选、收藏未聊静默打招呼及有效/失效归档。'],
+          ['当前页收藏', '查看当前网页角色，支持只看未收藏、按作者分组及批量一键收藏。'],
           ['收藏整理', '按作者查询、按UID查询、按角色或标签查询、排查未归夹角色与收藏夹管理。'],
-          ['聊天整理', '按公开或仅链接检测真实消息数与最新聊天时间，筛出无记录角色并按时间排序。'],
-          ['存档查询与导出', '存档查询、改名、删除与导出 .txt，支持跨存档轮数统计、初识/相识日期统计（仅参考）。'],
+          ['聊天整理', '查看当前没有对话记录的卡片，按公开/仅链接检测当前存档的聊天轮数与最新聊天时间。'],
+          ['存档查询与导出', '存档查询、纯只读预览、改名、删除与导出存档，支持跨存档轮数与相识日期统计（仅参考）。'],
+          ['翻页小工具', '一键召唤常驻半透明悬浮翻页条，支持「连翻」自动上滑加载长对话、「回顶」与「回底」。'],
           ['日志 / 导出 / 缩放', '首页顶栏提供日志、说明、导出与一键调尺寸；也可拖动右下角自由缩放窗口。'],
           ['云端更新', '后台每 30 分钟自动检测新版，有新版时会弹出更新提示，也可手动点击检查更新。'],
         ],
       },
       roles: {
-        title: '角色总览×一键say hi · 说明',
+        title: '角色总览×一键SayHi · 说明',
         items: [
           ['扫描全部角色 / 增量更新', '「扫描全部角色」会刷新全部角色的状态、可见性与标签；「增量更新」只检查新增角色，速度更快。'],
           ['分类筛选', '可按全部、公开卡片、仅链接、聊过未收藏、收藏未聊、已经失效快速切换；「全部」下支持一键归入「有效卡」。'],
@@ -6658,18 +7256,18 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       chat: {
         title: '聊天整理 · 说明',
         items: [
-          ['分范围检测', '先选「全部 / 公开卡片 / 仅链接」，再点「检测聊天记录」即可拉取真实消息数与最新一条聊天时间。'],
+          ['分范围检测', '需先在「角色总览×一键SayHi」扫描全部角色；之后按公开/仅链接检测当前存档的聊天轮数（一来一回算 1 轮）与最新聊天时间。'],
           ['无记录复查', '切到「无记录」可找出表面有会话但实际已清空的角色，支持直接勾选补发打招呼。'],
-          ['按时间整理', '支持按「最近聊过」「最久未聊」「消息数」排序，并标出距上次聊天天数。'],
+          ['按时间整理', '支持按「最近聊过」「最久未聊」「轮数最多」排序，并标出距上次聊天天数。'],
         ],
       },
       archives: {
         title: '存档查询与导出 · 说明',
         items: [
           ['扫描或单独查看', '可点「扫描全部存档」统计全账号存档，也可直接搜索单个角色点「查看存档」读取。'],
-          ['扫描轮数与初识（仅参考）', '可一键批量扫描或单卡统计跨存档累计轮数（一来一回为 1 轮）、初识日期与已相识天数，列表默认按轮数从高到低排序。'],
-          ['跳转 / 改名 / 删除', '展开角色后支持直接跳转存档、修改存档备注名与删除单条存档（删除仅删存档本身，不影响角色收藏）。'],
-          ['官方接口完整导出 .txt', '直接调用平台存档导出接口分页拉取完整聊天记录（含我与角色的全部内容），导出途中可随时「停止并保存已读」。'],
+          ['计算轮数与初识（仅参考）', '建议先扫完存档，再按需点「计算轮数/初识」或单卡统计跨存档累计轮数（一来一回为 1 轮）、初识日期与已相识天数，默认按轮数降序。'],
+          ['官方载入 / 阅读模式 / 改名 / 删除', '点「载入」设为当前对话并打开；点「预览」进入每页 10 条的小说阅读模式（默认隐藏 <think>/<!-- 注释 --> 标签，不改导出原文件），并支持直接改名与删除；已下架角色支持「改备注」全页面同步。'],
+          ['导出存档', '直接调用平台存档导出接口分页拉取完整聊天记录（含我与角色的全部内容），导出途中可随时「停止并保存已读」。'],
         ],
       },
     };
@@ -6878,6 +7476,584 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
   }
 
 
+  // 小说阅读模式 · 纯只读存档预览器（每页 10 条、前端隐藏技术标签、支持标题改名/删除/载入/新页放大/导出）
+  async function openArchivePreviewModal(role, archive = null, archiveIdx = 0) {
+    if (!role || !role.id) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+
+    const old = panel.querySelector('.cmh-modal-mask');
+    if (old) old.remove();
+
+    const DISPLAY_PAGE_SIZE = 10;
+    let label = archive ? getArchiveDisplayTitle(archive, archiveIdx) : '当前主对话';
+    const roleName = getRoleDisplayName(role);
+
+    const mask = document.createElement('div');
+    mask.className = 'cmh-modal-mask';
+    mask.innerHTML = `
+      <div class="cmh-modal preview-modal">
+        <div class="cmh-modal-head">
+          <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;">
+            <div class="cmh-pv-title-row">
+              <span id="pv-title-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(roleName)} · ${escHtml(label)}">${escHtml(roleName)} · ${escHtml(label)}</span>
+              ${archive ? `<button type="button" class="cmh-jump-link secondary" id="pv-rename-btn" style="padding:2px 7px;font-size:10px;flex:0 0 auto;" title="修改该存档备注名称">${ico('edit')}<span>改名</span></button>` : ''}
+            </div>
+            <span style="font-size:10px;font-weight:600;color:#6C88A8;">当前为阅读模式</span>
+          </div>
+          <button type="button" class="cmh-close" data-close>${ico('close')}</button>
+        </div>
+
+        <div class="cmh-pv-subbar">
+          <span id="pv-meta-text">正在读取存档内容...</span>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="cmh-jump-link" id="pv-hide-tags-btn" title="仅在阅读预览中隐藏 <think> 和 <!-- 注释 --> 标签，实际导出仍保留全部内容">隐藏标签 ✓</button>
+            ${archive ? `<button type="button" class="cmh-jump-link secondary" id="pv-load-archive" title="调用官方载入接口设为当前对话并在 Mufy 网页打开">${ico('link')}<span>载入打开</span></button>` : ''}
+            <button type="button" class="cmh-jump-link secondary" id="pv-open-tab" disabled title="在新标签页以小说阅读排版放大查看当前页">${ico('resize')}<span>新页放大</span></button>
+            <button type="button" class="cmh-jump-link secondary" id="pv-export-all" ${state.archiveExportJob ? 'disabled' : ''} title="导出完整存档 .txt（保留全部原始标签）">${ico('download')}<span>导出</span></button>
+            ${archive ? `<button type="button" class="cmh-jump-link danger-soft" id="pv-delete-btn" title="删除该条历史存档（不影响角色收藏）">${ico('trash')}<span>删除</span></button>` : ''}
+          </div>
+        </div>
+
+        <div id="pv-warn-slot" style="display:none;"></div>
+
+        <div class="cmh-search-row">
+          <input type="search" class="cmh-input" id="pv-search-input" placeholder="在本页内容中搜索关键词高亮..." style="padding:5px 11px;font-size:11.5px;">
+          <span id="pv-search-hit" style="font-size:10.5px;color:#766E6B;white-space:nowrap;"></span>
+        </div>
+
+        <div class="cmh-pv-scroll" id="pv-body">
+          <div class="cmh-empty">正在读取存档内容，请稍候...</div>
+        </div>
+
+        <div class="cmh-pv-pager">
+          <div style="display:flex;gap:4px;">
+            <button type="button" class="cmh-btn" id="pv-first" style="padding:4px 8px;font-size:11px;" disabled>开头</button>
+            <button type="button" class="cmh-btn" id="pv-prev" style="padding:4px 9px;font-size:11px;" disabled>上一页</button>
+          </div>
+          <button type="button" class="cmh-pv-page-btn" id="pv-page-indicator" disabled title="点击输入页码快速跳转">第 - / - 页</button>
+          <div style="display:flex;gap:4px;">
+            <button type="button" class="cmh-btn" id="pv-next" style="padding:4px 9px;font-size:11px;" disabled>下一页</button>
+            <button type="button" class="cmh-btn" id="pv-last" style="padding:4px 8px;font-size:11px;" disabled>最新</button>
+          </div>
+        </div>
+      </div>
+    `;
+    panel.appendChild(mask);
+
+    let closed = false;
+    const closeModal = () => { closed = true; mask.remove(); };
+    mask.querySelector('[data-close]').onclick = closeModal;
+    mask.addEventListener('click', (e) => { if (e.target === mask) closeModal(); });
+
+    const titleTextEl = mask.querySelector('#pv-title-text');
+    const bodyEl = mask.querySelector('#pv-body');
+    const metaEl = mask.querySelector('#pv-meta-text');
+    const warnSlotEl = mask.querySelector('#pv-warn-slot');
+    const pageIndEl = mask.querySelector('#pv-page-indicator');
+    const btnFirst = mask.querySelector('#pv-first');
+    const btnPrev = mask.querySelector('#pv-prev');
+    const btnNext = mask.querySelector('#pv-next');
+    const btnLast = mask.querySelector('#pv-last');
+    const btnOpenTab = mask.querySelector('#pv-open-tab');
+    const btnExportAll = mask.querySelector('#pv-export-all');
+    const btnHideTags = mask.querySelector('#pv-hide-tags-btn');
+    const searchInput = mask.querySelector('#pv-search-input');
+    const searchHitEl = mask.querySelector('#pv-search-hit');
+
+    // 标题改名
+    mask.querySelector('#pv-rename-btn')?.addEventListener('click', async () => {
+      if (!archive) return;
+      const aid = getArchiveRecordId(archive);
+      if (aid == null) {
+        showToast('未识别到该存档的 archiveId，请先刷新存档列表', 'warn');
+        return;
+      }
+      const currentRemark = String(archive.remark || archive.name || '').trim();
+      const input = W.prompt('请输入新的存档名称（备注）：', currentRemark);
+      if (input === null) return;
+      const nextRemark = input.trim();
+      if (nextRemark === currentRemark) return;
+      try {
+        await renameArchiveApi(aid, nextRemark);
+        archive.remark = nextRemark;
+        if ('name' in archive) archive.name = nextRemark;
+        label = getArchiveDisplayTitle(archive, archiveIdx);
+        titleTextEl.textContent = `${roleName} · ${label}`;
+        titleTextEl.title = `${roleName} · ${label}`;
+        await saveCacheNow();
+        showToast(nextRemark ? `已重命名为「${nextRemark}」` : '已恢复默认时间名称', 'ok');
+        if (state.view === 'archives') renderMainList();
+      } catch (err) {
+        showToast(`重命名失败：${err?.message || err}`, 'err');
+      }
+    });
+
+    // 预览内直接删除存档
+    mask.querySelector('#pv-delete-btn')?.addEventListener('click', async () => {
+      if (!archive) return;
+      const aid = getArchiveRecordId(archive);
+      if (aid == null) {
+        showToast('未识别到该存档的 archiveId，请先刷新存档列表', 'warn');
+        return;
+      }
+      const timeStr = formatDateTimeShort(archive?.createdAt || archive?.updatedAt || '');
+      if (!W.confirm(
+        `确认删除角色「${roleName}」的存档「${label}」（${timeStr}）吗？\n\n· 仅删除这一条历史存档，不会影响角色收藏或其他存档\n· 删除后无法恢复`
+      )) return;
+      if (!W.confirm(`再次确认：永久删除存档「${label}」？`)) return;
+      try {
+        await deleteArchiveApi(aid);
+        const archList = state.archiveMap.get(role.id);
+        if (Array.isArray(archList)) {
+          const realIdx = archList.indexOf(archive);
+          if (realIdx >= 0) archList.splice(realIdx, 1);
+        }
+        await saveCacheNow();
+        closeModal();
+        showToast(`已删除存档「${label}」`, 'ok');
+        renderAll();
+      } catch (err) {
+        showToast(`删除失败：${err?.message || err}`, 'err');
+      }
+    });
+
+    mask.querySelector('#pv-load-archive')?.addEventListener('click', () => {
+      void loadArchiveAndOpen(role, archiveIdx);
+    });
+    btnExportAll.onclick = () => {
+      closeModal();
+      void exportSessionOrArchiveTxt(role, archive, archiveIdx);
+    };
+
+    // 状态与 API 分页缓存（底层按 80/50 条抓取缓存，前端按 10 条/页切片阅读）
+    let fetcher = null;
+    let apiPageSize = 80;
+    let totalCount = 0;
+    let hasKnownTotal = false;
+    let totalDisplayPages = 1;
+    let hasMoreUnknown = false;
+    let apiOrder = 'asc'; // 'asc' (apiPage 1 = 最早) | 'desc' (apiPage 1 = 最新)
+    let curDisplayPage = 1; // 逻辑页：1 = 开头（最早），totalDisplayPages = 最新（结尾）
+    let curMessages = []; // Array<{ num, role, time, ts, text }>
+    let searchKw = '';
+    let hideTags = true;
+    let loadingPage = false;
+    const rawApiCache = new Map(); // apiPage -> Array<{ role, time, ts, text }>（保持接口原始顺序）
+
+    const parseRowsToMsgs = (rows) => {
+      return (rows || []).map((r) => {
+        const timeStr = String(r.createdTime || r.updatedTime || r.createdAt || '');
+        return {
+          role: normalizeDialogSpeakerRole(r),
+          time: timeStr,
+          ts: parseDateTimestamp(timeStr),
+          text: plainDialogTextFast(r) || '（空消息）',
+        };
+      });
+    };
+
+    const detectOrder = (msgs, defaultDesc = false) => {
+      if (!msgs || msgs.length < 2) return defaultDesc ? 'desc' : 'asc';
+      let firstTs = 0;
+      let lastTs = 0;
+      for (let i = 0; i < msgs.length; i++) { if (msgs[i].ts > 0) { firstTs = msgs[i].ts; break; } }
+      for (let i = msgs.length - 1; i >= 0; i--) { if (msgs[i].ts > 0) { lastTs = msgs[i].ts; break; } }
+      if (firstTs > 0 && lastTs > 0) return firstTs > lastTs ? 'desc' : 'asc';
+      return defaultDesc ? 'desc' : 'asc';
+    };
+
+    const highlightHtml = (text, kw) => {
+      const safe = escHtml(text);
+      const q = String(kw || '').trim();
+      if (!q) return { html: safe, hits: 0 };
+      const escReg = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      let hits = 0;
+      const html = safe.replace(new RegExp(escReg, 'gi'), (m) => {
+        hits++;
+        return `<mark class="cmh-pv-mark">${m}</mark>`;
+      });
+      return { html, hits };
+    };
+
+    const renderCapacityBanner = () => {
+      if (archive && totalCount >= 980) {
+        warnSlotEl.style.display = 'block';
+        warnSlotEl.innerHTML = `<div class="cmh-pv-warnbar danger">⚠️ 该历史存档已达平台 500 轮（1000 条）上限，更早记录可能已被平台截断，建议尽快点击「导出」留存本地。</div>`;
+      } else if (!archive && totalCount >= CAPACITY_DANGER_MSGS) {
+        warnSlotEl.style.display = 'block';
+        warnSlotEl.innerHTML = `<div class="cmh-pv-warnbar danger">🚨 当前主对话已达 ${Math.floor(totalCount / 2)} 轮（${totalCount} 条），已接近/超出平台单档 500 轮上限，请立即「导出」备份并分段存档！</div>`;
+      } else if (totalCount >= CAPACITY_WARN_MSGS) {
+        warnSlotEl.style.display = 'block';
+        warnSlotEl.innerHTML = `<div class="cmh-pv-warnbar">⚠️ 当前对话已 ${Math.floor(totalCount / 2)} 轮（${totalCount} 条），接近平台单档 500 轮上限，建议提前检查存档并导出备份。</div>`;
+      } else {
+        warnSlotEl.style.display = 'none';
+      }
+    };
+
+    const updatePagerButtons = () => {
+      const busy = loadingPage;
+      const canGoNext = curDisplayPage < totalDisplayPages || (apiOrder === 'asc' && hasMoreUnknown);
+      const canGoPrev = curDisplayPage > 1;
+      pageIndEl.textContent = hasKnownTotal
+        ? `第 ${curDisplayPage} / ${totalDisplayPages} 页`
+        : `第 ${curDisplayPage} 页${hasMoreUnknown ? '（可翻下页）' : ` / 共 ${totalDisplayPages} 页`}`;
+      pageIndEl.disabled = busy || (!hasKnownTotal && totalDisplayPages <= 1);
+      btnFirst.disabled = busy || curDisplayPage <= 1;
+      btnPrev.disabled = busy || !canGoPrev;
+      btnNext.disabled = busy || !canGoNext;
+      btnLast.disabled = busy || !hasKnownTotal || curDisplayPage >= totalDisplayPages;
+      btnOpenTab.disabled = busy || !curMessages.length;
+    };
+
+    const renderCurrentMessages = (scrollPos = 'top') => {
+      if (closed) return;
+      if (!curMessages.length) {
+        bodyEl.innerHTML = '<div class="cmh-empty">本页暂无消息记录。</div>';
+        searchHitEl.textContent = '';
+        updatePagerButtons();
+        return;
+      }
+
+      let totalHits = 0;
+      const html = curMessages.map((m) => {
+        const cls = m.role === 'user' ? 'user' : m.role === 'system' ? 'system' : 'assistant';
+        const who = m.role === 'user' ? '我' : m.role === 'system' ? '系统' : roleName;
+        const tPart = m.time ? formatDateTimeShort(m.time) : '';
+        const shownText = formatPreviewDisplayText(m.text, hideTags);
+        const { html: msgHtml, hits } = highlightHtml(shownText, searchKw);
+        totalHits += hits;
+        return `
+          <div class="cmh-pv-msg ${cls}">
+            <div class="cmh-pv-meta">
+              <span class="cmh-pv-speaker">${escHtml(who)}</span>
+              <span>#${m.num}</span>
+              ${tPart ? `<span>${escHtml(tPart)}</span>` : ''}
+            </div>
+            <div class="cmh-pv-bubble">${msgHtml}</div>
+          </div>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = html;
+      searchHitEl.textContent = searchKw.trim() ? `命中 ${totalHits} 处` : '';
+      updatePagerButtons();
+
+      if (searchKw.trim() && totalHits > 0) {
+        const firstMark = bodyEl.querySelector('.cmh-pv-mark');
+        if (firstMark) firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (scrollPos === 'bottom') {
+        bodyEl.scrollTop = bodyEl.scrollHeight;
+      } else if (scrollPos === 'top') {
+        bodyEl.scrollTop = 0;
+      }
+    };
+
+    const ensureRawApiPage = async (apiPage) => {
+      if (rawApiCache.has(apiPage)) return { msgs: rawApiCache.get(apiPage), res: null };
+      const res = await fetcher(apiPage, apiPageSize);
+      const msgs = parseRowsToMsgs(res.rows);
+      rawApiCache.set(apiPage, msgs);
+      if (res.hasTotal && res.total > totalCount) {
+        hasKnownTotal = true;
+        totalCount = res.total;
+        totalDisplayPages = Math.max(1, Math.ceil(totalCount / DISPLAY_PAGE_SIZE));
+        hasMoreUnknown = false;
+      }
+      return { msgs, res };
+    };
+
+    const loadDisplayPage = async (targetDisplayPage, scrollPos = 'top') => {
+      if (loadingPage || !fetcher || closed) return;
+      let dp = Number(targetDisplayPage) || 1;
+      if (hasKnownTotal) dp = Math.max(1, Math.min(totalDisplayPages, dp));
+      else dp = Math.max(1, dp);
+
+      const startIdx = (dp - 1) * DISPLAY_PAGE_SIZE;
+      const endIdx = hasKnownTotal ? Math.min(totalCount, dp * DISPLAY_PAGE_SIZE) : dp * DISPLAY_PAGE_SIZE;
+
+      // 计算本阅读页（10条）需要哪些底层 API 页（通常仅 1 页且绝大多数直接命中内存缓存）
+      const neededApiPages = new Set();
+      for (let k = startIdx; k < endIdx; k++) {
+        if (apiOrder === 'desc' && hasKnownTotal) {
+          const descPos = (totalCount - 1) - k;
+          if (descPos < 0) continue;
+          neededApiPages.add(Math.floor(descPos / apiPageSize) + 1);
+        } else {
+          neededApiPages.add(Math.floor(k / apiPageSize) + 1);
+        }
+      }
+
+      const needNetwork = [...neededApiPages].some((ap) => !rawApiCache.has(ap));
+      loadingPage = true;
+      updatePagerButtons();
+      if (needNetwork) {
+        bodyEl.innerHTML = `<div class="cmh-empty">正在读取第 ${dp}${hasKnownTotal ? ` / ${totalDisplayPages}` : ''} 页...</div>`;
+      }
+
+      try {
+        let lastRes = null;
+        for (const ap of [...neededApiPages].sort((a, b) => a - b)) {
+          const fetched = await ensureRawApiPage(ap);
+          if (closed) return;
+          if (fetched.res) lastRes = fetched.res;
+        }
+
+        const sliceMsgs = [];
+        const finalEnd = hasKnownTotal ? Math.min(totalCount, dp * DISPLAY_PAGE_SIZE) : dp * DISPLAY_PAGE_SIZE;
+        for (let k = startIdx; k < finalEnd; k++) {
+          let item = null;
+          if (apiOrder === 'desc' && hasKnownTotal) {
+            const descPos = (totalCount - 1) - k;
+            if (descPos < 0) continue;
+            const ap = Math.floor(descPos / apiPageSize) + 1;
+            const off = descPos % apiPageSize;
+            item = (rawApiCache.get(ap) || [])[off] || null;
+          } else {
+            const ap = Math.floor(k / apiPageSize) + 1;
+            const off = k % apiPageSize;
+            item = (rawApiCache.get(ap) || [])[off] || null;
+          }
+          if (item) {
+            sliceMsgs.push({ ...item, num: k + 1 });
+          }
+        }
+
+        if (!sliceMsgs.length) {
+          hasMoreUnknown = false;
+          totalDisplayPages = Math.max(1, Math.min(totalDisplayPages, dp - 1));
+          showToast('已经到最后一页了', 'ok');
+          loadingPage = false;
+          renderCurrentMessages('keep');
+          return;
+        }
+
+        if (!hasKnownTotal) {
+          totalDisplayPages = Math.max(totalDisplayPages, dp);
+          if (sliceMsgs.length < DISPLAY_PAGE_SIZE || lastRes?.explicitHasNext === false) {
+            hasMoreUnknown = false;
+          } else {
+            hasMoreUnknown = true;
+          }
+        }
+
+        curDisplayPage = dp;
+        curMessages = sliceMsgs;
+        if (hasKnownTotal && totalCount > 0) {
+          metaEl.innerHTML = `共 <b>${totalCount}</b> 条（约 <b>${Math.floor(totalCount / 2)}</b> 轮）· 每页 ${DISPLAY_PAGE_SIZE} 条`;
+          renderCapacityBanner();
+        }
+        renderCurrentMessages(scrollPos);
+      } catch (err) {
+        if (!closed) {
+          bodyEl.innerHTML = `<div class="cmh-empty" style="color:#C25567;">读取第 ${dp} 页失败：${escHtml(err?.message || err)}</div>`;
+        }
+      } finally {
+        loadingPage = false;
+        if (!closed) updatePagerButtons();
+      }
+    };
+
+    // 隐藏标签开关（默认开启，仅前端隐藏，不影响导出）
+    btnHideTags.onclick = () => {
+      hideTags = !hideTags;
+      btnHideTags.textContent = hideTags ? '隐藏标签 ✓' : '显示原标签';
+      btnHideTags.classList.toggle('secondary', !hideTags);
+      renderCurrentMessages('keep');
+    };
+
+    // 点击页码直接跳页
+    pageIndEl.onclick = () => {
+      if (loadingPage || totalDisplayPages <= 1) return;
+      const input = W.prompt(`请输入要跳转的页码（1 ~ ${totalDisplayPages}）：`, String(curDisplayPage));
+      if (input === null) return;
+      const target = Math.floor(Number(input));
+      if (!Number.isFinite(target) || target < 1 || target > totalDisplayPages) {
+        showToast(`请输入 1 ~ ${totalDisplayPages} 之间的页码`, 'warn');
+        return;
+      }
+      void loadDisplayPage(target, 'top');
+    };
+
+    // 新标签页全屏小说阅读打开当前页（同步应用隐藏标签设置）
+    btnOpenTab.onclick = () => {
+      if (!curMessages.length) return;
+      const msgsHtml = curMessages.map((m) => {
+        const cls = m.role === 'user' ? 'user' : m.role === 'system' ? 'system' : 'assistant';
+        const who = m.role === 'user' ? '我' : m.role === 'system' ? '系统' : roleName;
+        const tPart = m.time ? formatDateTimeShort(m.time) : '';
+        const shownText = formatPreviewDisplayText(m.text, hideTags);
+        return `<div class="m ${cls}"><div class="meta"><span class="who">${escHtml(who)}</span> · #${m.num}${tPart ? ' · ' + escHtml(tPart) : ''}</div><div class="b">${escHtml(shownText)}</div></div>`;
+      }).join('\n');
+
+      const docHtml = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escHtml(roleName)} · ${escHtml(label)}（阅读模式）</title>
+<style>
+body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#3D3532;min-height:100vh;}
+.wrap{max-width:780px;margin:0 auto;padding:22px 16px 64px;}
+.hd{position:sticky;top:0;z-index:10;background:rgba(255,253,250,0.92);backdrop-filter:blur(16px);border:1px solid #EAE4DB;border-radius:16px;padding:12px 16px;margin-bottom:18px;box-shadow:0 6px 20px rgba(84,72,64,0.08);}
+.hd h1{margin:0;font-size:16px;color:#3E3431;}
+.hd p{margin:4px 0 0;font-size:12px;color:#7C7470;}
+.list{display:flex;flex-direction:column;gap:14px;}
+.m{display:flex;flex-direction:column;max-width:84%;}
+.m.user{align-self:flex-end;align-items:flex-end;}
+.m.assistant{align-self:flex-start;align-items:flex-start;}
+.m.system{align-self:center;align-items:center;max-width:94%;}
+.meta{font-size:11.5px;color:#948B86;margin-bottom:4px;padding:0 4px;}
+.who{font-weight:800;color:#5479A8;font-size:12.5px;}
+.m.user .who{color:#5E83B0;}
+.b{padding:13px 16px;border-radius:16px;font-size:15px;line-height:1.86;letter-spacing:0.02em;white-space:pre-wrap;word-break:break-word;box-shadow:0 2px 6px rgba(84,72,64,0.06);}
+.m.assistant .b{background:#FFFFFF;border:1px solid #DCE2EC;border-top-left-radius:5px;}
+.m.user .b{background:linear-gradient(135deg,#E8F2FC,#DCEAF9);border:1px solid #B2CCEA;border-top-right-radius:5px;color:#2F3C4D;}
+.m.system .b{background:#F1F4F8;border:1px dashed #CBD7E6;font-size:12.5px;color:#766E6B;text-align:center;}
+</style></head><body><div class="wrap">
+<div class="hd"><h1>${escHtml(roleName)} · ${escHtml(label)}</h1><p>当前为阅读模式（第 ${curDisplayPage} / ${totalDisplayPages} 页 · 总计约 ${Math.floor(totalCount / 2)} 轮 / ${totalCount} 条）${hideTags ? ' · 已隐藏技术标签' : ''}</p></div>
+<div class="list">${msgsHtml}</div>
+</div></body></html>`;
+
+      const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    };
+
+    btnFirst.onclick = () => void loadDisplayPage(1, 'top');
+    btnPrev.onclick = () => void loadDisplayPage(curDisplayPage - 1, 'top');
+    btnNext.onclick = () => void loadDisplayPage(curDisplayPage + 1, 'top');
+    btnLast.onclick = () => void loadDisplayPage(totalDisplayPages, 'bottom');
+
+    let pvComp = false;
+    searchInput.addEventListener('compositionstart', () => { pvComp = true; });
+    searchInput.addEventListener('compositionend', () => { pvComp = false; searchKw = searchInput.value || ''; renderCurrentMessages('keep'); });
+    searchInput.addEventListener('input', () => { if (pvComp) return; searchKw = searchInput.value || ''; renderCurrentMessages('keep'); });
+
+    // 初始化首屏数据加载
+    loadingPage = true;
+    try {
+      let firstRes = null;
+      let usedOfficial = false;
+
+      if (archive) {
+        const aid = getArchiveRecordId(archive);
+        if (aid != null) {
+          try {
+            apiPageSize = 80;
+            const r = await requestArchiveExportDialogPage(aid, 1, apiPageSize);
+            if (r && r.rows && r.rows.length > 0) {
+              firstRes = r;
+              usedOfficial = true;
+              fetcher = (p, sz) => requestArchiveExportDialogPage(aid, p, sz);
+            }
+          } catch (_) {}
+        }
+        if (!firstRes && !closed) {
+          const resolved = await resolveBestArchiveSessionId(role, archive, state.archiveMap.get(role.id));
+          if (resolved.sessionId) {
+            apiPageSize = 50;
+            const r = await requestDialogPage(role.id, resolved.sessionId, 1, apiPageSize);
+            if (r && r.rows && r.rows.length > 0) {
+              firstRes = r;
+              fetcher = (p, sz) => requestDialogPage(role.id, resolved.sessionId, p, sz);
+            }
+          }
+        }
+      } else {
+        // 优先直接使用已缓存的主会话 ID（秒开，避免老角色或已下架角色卡在遍历会话列表）
+        const tryLoadMainSid = async (sidToTry) => {
+          if (!sidToTry || closed) return false;
+          for (const sz of [50, 16]) {
+            if (closed) return false;
+            try {
+              const r = await requestDialogPage(role.id, sidToTry, 1, sz);
+              if (r && r.rows && r.rows.length > 0) {
+                apiPageSize = sz;
+                firstRes = r;
+                fetcher = (p, pageSz) => requestDialogPage(role.id, sidToTry, p, pageSz);
+                return true;
+              }
+            } catch (_) {}
+          }
+          return false;
+        };
+
+        const cachedSid = realSessionId(role.lastSessionId) || realSessionId(state.chatMetaMap.get(role.id)?.sessionId);
+        let okMain = await tryLoadMainSid(cachedSid);
+
+        // 仅在无缓存会话 ID 或缓存会话无数据时，再快速同步最新会话 ID（最多扫前 5 页防卡死）
+        if (!okMain && !closed) {
+          metaEl.textContent = '正在同步最新会话...';
+          const freshSid = await refreshLatestSessionIdForRole(role, 5);
+          if (freshSid && freshSid !== cachedSid) {
+            okMain = await tryLoadMainSid(freshSid);
+          }
+        }
+      }
+
+      if (closed) return;
+
+      if (!firstRes || !firstRes.rows.length) {
+        metaEl.textContent = '暂无可阅读的对话记录';
+        bodyEl.innerHTML = '<div class="cmh-empty">该存档没有读取到任何聊天消息（可能是空档或已被平台清理）。</div>';
+        loadingPage = false;
+        updatePagerButtons();
+        return;
+      }
+
+      const rawMsgs = parseRowsToMsgs(firstRes.rows);
+      apiOrder = detectOrder(rawMsgs, !usedOfficial);
+      hasKnownTotal = Boolean(firstRes.hasTotal);
+      totalCount = firstRes.hasTotal ? Math.max(firstRes.total, rawMsgs.length) : rawMsgs.length;
+
+      if (archive && firstRes.hasTotal && totalCount > 0) {
+        archive.__resolvedTotal = totalCount;
+        scheduleSaveCache();
+      } else if (!archive && firstRes.hasTotal && totalCount > 0) {
+        const prevSt = state.roleStatsMap.get(role.id);
+        if (prevSt && !prevSt.error && totalCount > (prevSt.mainTotal || 0)) {
+          prevSt.mainTotal = totalCount;
+          scheduleSaveCache();
+        }
+      }
+
+      if (firstRes.hasTotal && firstRes.total > rawMsgs.length && rawMsgs.length > 0 && rawMsgs.length < apiPageSize) {
+        apiPageSize = rawMsgs.length;
+      }
+
+      rawApiCache.set(1, rawMsgs);
+      totalDisplayPages = Math.max(1, Math.ceil(totalCount / DISPLAY_PAGE_SIZE));
+      hasMoreUnknown = !hasKnownTotal && (
+        firstRes.explicitHasNext === true ||
+        (firstRes.explicitHasNext !== false && rawMsgs.length >= Math.min(apiPageSize, 16))
+      );
+
+      const roundsEst = Math.floor(totalCount / 2);
+      metaEl.innerHTML = hasKnownTotal
+        ? `共 <b>${totalCount}</b> 条（约 <b>${roundsEst}</b> 轮）· 每页 ${DISPLAY_PAGE_SIZE} 条`
+        : `当前已缓存 ${rawMsgs.length} 条 · 每页 ${DISPLAY_PAGE_SIZE} 条`;
+      renderCapacityBanner();
+
+      loadingPage = false;
+      // 小说阅读模式：历史存档默认从第 1 页（开头）开始读；主对话如为降序则从最新页开始读
+      const initialPage = (hasKnownTotal && apiOrder === 'desc') ? totalDisplayPages : 1;
+      await loadDisplayPage(initialPage, initialPage === totalDisplayPages && apiOrder === 'desc' ? 'bottom' : 'top');
+    } catch (err) {
+      loadingPage = false;
+      if (!closed) {
+        metaEl.textContent = '阅读模式加载失败';
+        bodyEl.innerHTML = `<div class="cmh-empty" style="color:#C25567;">读取失败：${escHtml(err?.message || err)}</div>`;
+        updatePagerButtons();
+      }
+    }
+  }
+
   async function openQuickAddToFolderModal(role) {
     if (!role || !role.id) return;
     const old = panel.querySelector('.cmh-modal-mask');
@@ -7023,7 +8199,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     if (!headerTitleBoxEl) return;
     const viewTitles = {
       home: '角色卡小助手ᗜ×ᗜ',
-      roles: '角色总览×一键say hi',
+      roles: '角色总览×一键SayHi',
       page: '当前页收藏',
       organize: '收藏整理',
       chat: '聊天整理',
@@ -7388,6 +8564,34 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const showGreetBox = state.chatStatusFilter === 'no-msg';
 
       controlsEl.innerHTML = `
+        ${!state.roles.length ? `
+          <div class="cmh-soft-box" style="background:rgba(253,243,225,0.88);border-color:rgba(232,190,130,0.65);">
+            <div class="cmh-tip-text" style="color:#8F5F22;font-weight:700;">
+              提示：使用聊天整理前，请先在「角色总览×一键SayHi」扫描全部角色，否则此处无数据可检测。
+            </div>
+            <div class="cmh-btn-row">
+              <button type="button" class="cmh-btn warn flex1" id="chat-go-roles">${ico('scan')}<span>前往「角色总览」扫描全部角色</span></button>
+            </div>
+          </div>
+        ` : `
+          <div class="cmh-tip-text" style="background:rgba(255,255,255,0.68);padding:5px 9px;border-radius:10px;border:1px solid rgba(255,255,255,0.9);">
+            此处检测的是各角色<b>当前存档</b>的聊天轮数（一来一回算 1 轮）与最新聊天时间，切到「无记录」可查看当前没有对话记录的卡片。
+          </div>
+          ${(() => {
+            const chatWarnN = scopeRoles.filter((r) => {
+              const m = state.chatMetaMap.get(r.id);
+              return m && !m.error && m.total >= CAPACITY_WARN_MSGS;
+            }).length;
+            if (!chatWarnN) return '';
+            return `
+              <div class="cmh-cap-banner" style="padding:6px 9px;border-radius:11px;">
+                <span>⚠️ 有 <b>${chatWarnN}</b> 个角色当前存档接近/超出 500 轮上限，请尽快检查并导出备份</span>
+                <button type="button" class="cmh-btn danger" id="chat-go-arch-warn" style="padding:2px 8px;font-size:10.5px;">去导出</button>
+              </div>
+            `;
+          })()}
+        `}
+
         <div class="cmh-sub-pills">
           <button type="button" class="cmh-sub-pill ${state.chatScopeFilter === 'all' ? 'active' : ''}" data-chat-scope="all">全部有效</button>
           <button type="button" class="cmh-sub-pill ${state.chatScopeFilter === 'public' ? 'active' : ''}" data-chat-scope="public">公开卡片</button>
@@ -7399,7 +8603,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <button type="button" class="cmh-btn danger flex1" id="chat-scan-stop">停止检测</button>
           ` : `
             <button type="button" class="cmh-btn primary flex1" id="chat-scan-unchecked" ${state.chatGreetRunning || !scopeRoles.length ? 'disabled' : ''}>
-              ${ico('clock')}<span>${uncheckedCount ? `检测未测项 (${uncheckedCount})` : `重新检测 (${scopeRoles.length})`}</span>
+              ${ico('clock')}<span>${!state.roles.length ? '请先去角色总览扫描全部角色' : (uncheckedCount ? `检测未测项 (${uncheckedCount})` : `重新检测 (${scopeRoles.length})`)}</span>
             </button>
             ${uncheckedCount > 0 && checkedCount > 0 ? `<button type="button" class="cmh-btn" id="chat-scan-all" ${state.chatGreetRunning ? 'disabled' : ''}>全量重测</button>` : ''}
           `}
@@ -7438,12 +8642,17 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           <select class="cmh-select" id="chat-sort-select" style="flex:0 0 auto;">
             <option value="recent" ${state.chatSortMode === 'recent' ? 'selected' : ''}>最近聊过</option>
             <option value="oldest" ${state.chatSortMode === 'oldest' ? 'selected' : ''}>最久未聊</option>
-            <option value="msgs-desc" ${state.chatSortMode === 'msgs-desc' ? 'selected' : ''}>消息最多</option>
+            <option value="msgs-desc" ${state.chatSortMode === 'msgs-desc' ? 'selected' : ''}>轮数最多</option>
             <option value="default" ${state.chatSortMode === 'default' ? 'selected' : ''}>默认顺序</option>
           </select>
         </div>
       `;
 
+      controlsEl.querySelector('#chat-go-roles')?.addEventListener('click', () => navigateTo('roles'));
+      controlsEl.querySelector('#chat-go-arch-warn')?.addEventListener('click', () => {
+        state.archiveFilterMode = 'warn';
+        navigateTo('archives');
+      });
       controlsEl.querySelectorAll('[data-chat-scope]').forEach((b) => {
         b.onclick = () => { state.chatScopeFilter = b.dataset.chatScope; renderAll(); };
       });
@@ -7518,20 +8727,20 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           `}
 
           ${state.statsBatchScanning ? `
-            <button type="button" class="cmh-btn danger flex1" id="arch-stats-stop">停止统计</button>
+            <button type="button" class="cmh-btn danger flex1" id="arch-stats-stop">停止计算</button>
           ` : `
-            <button type="button" class="cmh-btn sky flex1" id="arch-stats-batch" ${busyAny ? 'disabled' : ''} title="跨存档统计所有已聊角色的累计轮数、初识日期与已相识天数（仅参考）">
-              ${ico('clock')}<span>${statsRemainN > 0 && statsDoneN > 0 ? `续扫轮数/初识 (${statsRemainN})` : '扫描轮数与初识'}</span>
+            <button type="button" class="cmh-btn sky flex1" id="arch-stats-batch" ${busyAny ? 'disabled' : ''} title="按需批量计算全部已聊角色的跨存档轮数、初识日期与已相识天数（仅参考）">
+              ${ico('clock')}<span>${statsRemainN > 0 && statsDoneN > 0 ? `续算轮数 (${statsRemainN})` : '计算轮数/初识'}</span>
             </button>
           `}
 
           ${(!state.archiveScanning && !state.statsBatchScanning && (checkedRoles.length > 0 || statsDoneN > 0)) ? `
-            <button type="button" class="cmh-btn" id="arch-rescan-menu" ${job ? 'disabled' : ''} title="重新扫描全部存档或重算全部轮数与初识">重扫</button>
+            <button type="button" class="cmh-btn" id="arch-rescan-menu" ${job ? 'disabled' : ''} title="重扫存档或重算轮数">重扫</button>
           ` : ''}
         </div>
 
         <div class="cmh-tip-text" style="background:rgba(255,255,255,0.68);padding:5px 9px;border-radius:10px;border:1px solid rgba(255,255,255,0.9);">
-          轮数统计（一来一回计 1 轮）与初识/相识日期按现有会话及存档推算，<b>仅参考</b>；默认按轮数从高到低排序。
+          建议先点「扫描全部存档」（轻量流畅）；需要跨档轮数与相识日期时再按需点「计算轮数/初识」或单卡统计（<b>仅参考</b>，默认按轮数降序）。
         </div>
 
         ${job ? `
@@ -7547,11 +8756,27 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           </div>
         ` : ''}
 
-        <div class="cmh-sub-pills">
-          <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'has' ? 'active' : ''}" data-arch-mode="has">有存档 (${hasArchRoles.length}卡/${totalArchCount}档)</button>
-          <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'all' ? 'active' : ''}" data-arch-mode="all">全部角色 (${state.roles.length})</button>
-          <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'unchecked' ? 'active' : ''}" data-arch-mode="unchecked">未扫描 (${uncheckedRolesN})</button>
-        </div>
+        ${(() => {
+          const removedN = state.roles.filter(isRoleRemovedOrDeleted).length;
+          const warnN = countCapacityAlertRoles();
+          return `
+            ${warnN ? `
+              <div class="cmh-cap-banner" style="padding:6px 9px;border-radius:11px;">
+                <span>⚠️ 有 <b>${warnN}</b> 个角色对话接近/触及 500 轮单档上限，建议尽快导出防丢失</span>
+                ${state.archiveFilterMode !== 'warn' ? `<button type="button" class="cmh-btn danger" data-arch-mode="warn" style="padding:2px 8px;font-size:10.5px;">只看预警</button>` : ''}
+              </div>
+            ` : ''}
+            <div class="cmh-sub-pills">
+              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'has' ? 'active' : ''}" data-arch-mode="has">有存档 (${hasArchRoles.length}卡/${totalArchCount}档)</button>
+              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'all' ? 'active' : ''}" data-arch-mode="all">全部角色 (${state.roles.length})</button>
+              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'removed' ? 'active' : ''}" data-arch-mode="removed">已下架/已删 (${removedN})</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;">
+              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'warn' ? 'active' : ''}" data-arch-mode="warn" ${warnN ? 'style="color:' + (state.archiveFilterMode === 'warn' ? '#fff' : '#B85265') + ';"' : ''}>⚠️ 容量预警 (${warnN})</button>
+              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'unchecked' ? 'active' : ''}" data-arch-mode="unchecked">未扫描 (${uncheckedRolesN})</button>
+            </div>
+          `;
+        })()}
 
         <div class="cmh-search-row">
           <input type="search" class="cmh-input" id="arch-search-input" placeholder="搜角色名、作者、UID 或存档备注..." value="${escHtml(state.archiveSearchQuery)}">
@@ -7572,7 +8797,6 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         setStatus('正在停止存档扫描...', 'warn');
       });
       controlsEl.querySelector('#arch-stats-batch')?.addEventListener('click', () => {
-        // 如果点击扫描轮数与初识时当前处于「有存档」且暂无已知存档，自动切到「全部角色」方便直接看到实时排序效果
         if (state.archiveFilterMode === 'has' && !hasArchRoles.length) {
           state.archiveFilterMode = 'all';
         }
@@ -7580,13 +8804,13 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       });
       controlsEl.querySelector('#arch-stats-stop')?.addEventListener('click', () => {
         state.statsBatchStopRequested = true;
-        setStatus('正在停止轮数与初识统计...', 'warn');
+        setStatus('正在停止轮数与初识计算...', 'warn');
       });
       controlsEl.querySelector('#arch-rescan-menu')?.addEventListener('click', () => {
-        if (W.confirm('点击「确定」将重算全部已聊角色的【轮数与初识日期】；\n点击「取消」则仅重扫全部角色的【存档数量】。')) {
-          void scanAllRolesStatsBatch(false);
-        } else {
+        if (W.confirm('点击「确定」将重新扫描全部角色的【存档数量】；\n点击「取消」则重算全部已聊角色的【轮数与初识日期】。')) {
           void scanAllRoleArchives(false);
+        } else {
+          void scanAllRolesStatsBatch(false);
         }
       });
       controlsEl.querySelector('#arch-exp-stop-save')?.addEventListener('click', () => {
@@ -7638,13 +8862,23 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           <div><div class="cmh-sum-num" style="color:#6B72A8;">${linkOnlyN}</div><div class="cmh-sum-lbl">仅链接数量</div></div>
           <div><div class="cmh-sum-num" style="color:${invalidN ? '#C25567' : '#3E3431'};">${invalidN}</div><div class="cmh-sum-lbl">已失效数量</div></div>
         </div>
+        ${(() => {
+          const warnN = countCapacityAlertRoles();
+          if (!warnN) return '';
+          return `
+            <div class="cmh-cap-banner">
+              <span>⚠️ <b>${warnN}</b> 个角色对话接近/触及 500 轮单档上限，建议尽快检查并导出备份</span>
+              <button type="button" class="cmh-btn danger" id="cmh-home-go-warn" style="padding:3px 9px;font-size:10.5px;">去查看</button>
+            </div>
+          `;
+        })()}
 
         <div class="cmh-menu-list">
           <button type="button" class="cmh-menu-card" data-go="roles">
             <div class="cmh-menu-icon">${ico('scan')}</div>
             <div class="cmh-menu-info">
-              <div class="cmh-menu-title">角色总览×一键say hi</div>
-              <div class="cmh-menu-desc">扫描检测链接、标签搜索、收藏未聊复查与 MUMU-1.5 静默打招呼、有效/失效归档</div>
+              <div class="cmh-menu-title">角色总览×一键SayHi</div>
+              <div class="cmh-menu-desc">扫描全部卡片状态，支持标签搜索、收藏未聊静默打招呼与有效/失效归档</div>
             </div>
             <div class="cmh-menu-right">
               <span class="cmh-menu-badge">${total}</span>
@@ -7656,7 +8890,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <div class="cmh-menu-icon">${ico('radar')}</div>
             <div class="cmh-menu-info">
               <div class="cmh-menu-title">当前页收藏</div>
-              <div class="cmh-menu-desc">捕获当前页角色、只看未收藏/按作者查看、按作者或批量一键收藏（不加夹）</div>
+              <div class="cmh-menu-desc">查看当前网页角色，支持只看未收藏、按作者查看与批量一键收藏（不加夹）</div>
             </div>
             <div class="cmh-menu-right">
               <span class="cmh-menu-badge">${state.pageRoles.length}</span>
@@ -7680,7 +8914,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <div class="cmh-menu-icon">${ico('clock')}</div>
             <div class="cmh-menu-info">
               <div class="cmh-menu-title">聊天整理</div>
-              <div class="cmh-menu-desc">检测真实聊天记录与最新聊天时间，按公开/仅链接与时间整理角色</div>
+              <div class="cmh-menu-desc">查看当前没有对话记录的卡片，检测当前存档的聊天轮数与最新聊天时间</div>
             </div>
             <div class="cmh-menu-right">
               <span class="cmh-menu-badge">${state.chatMetaMap.size || '检测'}</span>
@@ -7692,10 +8926,22 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <div class="cmh-menu-icon">${ico('archive')}</div>
             <div class="cmh-menu-info">
               <div class="cmh-menu-title">存档查询与导出</div>
-              <div class="cmh-menu-desc">存档查询/改名/删除/导出 .txt，支持跨存档轮数统计、初识与相识日期统计（仅参考）</div>
+              <div class="cmh-menu-desc">存档查询、官方载入打开、纯只读预览、改名、删除与导出存档，支持跨存档轮数与相识日期（仅参考）</div>
             </div>
             <div class="cmh-menu-right">
               <span class="cmh-menu-badge">${[...state.archiveMap.values()].filter((v) => Array.isArray(v)).reduce((sum, arr) => sum + arr.length, 0) || '存档'}</span>
+              <span class="cmh-menu-arrow">›</span>
+            </div>
+          </button>
+
+          <button type="button" class="cmh-menu-card" id="cmh-home-toggle-scroll-dock">
+            <div class="cmh-menu-icon">${ico('scrollTool')}</div>
+            <div class="cmh-menu-info">
+              <div class="cmh-menu-title">翻页小工具</div>
+              <div class="cmh-menu-desc">召唤常驻半透明悬浮翻页条，一键回顶、连续上翻加载长对话或一键回底</div>
+            </div>
+            <div class="cmh-menu-right">
+              <span class="cmh-menu-badge" style="${state.scrollDockVisible ? 'background:var(--salt-blue);color:#fff;' : ''}">${state.scrollDockVisible ? '已召唤' : '点击召唤'}</span>
               <span class="cmh-menu-arrow">›</span>
             </div>
           </button>
@@ -7730,6 +8976,13 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     listEl.querySelectorAll('[data-go]').forEach((btn) => {
       btn.onclick = () => navigateTo(btn.dataset.go);
     });
+    listEl.querySelector('#cmh-home-go-warn')?.addEventListener('click', () => {
+      state.archiveFilterMode = 'warn';
+      navigateTo('archives');
+    });
+    listEl.querySelector('#cmh-home-toggle-scroll-dock')?.addEventListener('click', () => {
+      setScrollDockVisible(!state.scrollDockVisible);
+    });
     listEl.querySelector('#cmh-home-check-update')?.addEventListener('click', () => void checkForScriptUpdate(true));
     listEl.querySelector('#cmh-home-install-update')?.addEventListener('click', openScriptUpdateInstall);
   }
@@ -7763,7 +9016,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       if (state.folderMgrOnlyEmpty && count !== 0) continue;
 
       const nameHit = !q || String(f.name || '').toLocaleLowerCase('zh-CN').includes(q);
-      const cardHits = q ? allCards.filter((c) => c.name.toLocaleLowerCase('zh-CN').includes(q) || c.id === q) : [];
+      const cardHits = q ? allCards.filter((c) => `${getRoleRemark(c.id)} ${c.name}`.toLocaleLowerCase('zh-CN').includes(q) || c.id === q) : [];
       if (!nameHit && !cardHits.length) continue;
       rows.push({ f, fid, members, allCards, count, nameHit, cardHits });
     }
@@ -7804,7 +9057,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                   : shown.length
                     ? shown.map((c) => `
                         <div class="cmh-fm-card-item">
-                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;" title="${escHtml(c.name)}">${hl(c.name)}</span>
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;" title="${escHtml(getRoleTitleTooltip(c))}">${hl(getRoleDisplayName(c))}</span>
                           <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
                         </div>
                       `).join('')
@@ -7861,7 +9114,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                 ${selectedGroup.chars.map((c) => `
                   <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
                     <input type="checkbox" class="cmh-chk" style="margin:0;" data-org-card="${escHtml(c.id)}" ${state.orgPickSelectedCardIds.has(c.id) ? 'checked' : ''}>
-                    <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(c.name)}">${escHtml(c.name)}</span>
+                    <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(getRoleTitleTooltip(c))}">${escHtml(getRoleDisplayName(c))}</span>
                     <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
                   </label>
                 `).join('')}
@@ -8016,7 +9269,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                 return `
                   <div style="display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 6px;border-radius:8px;background:#fff;border:1px solid rgba(218,230,242,0.75);">
                     <input type="checkbox" class="cmh-chk" style="margin:0;" data-uid-card="${escHtml(c.id)}" ${state.orgUidSelectedIds.has(c.id) ? 'checked' : ''}>
-                    <span class="cmh-name" style="flex:1;font-size:12px;cursor:pointer;" data-uid-toggle-row="${escHtml(c.id)}" title="${escHtml(c.name)}">${escHtml(c.name)}</span>
+                    <span class="cmh-name" style="flex:1;font-size:12px;cursor:pointer;" data-uid-toggle-row="${escHtml(c.id)}" title="${escHtml(getRoleTitleTooltip(c))}">${escHtml(getRoleDisplayName(c))}</span>
                     ${tagHtml}
                     <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener" title="打开原卡">原卡 ↗</a>
                   </div>
@@ -8128,7 +9381,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               <div style="display:flex;align-items:center;gap:7px;">
                 <input type="checkbox" class="cmh-chk" style="margin:0;" data-single-card="${escHtml(c.id)}" ${state.orgSingleSelectedIds.has(c.id) ? 'checked' : ''}>
                 <div style="flex:1;min-width:0;cursor:pointer;" data-single-toggle="${escHtml(c.id)}">
-                  <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
+                  <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(getRoleTitleTooltip(c))}">${escHtml(getRoleDisplayName(c))}</div>
                   <div style="font-size:10px;color:#96908E;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
                     <span>✍️ ${escHtml(c.authorName || (c.authorId ? '未命名作者' : '未知作者'))}</span>
                     ${c.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(c.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(c.authorId)}">UID:${escHtml(c.authorId.slice(0, 6))}</button>` : ''}
@@ -8288,7 +9541,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                 <div style="display:flex;align-items:center;gap:7px;">
                   <input type="checkbox" class="cmh-chk" style="margin:0;" data-orphan-chk="${escHtml(c.id)}" ${state.orphanSelectedIds.has(c.id) ? 'checked' : ''}>
                   <div style="flex:1;min-width:0;cursor:pointer;" data-orphan-toggle="${escHtml(c.id)}">
-                    <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
+                    <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(getRoleTitleTooltip(c))}">${escHtml(getRoleDisplayName(c))}</div>
                     <div style="font-size:10px;color:#96908E;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
                       <span>✍️ ${escHtml(c.authorName || (c.authorId ? '未命名作者' : '未知作者'))}</span>
                       ${c.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(c.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(c.authorId)}">UID:${escHtml(c.authorId.slice(0, 6))}</button>` : ''}
@@ -8454,9 +9707,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     const { showCheck = false, checked = false, isPageItem = false } = opts;
     const statusCls = r.linkStatus === 'active' ? 'active' : r.linkStatus === 'expired' ? 'expired' : r.linkStatus === 'deleted' ? 'deleted' : 'unknown';
     const visCls = r.visibility === '公开' ? 'vis-public' : r.visibility === '仅链接' ? 'vis-link' : r.visibility === '私密' ? 'vis-private' : '';
+    const displayName = getRoleDisplayName(r);
+    const remark = getRoleRemark(r.id);
+    const isRemoved = isRoleRemovedOrDeleted(r);
     const avatarHtml = r.avatarUrl
       ? `<img class="cmh-avatar" src="${escHtml(r.avatarUrl)}" loading="lazy" alt="">`
-      : `<div class="cmh-avatar-ph">${escHtml((r.name || '?').slice(0, 1))}</div>`;
+      : `<div class="cmh-avatar-ph">${escHtml((displayName || '?').slice(0, 1))}</div>`;
     const tags = (r.tags || []).slice(0, 8);
     const moreTags = (r.tags || []).length > 8 ? `<span class="cmh-pill unknown">+${r.tags.length - 8}</span>` : '';
 
@@ -8466,13 +9722,14 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         ${avatarHtml}
         <div class="cmh-card-body">
           <div class="cmh-card-top">
-            <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(r.name)}">${escHtml(r.name)}</a>
+            <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
             <button type="button" class="cmh-star ${r.isFav ? 'fav' : ''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav ? '取消收藏' : '收藏（不加夹）'}">${r.isFav ? '★' : '☆'}</button>
           </div>
           <div class="cmh-meta">
             <span>✍️ ${escHtml(r.authorName || (r.authorId ? '未命名作者' : '未知作者'))}</span>
             ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转查卡：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
             ${!isPageItem ? `<span class="cmh-pill ${statusCls}">${escHtml(getStatusLabel(r))}</span>` : ''}
+            ${remark ? `<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>` : ''}
             ${r.visibility && r.visibility !== '未知' ? `<span class="cmh-pill ${visCls}">${escHtml(r.visibility)}</span>` : ''}
             ${isPageItem
               ? `<span class="cmh-pill ${r.favoriteKnown ? (r.isFav ? 'active' : 'unchatted') : 'unknown'}">${r.favoriteKnown ? (r.isFav ? '已收藏' : '未收藏') : '状态待核对'}</span>`
@@ -8487,6 +9744,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ` : ''}
           <div class="cmh-card-footer">
             <a class="cmh-jump-link" href="${escHtml(getRoleUrl(r))}" target="_blank" rel="noopener">${ico('link')}<span>打开原卡</span></a>
+            ${(!isPageItem && (isRemoved || remark)) ? `<button type="button" class="cmh-jump-link secondary" data-edit-remark="${escHtml(r.id)}" title="为已下架/已删除角色设置自定义备注，全页面同步显示">${ico('edit')}<span>改备注</span></button>` : ''}
             <button type="button" class="cmh-jump-link secondary" data-quick-folder="${escHtml(r.id)}" style="margin-left:auto;">${ico('folder')}<span>加入指定收藏夹</span></button>
           </div>
         </div>
@@ -8499,7 +9757,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     return state.pageRoles.filter((r) => {
       if (state.pageOnlyUnfav && r.favoriteKnown && r.isFav) return false;
       if (!q) return true;
-      return `${r.name} ${r.authorName} ${r.authorId} ${(r.tags || []).join(' ')}`.toLocaleLowerCase('zh-CN').includes(q);
+      return `${getRoleRemark(r.id)} ${r.name} ${r.authorName} ${r.authorId} ${(r.tags || []).join(' ')}`.toLocaleLowerCase('zh-CN').includes(q);
     });
   }
 
@@ -8523,19 +9781,29 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const m = state.chatMetaMap.get(r.id);
       const checked = showCheck && state.chatSelectedIds.has(r.id);
       const visCls = r.visibility === '公开' ? 'vis-public' : r.visibility === '仅链接' ? 'vis-link' : 'vis-private';
+      const displayName = getRoleDisplayName(r);
+      const remark = getRoleRemark(r.id);
       const avatarHtml = r.avatarUrl
         ? `<img class="cmh-avatar" src="${escHtml(r.avatarUrl)}" loading="lazy" alt="">`
-        : `<div class="cmh-avatar-ph">${escHtml((r.name || '?').slice(0, 1))}</div>`;
+        : `<div class="cmh-avatar-ph">${escHtml((displayName || '?').slice(0, 1))}</div>`;
 
       let chatBadge = '<span class="cmh-pill unknown">未检测</span>';
       let timeText = '';
+      let capPill = '';
       if (m) {
         if (m.error) {
           chatBadge = '<span class="cmh-pill deleted">检测失败</span>';
         } else if (m.total === 0) {
-          chatBadge = '<span class="cmh-pill unchatted">0 条 · 无记录</span>';
+          chatBadge = '<span class="cmh-pill unchatted">0 轮 · 无记录</span>';
         } else {
-          chatBadge = `<span class="cmh-pill active">${m.total} 条消息</span>`;
+          const rds = Math.floor(m.total / 2);
+          const lbl = rds > 0 ? `${rds} 轮` : `不足1轮 (${m.total}条)`;
+          chatBadge = `<span class="cmh-pill active" title="一来一回计 1 轮 · 当前会话共 ${m.total} 条消息">${lbl}</span>`;
+          if (m.total >= CAPACITY_DANGER_MSGS) {
+            capPill = '<span class="cmh-pill deleted" title="当前存档已接近/超出平台单档 500 轮上限，建议尽快导出备份">🚨 超/近500轮 · 快导出</span>';
+          } else if (m.total >= CAPACITY_WARN_MSGS) {
+            capPill = '<span class="cmh-pill expired" title="当前存档接近 500 轮上限，建议检查并导出备份">⚠️ 快满 · 建议导出</span>';
+          }
           if (m.lastChatAt) {
             timeText = `<span class="cmh-pill chatted" title="${escHtml(formatDateTimeShort(m.lastChatAt))}">${escHtml(formatRelativeTime(m.lastChatAt))} · ${escHtml(formatDateTimeShort(m.lastChatAt).slice(0, 10))}</span>`;
           }
@@ -8548,13 +9816,15 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ${avatarHtml}
           <div class="cmh-card-body">
             <div class="cmh-card-top">
-              <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(r.name)}">${escHtml(r.name)}</a>
+              <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
             </div>
             <div class="cmh-meta">
               <span>✍️ ${escHtml(r.authorName || (r.authorId ? '未命名作者' : '未知作者'))}</span>
               ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
+              ${remark ? `<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>` : ''}
               ${r.visibility && r.visibility !== '未知' ? `<span class="cmh-pill ${visCls}">${escHtml(r.visibility)}</span>` : ''}
               ${chatBadge}
+              ${capPill}
               ${timeText}
             </div>
             ${(() => {
@@ -8594,7 +9864,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         try {
           const m = await inspectSingleRoleChatMeta(role, true);
           scheduleSaveCache();
-          showToast(`「${role.name}」检测结果：${m.total} 条消息${m.lastChatAt ? `（${formatRelativeTime(m.lastChatAt)}）` : ''}`, 'ok');
+          showToast(`「${getRoleDisplayName(role)}」检测结果：约 ${Math.floor(m.total / 2)} 轮（共 ${m.total} 条消息）${m.lastChatAt ? ` · ${formatRelativeTime(m.lastChatAt)}` : ''}`, 'ok');
           renderAll();
         } catch (err) {
           showToast(`重测失败：${err?.message || err}`, 'err');
@@ -8606,7 +9876,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
   function renderArchivesView() {
     if (!state.roles.length && !state.archiveScanning) {
-      listEl.innerHTML = `<div class="cmh-empty">还没有角色列表。<br>点击上方「扫描全部存档」会自动拉取角色并检测存档数量。</div>`;
+      listEl.innerHTML = `<div class="cmh-empty">还没有角色列表。<br>点击上方「扫描全部存档」会自动拉取角色并轻量检测存档数量；需要时再点「计算轮数/初识」。</div>`;
       return;
     }
 
@@ -8614,7 +9884,11 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     if (!items.length) {
       const msg = state.archiveFilterMode === 'has'
         ? '还没有发现带存档的角色。<br>点上方「扫描全部存档」，或切到「全部角色」搜某个角色单独查看。'
-        : '没有匹配的角色或存档备注。';
+        : state.archiveFilterMode === 'removed'
+          ? '当前没有已下架/已删除角色。'
+          : state.archiveFilterMode === 'warn'
+            ? '暂未检测到接近或超出 500 轮上限的对话。<br>可点上方「计算轮数/初识」或去「聊天整理」检测各角色轮数。'
+            : '没有匹配的角色或存档备注。';
       listEl.innerHTML = `<div class="cmh-empty">${msg}</div>`;
       return;
     }
@@ -8628,9 +9902,16 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const isExpanded = state.archiveExpandedIds.has(id);
       const stats = state.roleStatsMap.get(id);
       const statsBusy = state.roleStatsLoadingIds.has(id);
+      const displayName = getRoleDisplayName(r);
+      const remark = getRoleRemark(id);
+      const isRemoved = isRoleRemovedOrDeleted(r);
+      const isExpired = isRoleLinkExpired(r);
+      const capAlert = getRoleCapacityAlert(r);
+      const mainMsgs = getRoleMainSessionTotal(r);
+
       const avatarHtml = r.avatarUrl
         ? `<img class="cmh-avatar" src="${escHtml(r.avatarUrl)}" loading="lazy" alt="">`
-        : `<div class="cmh-avatar-ph">${escHtml((r.name || '?').slice(0, 1))}</div>`;
+        : `<div class="cmh-avatar-ph">${escHtml((displayName || '?').slice(0, 1))}</div>`;
 
       let badge = '<span class="cmh-pill unknown">未查询</span>';
       if (isLoading) badge = '<span class="cmh-pill chatted">读取中...</span>';
@@ -8638,6 +9919,11 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       else if (isList) badge = cached.length > 0
         ? `<span class="cmh-pill active">${cached.length} 个存档</span>`
         : '<span class="cmh-pill unknown">0 个存档</span>';
+
+      let alertHtml = '';
+      if (capAlert) {
+        alertHtml = `<div style="margin-top:5px;padding:5px 8px;border-radius:10px;font-size:10.5px;line-height:1.45;${capAlert.level === 'danger' ? 'background:#FDECEF;color:#A84054;border:1px solid rgba(226,152,165,0.75);' : 'background:#FDF3E1;color:#93611F;border:1px solid rgba(232,188,126,0.75);'}">⚠️ ${escHtml(capAlert.fullText)}</div>`;
+      }
 
       let statsBanner = '';
       if (statsBusy) {
@@ -8661,32 +9947,50 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         } else if (cached?.error) {
           expandedHtml = `<div class="cmh-arch-list"><div style="font-size:11px;color:#C25567;padding:4px 2px;">读取失败：${escHtml(cached.error)}</div></div>`;
         } else if (isList) {
-          const mainSid = realSessionId(r.lastSessionId);
+          const mainSid = realSessionId(r.lastSessionId) || realSessionId(state.chatMetaMap.get(id)?.sessionId);
+          const mainHint = mainMsgs > 0
+            ? (mainMsgs >= CAPACITY_DANGER_MSGS
+              ? `<span style="color:#B85265;font-weight:700;">约${Math.floor(mainMsgs / 2)}轮 · 🚨快满/超上限</span>`
+              : mainMsgs >= CAPACITY_WARN_MSGS
+                ? `<span style="color:#A6732C;font-weight:700;">约${Math.floor(mainMsgs / 2)}轮 · ⚠️接近上限</span>`
+                : `进行中 · 约${Math.floor(mainMsgs / 2)}轮`)
+            : '进行中的聊天';
+
           const mainRow = mainSid ? `
             <div class="cmh-arch-item main-sess">
               <div class="cmh-arch-top">
                 <div class="cmh-arch-name">当前主对话</div>
-                <div class="cmh-arch-time">进行中的聊天</div>
+                <div class="cmh-arch-time">${mainHint}</div>
               </div>
               <div class="cmh-arch-ops">
                 <a class="cmh-jump-link" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener">${ico('link')}<span>跳转</span></a>
-                <button type="button" class="cmh-jump-link secondary" data-arch-exp-main="${escHtml(id)}" ${jobBusy ? 'disabled' : ''}>${ico('download')}<span>导出 .txt</span></button>
+                <button type="button" class="cmh-jump-link secondary" data-arch-pv-main="${escHtml(id)}">${ico('eye')}<span>预览</span></button>
+                <button type="button" class="cmh-jump-link secondary" data-arch-exp-main="${escHtml(id)}" ${jobBusy ? 'disabled' : ''}>${ico('download')}<span>导出</span></button>
               </div>
             </div>
           ` : '';
 
           const archRows = cached.length
             ? cached.map((a, idx) => {
-                const roundsHint = a.__resolvedTotal ? ` · 约${Math.floor(a.__resolvedTotal / 2)}轮` : '';
+                const tCnt = Number(a.__resolvedTotal || 0);
+                const rds = Math.floor(tCnt / 2);
+                const roundsHint = tCnt >= 980
+                  ? ` · <span style="color:#B85265;font-weight:700;">已达${rds}轮上限⚠️</span>`
+                  : tCnt >= CAPACITY_WARN_MSGS
+                    ? ` · <span style="color:#A6732C;font-weight:700;">约${rds}轮⚠️</span>`
+                    : tCnt > 0
+                      ? ` · 约${rds}轮`
+                      : '';
                 return `
                   <div class="cmh-arch-item">
                     <div class="cmh-arch-top">
                       <div class="cmh-arch-name" title="${escHtml(getArchiveDisplayTitle(a, idx))}">${escHtml(getArchiveDisplayTitle(a, idx))}</div>
-                      <div class="cmh-arch-time">${escHtml(formatDateTimeShort(a?.createdAt || a?.updatedAt || ''))}${escHtml(roundsHint)}</div>
+                      <div class="cmh-arch-time">${escHtml(formatDateTimeShort(a?.createdAt || a?.updatedAt || ''))}${roundsHint}</div>
                     </div>
                     <div class="cmh-arch-ops">
-                      <button type="button" class="cmh-jump-link" data-arch-jump-role="${escHtml(id)}" data-arch-jump-idx="${idx}">${ico('link')}<span>跳转</span></button>
-                      <button type="button" class="cmh-jump-link secondary" data-arch-exp-role="${escHtml(id)}" data-arch-exp-idx="${idx}" ${jobBusy ? 'disabled' : ''}>${ico('download')}<span>导出 .txt</span></button>
+                      <button type="button" class="cmh-jump-link" data-arch-load-role="${escHtml(id)}" data-arch-load-idx="${idx}" ${jobBusy ? 'disabled' : ''} title="调用官方接口载入该存档为当前对话并直接打开">${ico('link')}<span>载入</span></button>
+                      <button type="button" class="cmh-jump-link secondary" data-arch-pv-role="${escHtml(id)}" data-arch-pv-idx="${idx}" title="打开阅读模式查看该存档，不导入、不覆盖当前对话">${ico('eye')}<span>预览</span></button>
+                      <button type="button" class="cmh-jump-link secondary" data-arch-exp-role="${escHtml(id)}" data-arch-exp-idx="${idx}" ${jobBusy ? 'disabled' : ''}>${ico('download')}<span>导出</span></button>
                       <button type="button" class="cmh-jump-link secondary" data-arch-rename-role="${escHtml(id)}" data-arch-rename-idx="${idx}" ${jobBusy ? 'disabled' : ''}>${ico('edit')}<span>改名</span></button>
                       <button type="button" class="cmh-jump-link danger-soft" data-arch-del-role="${escHtml(id)}" data-arch-del-idx="${idx}" ${jobBusy ? 'disabled' : ''} style="margin-left:auto;">${ico('trash')}<span>删除</span></button>
                     </div>
@@ -8704,17 +10008,22 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ${avatarHtml}
           <div class="cmh-card-body">
             <div class="cmh-card-top">
-              <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(r.name)}">${escHtml(r.name)}</a>
+              <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
               ${badge}
             </div>
             <div class="cmh-meta">
               <span>✍️ ${escHtml(r.authorName || (r.authorId ? '未命名作者' : '未知作者'))}</span>
               ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
+              ${isRemoved ? `<span class="cmh-pill deleted">已下架/已删</span>` : (isExpired ? `<span class="cmh-pill expired">链接失效</span>` : '')}
+              ${remark ? `<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>` : ''}
+              ${capAlert ? `<span class="cmh-pill ${capAlert.level === 'danger' ? 'deleted' : 'expired'}">${escHtml(capAlert.shortText)}</span>` : ''}
             </div>
+            ${alertHtml}
             ${statsBanner}
             <div class="cmh-card-footer">
               <button type="button" class="cmh-jump-link" data-arch-toggle="${escHtml(id)}" ${isLoading ? 'disabled' : ''}>${ico('archive')}<span>${isExpanded ? '收起存档' : '查看存档'}</span></button>
               <button type="button" class="cmh-jump-link secondary" data-arch-stats="${escHtml(id)}" ${statsBusy || jobBusy || state.statsBatchScanning ? 'disabled' : ''}>${ico('clock')}<span>${stats ? '重算轮数/初识' : '统计轮数/初识'}</span></button>
+              ${(isRemoved || remark) ? `<button type="button" class="cmh-jump-link secondary" data-edit-remark="${escHtml(id)}" title="为已下架/已删除角色设置自定义备注，全页面同步显示">${ico('edit')}<span>改备注</span></button>` : ''}
               <button type="button" class="cmh-jump-link secondary" data-arch-refresh="${escHtml(id)}" ${isLoading ? 'disabled' : ''} style="margin-left:auto;">${ico('refresh')}<span>刷新</span></button>
             </div>
             ${expandedHtml}
@@ -8725,6 +10034,13 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
     listEl.querySelectorAll('[data-jump-uid]').forEach((btn) => {
       btn.onclick = (e) => { e.stopPropagation(); jumpToAuthorUidLookup(btn.dataset.jumpUid); };
+    });
+    listEl.querySelectorAll('[data-edit-remark]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const role = state.roles.find((x) => x.id === btn.dataset.editRemark);
+        if (role) void editRoleRemark(role);
+      };
     });
     listEl.querySelectorAll('[data-arch-toggle]').forEach((btn) => {
       btn.onclick = () => {
@@ -8744,22 +10060,27 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         if (role) void loadArchivesForSingleRole(role, true);
       };
     });
-    listEl.querySelectorAll('[data-arch-jump-role]').forEach((btn) => {
-      btn.onclick = async () => {
-        const role = state.roles.find((x) => x.id === btn.dataset.archJumpRole);
-        const idx = Number(btn.dataset.archJumpIdx);
-        const archList = state.archiveMap.get(btn.dataset.archJumpRole);
-        if (!role || !Array.isArray(archList) || !archList[idx]) return;
-        const arch = archList[idx];
-        // 若尚未探测过真实 sessionId，先瞬时探测再跳转，避免打开空会话
-        if (!arch.__resolvedSid) {
-          btn.disabled = true;
-          try {
-            await resolveBestArchiveSessionId(role, arch, archList);
-          } catch (_) {}
-          btn.disabled = false;
+    listEl.querySelectorAll('[data-arch-pv-main]').forEach((btn) => {
+      btn.onclick = () => {
+        const role = state.roles.find((x) => x.id === btn.dataset.archPvMain);
+        if (role) void openArchivePreviewModal(role, null, -1);
+      };
+    });
+    listEl.querySelectorAll('[data-arch-load-role]').forEach((btn) => {
+      btn.onclick = () => {
+        const role = state.roles.find((x) => x.id === btn.dataset.archLoadRole);
+        const idx = Number(btn.dataset.archLoadIdx);
+        if (role) void loadArchiveAndOpen(role, idx);
+      };
+    });
+    listEl.querySelectorAll('[data-arch-pv-role]').forEach((btn) => {
+      btn.onclick = () => {
+        const role = state.roles.find((x) => x.id === btn.dataset.archPvRole);
+        const idx = Number(btn.dataset.archPvIdx);
+        const archList = state.archiveMap.get(btn.dataset.archPvRole);
+        if (role && Array.isArray(archList) && archList[idx]) {
+          void openArchivePreviewModal(role, archList[idx], idx);
         }
-        W.open(getArchiveJumpUrl(role.id, arch), '_blank', 'noopener');
       };
     });
     listEl.querySelectorAll('[data-arch-exp-main]').forEach((btn) => {
@@ -9013,6 +10334,16 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       };
     });
 
+    listEl.querySelectorAll('[data-edit-remark]').forEach((rBtn) => {
+      rBtn.onclick = (e) => {
+        e.stopPropagation();
+        const id = rBtn.dataset.editRemark;
+        const list = isPageTab ? state.pageRoles : state.roles;
+        const role = list.find((r) => r.id === id);
+        if (role) void editRoleRemark(role);
+      };
+    });
+
     listEl.querySelectorAll('[data-quick-folder]').forEach((fBtn) => {
       fBtn.onclick = (e) => {
         e.stopPropagation();
@@ -9215,6 +10546,166 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     gripEl.addEventListener('touchend', endResize);
   }
 
+  // ══════════════════════════════════════════════════════
+  // 12.5 常驻半透明悬浮「翻页小工具」（支持 Mufy 内嵌聊天滚动容器 + 连续上翻加载）
+  // ══════════════════════════════════════════════════════
+  const SCROLL_DOCK_VIS_KEY = 'cmh_scroll_dock_vis_v1';
+  const SCROLL_DOCK_POS_KEY = 'cmh_scroll_dock_pos_v1';
+  let scrollClimbToken = 0;
+
+  function findActiveScrollContainer() {
+    const vw = W.innerWidth || 1000;
+    const vh = W.innerHeight || 800;
+    const centerX = vw / 2;
+    let bestEl = null;
+    let bestScore = -1;
+
+    try {
+      const nodes = document.querySelectorAll('main, section, article, div');
+      const limit = Math.min(nodes.length, 1200);
+      for (let i = 0; i < limit; i++) {
+        const el = nodes[i];
+        if (!el || el.id === 'cmh-host') continue;
+        if (el.scrollHeight <= el.clientHeight + 28) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 180 || rect.height < 140) continue;
+        if (rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw) continue;
+
+        const st = W.getComputedStyle(el);
+        const oy = st.overflowY;
+        if (oy !== 'auto' && oy !== 'scroll' && oy !== 'overlay') continue;
+
+        const area = rect.width * rect.height;
+        const elCenterX = rect.left + rect.width / 2;
+        const centerBonus = Math.abs(elCenterX - centerX) < vw * 0.25 ? 1.6 : 0.7;
+        const scrollBonus = Math.min(2.5, Math.log10(Math.max(10, el.scrollHeight - el.clientHeight)));
+        const score = area * centerBonus * scrollBonus;
+        if (score > bestScore) {
+          bestScore = score;
+          bestEl = el;
+        }
+      }
+    } catch (_) {}
+
+    if (bestEl) return bestEl;
+    return document.scrollingElement || document.documentElement || document.body;
+  }
+
+  function isColumnReverseContainer(el) {
+    try {
+      if (!el || el === document.documentElement || el === document.body) return false;
+      return W.getComputedStyle(el).flexDirection === 'column-reverse';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function scrollPageToEdge(direction = 'top', smooth = true) {
+    const el = findActiveScrollContainer();
+    const behavior = smooth ? 'smooth' : 'auto';
+    if (!el || el === document.documentElement || el === document.body || el === document.scrollingElement) {
+      const maxH = Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0);
+      W.scrollTo({ top: direction === 'top' ? 0 : maxH, behavior });
+      return el;
+    }
+    const rev = isColumnReverseContainer(el);
+    const maxOffset = Math.max(0, el.scrollHeight - el.clientHeight);
+    let targetTop = 0;
+    if (direction === 'top') {
+      targetTop = rev ? -maxOffset : 0;
+    } else {
+      targetTop = rev ? 0 : maxOffset;
+    }
+    try {
+      el.scrollTo({ top: targetTop, behavior });
+    } catch (_) {
+      el.scrollTop = targetTop;
+    }
+    return el;
+  }
+
+  function updateScrollDockBtnState() {
+    if (!scrollDock) return;
+    const climbBtn = scrollDock.querySelector('#cmh-sd-climb');
+    if (climbBtn) {
+      climbBtn.classList.toggle('climbing', state.scrollAutoClimbing);
+      climbBtn.innerHTML = state.scrollAutoClimbing
+        ? `${ico('stopSq')}<span>停止</span>`
+        : `${ico('doubleUp')}<span>连翻</span>`;
+      climbBtn.title = state.scrollAutoClimbing
+        ? '点击停止连续上翻加载'
+        : '连续自动上翻至最顶，自动触发网页加载更早的历史对话';
+    }
+  }
+
+  function stopAutoClimbUp() {
+    scrollClimbToken++;
+    if (state.scrollAutoClimbing) {
+      state.scrollAutoClimbing = false;
+      updateScrollDockBtnState();
+    }
+  }
+
+  async function toggleAutoClimbUp() {
+    if (state.scrollAutoClimbing) {
+      stopAutoClimbUp();
+      showToast('已停止连续上翻', 'ok');
+      return;
+    }
+    const myToken = ++scrollClimbToken;
+    state.scrollAutoClimbing = true;
+    updateScrollDockBtnState();
+    showToast('开始连续上翻加载历史对话（再点一次可随时停止）', 'ok');
+
+    let stableRounds = 0;
+    let prevHeight = -1;
+    let steps = 0;
+
+    try {
+      while (myToken === scrollClimbToken && state.scrollAutoClimbing && steps < 260) {
+        steps++;
+        const el = scrollPageToEdge('top', false);
+        const h = el ? el.scrollHeight : Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0);
+        if (prevHeight > 0 && Math.abs(h - prevHeight) < 8) {
+          stableRounds++;
+          // 微调一下滚动位置，再次触发部分虚拟列表的顶部 IntersectionObserver
+          if (el && stableRounds === 2) {
+            try {
+              const rev = isColumnReverseContainer(el);
+              el.scrollTop = rev ? -(el.scrollHeight - el.clientHeight - 12) : 12;
+              await sleep(120);
+              scrollPageToEdge('top', false);
+            } catch (_) {}
+          }
+          if (stableRounds >= 4) break;
+        } else {
+          stableRounds = 0;
+        }
+        prevHeight = h;
+        await sleep(520);
+      }
+      if (myToken === scrollClimbToken && state.scrollAutoClimbing) {
+        showToast('已翻到当前对话最顶部', 'ok');
+      }
+    } finally {
+      if (myToken === scrollClimbToken) {
+        state.scrollAutoClimbing = false;
+        updateScrollDockBtnState();
+      }
+    }
+  }
+
+  function setScrollDockVisible(visible, persist = true) {
+    state.scrollDockVisible = Boolean(visible);
+    if (!state.scrollDockVisible) stopAutoClimbUp();
+    if (scrollDock) scrollDock.hidden = !state.scrollDockVisible;
+    if (persist) {
+      try { W.localStorage.setItem(SCROLL_DOCK_VIS_KEY, state.scrollDockVisible ? '1' : '0'); } catch (_) {}
+      showToast(state.scrollDockVisible ? '已召唤常驻翻页小工具（可拖动摆放）' : '已收起翻页小工具', 'ok');
+    }
+    if (state.view === 'home') renderHomeView();
+  }
+
   function mountUI() {
     if (document.getElementById('cmh-host')) return;
     host = document.createElement('div');
@@ -9232,6 +10723,78 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     fab.title = '角色卡小助手ᗜ×ᗜ（可拖动，靠边自动吸附）';
     fab.innerHTML = `<span class="cmh-fab-icon"><span class="cmh-fab-dot"></span><span class="cmh-fab-dot"></span><span class="cmh-fab-dot"></span></span>`;
     shadow.appendChild(fab);
+
+    // 常驻半透明磨砂翻页小工具
+    scrollDock = document.createElement('div');
+    scrollDock.id = 'cmh-scroll-dock';
+    scrollDock.hidden = true;
+    scrollDock.innerHTML = `
+      <div class="cmh-sd-drag" id="cmh-sd-drag" title="按住拖动翻页小工具"><span></span><span></span><span></span></div>
+      <button type="button" class="cmh-sd-btn" id="cmh-sd-climb" title="连续自动上翻至最顶，自动触发网页加载更早的历史对话">${ico('doubleUp')}<span>连翻</span></button>
+      <button type="button" class="cmh-sd-btn" id="cmh-sd-top" title="一键回到当前已加载内容顶部">${ico('toTop')}<span>回顶</span></button>
+      <button type="button" class="cmh-sd-btn" id="cmh-sd-bottom" title="一键回到底部最新对话">${ico('toBottom')}<span>回底</span></button>
+      <button type="button" class="cmh-sd-close" id="cmh-sd-close" title="收起翻页小工具（可在主页重新召唤）">${ico('close')}</button>
+    `;
+    shadow.appendChild(scrollDock);
+
+    // 恢复翻页小工具位置与显隐状态
+    (() => {
+      try {
+        const vis = W.localStorage.getItem(SCROLL_DOCK_VIS_KEY) === '1';
+        state.scrollDockVisible = vis;
+        scrollDock.hidden = !vis;
+      } catch (_) {}
+      try {
+        const pos = JSON.parse(W.localStorage.getItem(SCROLL_DOCK_POS_KEY) || 'null');
+        if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+          scrollDock.style.left = `${Math.max(6, Math.min(W.innerWidth - 54, pos.left))}px`;
+          scrollDock.style.top = `${Math.max(12, Math.min(W.innerHeight - 190, pos.top))}px`;
+          scrollDock.style.right = 'auto';
+          scrollDock.style.bottom = 'auto';
+        }
+      } catch (_) {}
+
+      const dragHandle = scrollDock.querySelector('#cmh-sd-drag');
+      let sdDrag = false, sdSx = 0, sdSy = 0, sdInitL = 0, sdInitT = 0;
+      dragHandle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        sdDrag = true;
+        sdSx = e.clientX; sdSy = e.clientY;
+        const r = scrollDock.getBoundingClientRect();
+        sdInitL = r.left; sdInitT = r.top;
+        try { dragHandle.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      dragHandle.addEventListener('pointermove', (e) => {
+        if (!sdDrag) return;
+        const nl = Math.max(4, Math.min(W.innerWidth - scrollDock.offsetWidth - 4, sdInitL + (e.clientX - sdSx)));
+        const nt = Math.max(8, Math.min(W.innerHeight - scrollDock.offsetHeight - 8, sdInitT + (e.clientY - sdSy)));
+        scrollDock.style.left = `${nl}px`;
+        scrollDock.style.top = `${nt}px`;
+        scrollDock.style.right = 'auto';
+        scrollDock.style.bottom = 'auto';
+      });
+      const finishSdDrag = () => {
+        if (!sdDrag) return;
+        sdDrag = false;
+        try {
+          const r = scrollDock.getBoundingClientRect();
+          W.localStorage.setItem(SCROLL_DOCK_POS_KEY, JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top) }));
+        } catch (_) {}
+      };
+      dragHandle.addEventListener('pointerup', finishSdDrag);
+      dragHandle.addEventListener('pointercancel', finishSdDrag);
+
+      scrollDock.querySelector('#cmh-sd-climb').onclick = () => void toggleAutoClimbUp();
+      scrollDock.querySelector('#cmh-sd-top').onclick = () => {
+        stopAutoClimbUp();
+        scrollPageToEdge('top', true);
+      };
+      scrollDock.querySelector('#cmh-sd-bottom').onclick = () => {
+        stopAutoClimbUp();
+        scrollPageToEdge('bottom', true);
+      };
+      scrollDock.querySelector('#cmh-sd-close').onclick = () => setScrollDockVisible(false);
+    })();
 
     panel = document.createElement('div');
     panel.id = 'cmh-panel';
