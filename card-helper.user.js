@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.7.1
+// @version      1.7.2
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、手选作者/UID/单卡归夹与收藏夹整理、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -30,10 +30,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV171';
+  const HOOK_FLAG = '__cmhNetworkHookedV172';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.7.1';
+    : '1.7.2';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -63,14 +63,14 @@
     chat: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
     ban: '<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>',
     spark: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',
-    oreo: '<svg class="cmh-oreo-svg" viewBox="0 0 28 28"><circle cx="14" cy="15.2" r="10.2" fill="#463834"/><circle cx="14" cy="14.2" r="10.2" fill="#FBF9F6"/><path d="M14 2.8a10.2 10.2 0 1 0 9.7 13.3 3.4 3.4 0 0 1-3.9-2.8 3.3 3.3 0 0 1-2.5-3.2 3.3 3.3 0 0 1-1.6-4.1A10.1 10.1 0 0 0 14 2.8z" fill="#4B3C38"/><circle cx="10.2" cy="11.5" r="1.15" fill="#7D6B66"/><circle cx="14.2" cy="9.2" r="1.05" fill="#7D6B66"/><circle cx="10.6" cy="16.2" r="1.1" fill="#7D6B66"/><circle cx="15.2" cy="17.2" r="1.1" fill="#7D6B66"/><circle cx="13.2" cy="13.4" r="1.45" fill="#89ABD4"/></svg>',
   };
   const ico = (name) => SVG_ICONS[name] || '';
 
   const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
   const DIAG_LOG_MAX = 160;
+  // 更新内容记录（自下次更新起按版本追加，格式：{ version: '1.7.3', date: '2026-12-xx', added: ['...'], fixed: ['...'] }）
+  const SCRIPT_CHANGELOG = [];
   let diagLogs = [];
-  let diagUnreadErrors = 0;
   let pageBridgeStatus = 'pending'; // pending | active | blocked
 
   function sanitizeDiagText(text) {
@@ -105,19 +105,11 @@
     };
     diagLogs.push(entry);
     if (diagLogs.length > DIAG_LOG_MAX) diagLogs = diagLogs.slice(-DIAG_LOG_MAX);
-    if (lv === 'error' || lv === 'err') {
-      diagUnreadErrors++;
-      updateLogBtnBadge();
-    }
+
     saveDiagLogs();
   }
 
-  function updateLogBtnBadge() {
-    try {
-      const btn = panel?.querySelector('#cmh-btn-log');
-      if (btn) btn.classList.toggle('has-err', diagUnreadErrors > 0);
-    } catch (_) {}
-  }
+  function updateLogBtnBadge() {}
 
   function buildDiagReportText(onlyErrors = false) {
     const ua = String(navigator.userAgent || '');
@@ -129,7 +121,7 @@
       `时间: ${new Date().toLocaleString('zh-CN')}`,
       `页面: ${location.pathname}${location.search}`,
       `环境: ${isIOS ? 'iOS ' : ''}${isSafari ? 'Safari' : 'Browser'} | 视口 ${W.innerWidth}x${W.innerHeight}`,
-      `主世界桥接: ${pageBridgeStatus} | 登录凭证: ${authToken ? '已捕获' : '未捕获(Cookie模式)'}`,
+      `页面同步: ${pageBridgeStatus} | 登录状态: ${authToken ? '已读取' : '会话模式'}`, 
       `缓存角色: ${state.roles.length} | 当前页捕获: ${state.pageRoles.length}`,
       `UA: ${ua}`,
       `----------------------------------------`,
@@ -736,7 +728,7 @@
         const d = ev.data;
         if (d.kind === 'ready') {
           pageBridgeStatus = 'active';
-          addDiagLog('info', 'Safari/主世界监听桥接已激活');
+          addDiagLog('info', '页面同步监听已启用');
           return;
         }
         if (d.kind === 'auth' && d.token) {
@@ -747,7 +739,7 @@
           rememberCapturedUrl(d.url);
           const rows = extractSiteCharacters(d.body, { ignoreFavoriteState: isAuthorListUrl(d.url) });
           if (rows.length) {
-            addDiagLog('info', `主世界捕获 ${rows.length} 张角色卡`, d.url);
+            addDiagLog('info', `页面捕获 ${rows.length} 个角色`, d.url);
             onCapturedPageRows(rows, d.scope || getPageScopeKey());
           }
           return;
@@ -755,7 +747,7 @@
         if (d.kind === 'fiber-scan-result' && Array.isArray(d.items) && d.items.length) {
           const rows = extractSiteCharacters(d.items);
           if (rows.length) {
-            addDiagLog('info', `主世界 React/DOM 扫描命中 ${rows.length} 张角色卡`);
+            addDiagLog('info', `页面节点扫描读取 ${rows.length} 个角色`);
             onCapturedPageRows(rows, getPageScopeKey());
           }
         }
@@ -874,14 +866,14 @@
           s.remove();
         } catch (err) {
           pageBridgeStatus = 'blocked';
-          addDiagLog('warn', '主世界脚本注入受限，将使用回放与直连扫描', err?.message || String(err));
+          addDiagLog('warn', '页面监听受限，已切换兼容读取模式', err?.message || String(err));
         }
       };
       if (document.documentElement) inject();
       else document.addEventListener('DOMContentLoaded', inject, { once: true });
     } catch (err) {
       pageBridgeStatus = 'blocked';
-      addDiagLog('warn', '初始化主世界桥接异常', err?.message || String(err));
+      addDiagLog('warn', '页面同步初始化异常', err?.message || String(err));
     }
   }
 
@@ -1621,7 +1613,7 @@
         await waitIfPaused();
         while (!state.stopRequested && Date.now() < cooldownUntil) {
           const sec = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000));
-          setStatus(`触发接口频控，冷却 ${sec} 秒后自动继续...`, 'warn');
+          setStatus(`请求较快，等待 ${sec} 秒后自动继续...`, 'warn');
           await sleep(Math.min(1000, cooldownUntil - Date.now()));
         }
         const now = Date.now();
@@ -1960,7 +1952,7 @@
       }
 
       if (replayCandidates.size) {
-        addDiagLog('info', `检测到 ${replayCandidates.size} 条页面列表 API，尝试重放拉取`, [...replayCandidates].slice(0, 4).join(' | '));
+        addDiagLog('info', `发现 ${replayCandidates.size} 条页面列表记录，开始读取`, [...replayCandidates].slice(0, 4).join(' | '));
         let replayedCount = 0;
         for (const apiPath of replayCandidates) {
           if (replayedCount >= 6) break;
@@ -1971,10 +1963,10 @@
             const rows = extractSiteCharacters(data, { ignoreFavoriteState: isAuthorListUrl(apiPath) });
             if (rows.length) {
               found.push(...rows);
-              addDiagLog('info', `接口重放命中 ${rows.length} 张`, apiPath);
+              addDiagLog('info', `页面列表读取 ${rows.length} 个角色`, apiPath);
             }
           } catch (err) {
-            addDiagLog('warn', `接口重放失败: ${apiPath}`, err?.message || String(err));
+            addDiagLog('warn', `页面列表读取失败: ${apiPath}`, err?.message || String(err));
           }
           await sleep(100);
         }
@@ -2119,7 +2111,7 @@
       showToast('请先勾选未收藏的角色卡', 'warn');
       return;
     }
-    if (!W.confirm(`确定一键收藏已勾选的 ${targets.length} 张角色卡吗？\n（仅执行收藏，不会自动新增或加入收藏夹）`)) return;
+    if (!W.confirm(`确认收藏已选中的 ${targets.length} 个角色吗？\n（仅收藏，不加入收藏夹）`)) return;
 
     state.pageBusy = true;
     renderAll();
@@ -2143,7 +2135,7 @@
         } catch (err) {
           fail++;
           if (classifyDetailError(err) === 'ratelimit') {
-            setStatus('触发频控，冷却 6 秒后继续...', 'warn');
+            setStatus('请求较快，等待 6 秒后继续...', 'warn');
             await sleep(6000);
           }
         }
@@ -2168,7 +2160,7 @@
       showToast(`作者「${authorLabel}」当前页角色均已收藏`, 'ok');
       return;
     }
-    if (!W.confirm(`确定一键收藏作者「${authorLabel}」在当前页的 ${targets.length} 张未收藏角色卡吗？\n（仅执行收藏，不会自动创建或加入收藏夹，已收藏的卡不会重复操作）`)) return;
+    if (!W.confirm(`确认收藏作者「${authorLabel}」当前页未收藏的 ${targets.length} 个角色吗？\n（仅收藏，不加入收藏夹）`)) return;
 
     state.pageBusy = true;
     renderAll();
@@ -2192,7 +2184,7 @@
         } catch (err) {
           fail++;
           if (classifyDetailError(err) === 'ratelimit') {
-            setStatus('触发频控，冷却 6 秒后继续...', 'warn');
+            setStatus('请求较快，等待 6 秒后继续...', 'warn');
             await sleep(6000);
           }
         }
@@ -2306,7 +2298,7 @@
             r.detailScanned = true;
             markedInvalid++;
           } else if (kind === 'ratelimit') {
-            setStatus('复查触发频控，冷却 5 秒后继续...', 'warn');
+            setStatus('请求较快，等待 5 秒后继续...', 'warn');
             await sleep(5000);
             i--;
             continue;
@@ -2337,7 +2329,7 @@
     const msg = String(state.silentMessage || 'hi').trim() || 'hi';
     const visibleTargets = getFavUnchattedList().filter((r) => state.selectedRoleIds.has(r.id));
     if (!visibleTargets.length) {
-      showToast('请先在「收藏未聊」列表中勾选需要扣 1 的角色卡', 'warn');
+      showToast('请先在「收藏未聊」中勾选要发送的角色', 'warn');
       return;
     }
 
@@ -2360,7 +2352,7 @@
       for (let i = 0; i < visibleTargets.length; i++) {
         if (state.silentStopRequested) break;
         const r = visibleTargets[i];
-        setProgress(`静默扣1 (${i + 1}/${visibleTargets.length})`, Math.round(((i + 1) / visibleTargets.length) * 100));
+        setProgress(`静默打招呼 (${i + 1}/${visibleTargets.length})`, Math.round(((i + 1) / visibleTargets.length) * 100));
         setStatus(`正在使用 ${MUMU_MODEL.name} 发送 (${i + 1}/${visibleTargets.length})：${r.name}`);
 
         try {
@@ -2378,7 +2370,7 @@
             break;
           }
           if (/429|频繁|限流/i.test(reason)) {
-            setStatus('触发频控，休息 8 秒后继续...', 'warn');
+            setStatus('请求较快，等待 8 秒后继续...', 'warn');
             await sleep(8000);
           }
         }
@@ -2394,7 +2386,7 @@
 
       await saveCacheNow();
       const stopped = state.silentStopRequested;
-      const tip = `${stopped ? '已停止' : '静默扣1完成'}：成功 ${success} 张，失败 ${fail} 张${firstErr ? `（${firstErr}）` : ''}`;
+      const tip = `${stopped ? '已停止' : '静默打招呼完成'}：成功 ${success} 张，失败 ${fail} 张${firstErr ? `（${firstErr}）` : ''}`;
       setStatus(tip, fail ? 'warn' : 'ok');
       showToast(tip, fail ? 'warn' : 'ok');
     } finally {
@@ -2470,7 +2462,7 @@
             r.detailError = '';
             stillDeleted++;
           } else if (kind === 'ratelimit') {
-            setStatus('复查触发频控，冷却 5 秒后继续...', 'warn');
+            setStatus('请求较快，等待 5 秒后继续...', 'warn');
             await sleep(5000);
             i--;
             continue;
@@ -2520,8 +2512,8 @@
 
     const needFollow = targets.filter((r) => !r.isFav);
     const confirmText = isGood
-      ? `即将把 ${targets.length} 张有效卡归入「${folderName}」收藏夹：\n· 其中 ${needFollow.length} 张未收藏的会先自动收藏（已收藏的直接跳过，绝不取消收藏）\n· 若「${folderName}」不存在则自动新建，只加不删\n\n确认继续吗？`
-      : `即将把 ${targets.length} 张失效卡归入「${folderName}」收藏夹：\n· 仅加进收藏夹，绝不取消原收藏（防止以后恢复找不回）\n· 若「${folderName}」不存在则自动新建\n· 注：已被作者彻底删除的卡可能无法写入收藏夹，会自动跳过\n\n确认继续吗？`;
+      ? `将把 ${targets.length} 个有效角色归入「${folderName}」收藏夹（其中 ${needFollow.length} 个未收藏的将先收藏，夹不存在时自动新建）。\n\n确认继续？`
+      : `将把 ${targets.length} 个分享失效角色归入「${folderName}」收藏夹（保留原收藏，夹不存在时自动新建，无法写入的会自动跳过）。\n\n确认继续？`;
 
     if (!W.confirm(confirmText)) return;
 
@@ -2544,7 +2536,7 @@
             followOk++;
           } catch (err) {
             if (classifyDetailError(err) === 'ratelimit') {
-              setStatus('触发频控，冷却 6 秒后继续...', 'warn');
+              setStatus('请求较快，等待 6 秒后继续...', 'warn');
               await sleep(6000);
             }
           }
@@ -2638,7 +2630,7 @@
         for (let i = 0; i < folders.length; i++) {
           const f = folders[i];
           setStatus(`排查收藏夹内容 (${i + 1}/${folders.length})：${f.name || f.id}`);
-          setProgress('遍历收藏夹', 15 + Math.round(((i + 1) / folders.length) * 35));
+          setProgress('核对收藏夹', 15 + Math.round(((i + 1) / folders.length) * 35));
           try {
             const items = await requestFolderCharacterItems(f.id);
             items.forEach((c) => {
@@ -2855,7 +2847,7 @@
   async function lookupAuthorByUid(uidOverride = '') {
     const cid = String(uidOverride || state.orgUidInput || '').trim();
     if (!cid) {
-      showToast('请输入或粘贴作者 UID (creatorId)', 'warn');
+      showToast('请输入或粘贴作者 UID', 'warn');
       return;
     }
     state.orgUidInput = cid;
@@ -2951,7 +2943,7 @@
     const raw = String(state.orgSingleQuery || '').trim();
     const cid = extractRoleIdFromInput(raw);
     if (!cid) {
-      showToast('请输入角色名关键词搜索，或粘贴完整角色链接 / UUID 点查单卡', 'warn');
+      showToast('请输入关键词搜索，或粘贴角色链接 / 角色ID 查询单卡', 'warn');
       return;
     }
     if (state.orgBusy) return;
@@ -3017,10 +3009,7 @@
 
     const needFollow = targets.filter((c) => !(c.favoriteKnown && c.isFav));
     const ok = W.confirm(
-      `确定将已勾选的 ${targets.length} 张角色卡加入${needCreate ? `新建夹「${folderName}」` : `「${folderName}」`}吗？
-` +
-      `· 未收藏的 ${needFollow.length} 张会先自动收藏（已收藏的绝不取消）
-· 夹内已有的卡会自动跳过，不会覆盖原有卡片`
+      `确认将选中的 ${targets.length} 个角色加入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}吗？\n未收藏的 ${needFollow.length} 个将先自动收藏，夹内已有的会自动跳过。`
     );
     if (!ok) return;
 
@@ -3169,8 +3158,7 @@
     const count = Array.isArray(members) ? members.length : (folder.characterCnt ?? null);
 
     if (!W.confirm(
-      `确定删除收藏夹「${label}」吗？${count !== null ? `\n里面当前有 ${count} 张角色卡。` : ''}\n\n` +
-      `· 只删除这个收藏夹分组本身，角色卡仍保留在你的 Mufy 收藏里，绝不取消收藏。\n· 此操作会真实修改网站数据，无法撤销。`
+      `确认删除收藏夹「${label}」吗？${count !== null ? `（内含 ${count} 个角色）` : ''}\n仅删除收藏夹分组，不会取消角色收藏；删除后无法恢复。`
     )) return;
     if (!W.confirm(`再次确认：删除收藏夹「${label}」？`)) return;
 
@@ -3321,7 +3309,7 @@
       folderName = f ? f.name : `收藏夹 ${targetVal}`;
     }
 
-    if (!W.confirm(`确定将选中的 ${targets.length} 张未归夹角色卡加入${needCreate ? `新建夹「${folderName}」` : `「${folderName}」`}吗？\n（只追加，绝不移除夹内原卡或取消原收藏）`)) return;
+    if (!W.confirm(`确认将选中的 ${targets.length} 个未归夹角色加入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}吗？`)) return;
 
     state.orgBusy = true;
     renderAll();
@@ -3388,8 +3376,8 @@
 
     const needFollow = targets.filter((c) => !c.isFollowed);
     const confirmMsg = folderId
-      ? `将处理选中的 ${targets.length} 张卡：\n① 仅收藏其中未收藏的 ${needFollow.length} 张（已收藏的直接跳过，绝不取消收藏）\n② 归入${needCreate ? `新建夹「${folderName}」` : `「${folderName}」`}（只追加尚未在夹内的卡，绝不移除夹内原有卡片）\n\n确认继续？`
-      : `仅收藏其中未收藏的 ${needFollow.length} 张卡（已收藏的直接跳过，默认不加入任何收藏夹）。\n\n确认继续？`;
+      ? `将处理选中的 ${targets.length} 个角色：收藏其中未收藏的 ${needFollow.length} 个，并归入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}。\n\n确认继续？`
+      : `将收藏选中项里未收藏的 ${needFollow.length} 个角色（不加入收藏夹）。\n\n确认继续？`;
 
     if (!folderId && !needFollow.length) {
       showToast('选中的卡都已收藏，且当前未选择目标收藏夹', 'warn');
@@ -3430,7 +3418,7 @@
         } catch (err) {
           followFail++;
           if (classifyDetailError(err) === 'ratelimit') {
-            setStatus('触发频控，冷却 6 秒后继续...', 'warn');
+            setStatus('请求较快，等待 6 秒后继续...', 'warn');
             await sleep(6000);
           }
         }
@@ -4165,15 +4153,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     * { box-sizing: border-box; }
     button, input, select { font-family: inherit; }
 
-    /* 统一极简 SVG 图标 & 奥利奥小饼干图标 */
+    /* 统一极简 SVG 图标 */
     .cmh-svg {
       width: 13px; height: 13px; flex: 0 0 13px;
       fill: none; stroke: currentColor; stroke-width: 2;
       stroke-linecap: round; stroke-linejoin: round;
       display: inline-block; vertical-align: middle;
-    }
-    .cmh-oreo-svg {
-      width: 22px; height: 22px; flex: 0 0 22px; display: block;
     }
 
     /* 侧边吸附悬浮条（海盐奶白磨砂） */
@@ -4277,13 +4262,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       box-shadow: 0 2px 6px rgba(96, 118, 145, 0.07);
       transition: all .15s ease;
     }
+    .cmh-icon-btn[hidden] { display: none !important; }
     .cmh-icon-btn:hover { background: #ffffff; color: #5B82B2; }
     .cmh-icon-btn.sq { width: 26px; height: 26px; padding: 0; border-radius: 50%; }
-    .cmh-icon-btn.has-err::after {
-      content: ''; position: absolute; top: -1px; right: -1px;
-      width: 7px; height: 7px; border-radius: 50%;
-      background: #DF7B8A; border: 1.5px solid #fff;
-    }
     .cmh-close {
       width: 26px; height: 26px; padding: 0; flex: 0 0 26px;
       display: inline-flex; align-items: center; justify-content: center;
@@ -4320,7 +4301,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
     /* 主页面（清新海盐奶白卡片菜单） */
     .cmh-home-wrap {
-      padding: 10px 13px 16px;
+      flex: 1 0 auto; min-height: 100%;
+      padding: 10px 13px 12px;
       display: flex; flex-direction: column; gap: 10px;
     }
     .cmh-home-summary {
@@ -4658,6 +4640,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
     .cmh-fm-mark { background: #D7E6F7; color: #3D5E86; border-radius: 3px; padding: 0 2px; }
     .cmh-author-credit {
+      margin-top: auto;
       text-align: center; font-size: 10px; color: var(--oreo-muted);
       padding: 5px 10px; border-radius: 999px;
       background: rgba(255, 255, 255, 0.62); border: 1px solid rgba(255, 255, 255, 0.85);
@@ -4898,49 +4881,43 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
     const guides = {
       home: {
-        title: '主页 · 功能总览',
+        title: '主页说明',
         items: [
-          ['侧边悬浮条', '拖动图标到屏幕左右边缘松手 → 自动贴边收起；点击即可展开/收起面板'],
-          ['角色总览×一键say hi', '点击进入 → 扫描账号全部角色、检测链接状态、筛选分类、批量静默打招呼、一键归档有效/失效卡'],
-          ['当前页收藏', '点击进入 → 浏览发现页/搜索页/作者主页时自动捕获角色，支持只看未收藏、按作者一键收藏'],
-          ['收藏整理', '点击进入 → 按作者 UID 区分同名归夹、按 UID 查公开卡、单卡搜索加夹、排查未归夹散卡与管理收藏夹'],
-          ['📤 导出', '点击顶栏「导出」→ 支持全部角色 Excel、按收藏夹分类 Excel、清爽分享链接 Word（.docx）'],
-          ['🔄 云端自动更新', '后台每 30 分钟自动检测新版；有新版时侧边条会亮红点并弹出更新横幅，也可在主页点「检查更新」手动核对'],
-          ['调节窗口大小 & 日志诊断', '拖动右下角蓝边可自由调节宽高，或点顶栏「⤢」切换小窗/标准/大屏；遇到报错点顶栏「日志」可一键复制诊断信息'],
-          ['安全原则', '所有新增收藏默认不建夹不加夹；已收藏卡绝不误点成取消；失效/下架卡绝不自动取消收藏'],
+          ['侧边悬浮条', '拖动至屏幕左右边缘自动贴边，点击可展开或收起面板。'],
+          ['角色总览×一键say hi', '扫描账号全部角色、检测链接与标签、筛选分类、后台静默打招呼及有效/失效归档。'],
+          ['当前页收藏', '自动读取当前浏览页面的角色，支持只看未收藏、按作者分组及批量收藏。'],
+          ['收藏整理', '按作者 UID 分组归夹、按 UID 查公开角色、单卡搜索加夹、排查未归夹角色与收藏夹管理。'],
+          ['日志 / 导出 / 缩放', '首页顶栏提供日志、说明、导出与一键调尺寸；也可拖动右下角自由缩放窗口。'],
+          ['云端更新', '后台每 30 分钟自动检测新版，有新版时会弹出更新提示，也可手动点击检查更新。'],
         ],
       },
       roles: {
-        title: '角色总览×一键say hi · 操作说明',
+        title: '角色总览×一键say hi · 说明',
         items: [
-          ['🔍 扫描全部角色', '点击 → 拉取全部聊过+收藏角色，逐张检测链接状态、可见性、标签与作者（支持暂停/继续）'],
-          ['↻ 增量更新', '点击 → 保留已扫过的旧结果，只检测新增的角色卡，速度更快'],
-          ['补扫(N)', '出现时点击 → 只重扫上次因网络或限流未确认的待确认卡片'],
-          ['上排：全部 / 公开卡片 / 仅链接', '点击切换视图；在「全部」下点「✅ 一键收藏到『有效卡』」→ 自动新建或复用「有效卡」夹并去重归入'],
-          ['聊过未收藏', '点击 → 查看聊过但没点星标的角色（包含已删除/失效但保留了记录的卡）'],
-          ['收藏未聊', '仅显示有效链接卡 → 点「🔄 复查未聊」排除已聊存档 → 可点「📁 按夹筛选」→ 点「☑ 全选」→ 改好文案（默认 hi）和间隔 → 点「💬 一键静默打招呼」后台用 MUMU-1.5 发送'],
-          ['已经失效', '点击后可细分「🔗 分享已失效」和「🗑️ 已删除/下架」→ 点「🔄 复查是否恢复」重测链接是否重新可打开；点「🚫 分享失效入夹」把分享失效卡归入「链接已失效」夹'],
-          ['搜索框与卡片按钮', '输入角色名/作者/UID/`#标签`/`-#排除标签`即时筛选；卡片底部点「🔗 打开原卡 ↗」直达原卡，点「📂 加入指定收藏夹」单独加夹，点蓝色 UID 跳转按 UID 查该作者全部公开卡'],
+          ['扫描全部角色 / 增量更新', '「扫描全部角色」会刷新全部角色的状态、可见性与标签；「增量更新」只检查新增角色，速度更快。'],
+          ['分类筛选', '可按全部、公开卡片、仅链接、聊过未收藏、收藏未聊、已经失效快速切换；「全部」下支持一键归入「有效卡」。'],
+          ['收藏未聊 · 静默打招呼', '可先点「复查未聊」排除已有存档的角色，支持按收藏夹筛选并自定义内容和间隔，后台使用 MUMU-1.5 发送。'],
+          ['已经失效', '区分「分享失效」与「已删/下架」；支持复查链接是否恢复，或将分享失效角色归入「链接已失效」夹。'],
+          ['搜索与卡片操作', '支持按角色名、作者、UID、#标签 或 -#排除标签 筛选；卡片底部可打开原卡、加入指定夹，点 UID 可查看该作者全部公开角色。'],
         ],
       },
       page: {
-        title: '当前页收藏 · 操作说明',
+        title: '当前页收藏 · 说明',
         items: [
-          ['扫描当前页角色', '点击 → 自动重放页面列表接口并结合主世界监听抓取角色卡（适配 iOS Safari）；如仍为空可点下方「刷新当前网页」重新捕获'],
-          ['🔎 核对收藏状态', '点击 → 逐张查详情刷新真实已收藏/未收藏状态（在作者主页建议先点一次再筛选）'],
-          ['👁 只看未收藏 + ✍️ 按作者查看', '这两个按钮可以同时开启！同时打开 → 按作者分组显示，且每位作者下只列出还没收藏的卡'],
-          ['☑ 全选 → ⭐ 一键收藏', '点「全选」勾选当前列表可见卡 → 点「一键收藏」批量收藏（默认仅收藏，不创建也不加入收藏夹，已收藏的自动跳过）'],
-          ['⭐ 收藏作者（按作者查看时）', '开启「按作者查看」后点击作者右侧「收藏作者」→ 一键收藏该作者在当前页里所有未收藏的卡（不建夹）'],
+          ['扫描当前页角色', '浏览发现页、搜索页或作者主页时自动读取；如未显示，点击「扫描当前页角色」或下方「刷新当前网页以重新捕获」。'],
+          ['核对收藏状态', '逐个读取详情以同步真实收藏状态，在作者主页建议先核对再筛选。'],
+          ['只看未收藏 + 按作者查看', '两个筛选可同时开启，按作者分组并只展示未收藏的角色。'],
+          ['一键收藏 / 收藏作者', '批量收藏仅执行收藏动作，不会自动建夹或加入收藏夹，已收藏角色会自动跳过。'],
         ],
       },
       organize: {
-        title: '收藏整理 · 操作说明',
+        title: '收藏整理 · 说明',
         items: [
-          ['✍️ 手选作者', '点「扫描作者列表」按 UID 严格分组（同名作者会标出「同名·UID」）→ 搜索并选作者 → 勾选卡片 → 选目标夹或新建夹 → 点「归入目标收藏夹」'],
-          ['🔎 按UID查卡', '粘贴作者 UID 点「查找」（或在总览点卡片蓝色 UID 跳转）→ 拉取全部公开卡且默认全选 → 目标夹默认「不归夹（仅收藏）」，选夹后只追加未入夹的卡，不删夹内原卡'],
-          ['📌 单卡搜索', '输入角色名/作者/`#标签`筛选（或粘贴角色链接/UUID 点「查单卡」）→ 勾选目标卡 → 选目标收藏夹加入'],
-          ['📥 未归夹卡片', '点「扫描不在任何收藏夹的卡」排查全部收藏夹 → 筛出所有未入夹的已收藏散卡 → 勾选后批量归入指定夹'],
-          ['📁 收藏夹整理', '顶部输夹名点「新增」快速建夹；搜索框可同时搜夹名和夹内角色名；点「只看空夹」快速筛空夹；点「🗑 删除」只删收藏夹分组本身，绝不取消角色收藏'],
+          ['手选作者', '点击「扫描作者列表」按 UID 分组，选中作者与角色后可归入指定收藏夹或新建收藏夹。'],
+          ['按UID查卡', '粘贴作者 UID 查找名下公开角色，默认全选且仅收藏不入夹；选择目标夹后会补充尚未入夹的角色。'],
+          ['单卡搜索', '输入关键词筛选或粘贴角色链接/角色ID 点「查单卡」，勾选后加入目标收藏夹。'],
+          ['未归夹卡片', '逐个核对收藏夹，找出未归入任何收藏夹的已收藏角色并批量归夹。'],
+          ['收藏夹整理', '支持快速新增收藏夹、搜索夹名与夹内角色、筛选空夹及删除收藏夹（删夹不取消角色收藏）。'],
         ],
       },
     };
@@ -4951,8 +4928,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     mask.innerHTML = `
       <div class="cmh-modal" style="max-height:86%;">
         <div class="cmh-modal-head">
-          <span>📖 ${escHtml(g.title)}</span>
-          <button type="button" class="cmh-close" data-close>✕</button>
+          <span>${escHtml(g.title)}</span>
+          <button type="button" class="cmh-close" data-close>${ico('close')}</button>
         </div>
         <div class="cmh-modal-list" style="max-height:60vh;gap:7px;">
           ${g.items.map(([action, result]) => `
@@ -4976,70 +4953,87 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
   function openLogModal() {
     const old = panel.querySelector('.cmh-modal-mask');
     if (old) old.remove();
-    diagUnreadErrors = 0;
-    updateLogBtnBadge();
 
-    let onlyErrors = false;
+    let tab = 'all'; // all | error | changelog
     const mask = document.createElement('div');
     mask.className = 'cmh-modal-mask';
     panel.appendChild(mask);
 
     const renderLogBody = () => {
-      const items = (onlyErrors ? diagLogs.filter((x) => x.level === 'error' || x.level === 'err' || x.level === 'warn') : diagLogs).slice().reverse();
-      const errCnt = diagLogs.filter((x) => x.level === 'error' || x.level === 'err').length;
-      const warnCnt = diagLogs.filter((x) => x.level === 'warn').length;
+      const errItems = diagLogs.filter((x) => x.level === 'error' || x.level === 'err' || x.level === 'warn');
+      const shownLogs = (tab === 'error' ? errItems : diagLogs).slice().reverse();
+
+      const bodyHtml = tab === 'changelog'
+        ? (SCRIPT_CHANGELOG.length
+            ? `<div class="cmh-log-box" style="font-family:inherit;">
+                ${SCRIPT_CHANGELOG.map((item) => `
+                  <div class="cmh-log-entry" style="padding:8px 9px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                      <b style="font-size:12px;color:#3E3431;">v${escHtml(item.version)}</b>
+                      <span style="font-size:10px;color:#96908E;">${escHtml(item.date || '')}</span>
+                    </div>
+                    ${(item.added || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>新增功能：</b>${item.added.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
+                    ${(item.fixed || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>问题修复：</b>${item.fixed.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
+                  </div>
+                `).join('')}
+              </div>`
+            : `<div class="cmh-log-box" style="font-family:inherit;"><div class="cmh-empty" style="padding:26px 12px;">暂无更新记录<br>自下次更新起，将在此记录新增功能与修复的问题。</div></div>`)
+        : `<div class="cmh-log-box">
+            ${shownLogs.length ? shownLogs.map((x) => {
+              const ts = new Date(x.t).toLocaleTimeString('zh-CN', { hour12: false });
+              return `<div class="cmh-log-entry ${escHtml(x.level)}"><b>[${ts}] [${escHtml(x.level.toUpperCase())}]</b> ${escHtml(x.msg)}${x.detail ? `<div style="opacity:.82;margin-top:2px;">↳ ${escHtml(x.detail)}</div>` : ''}</div>`;
+            }).join('') : '<div class="cmh-empty" style="padding:20px;">暂无记录</div>'}
+          </div>`;
 
       mask.innerHTML = `
         <div class="cmh-modal" style="max-height:86%;">
           <div class="cmh-modal-head">
-            <span style="display:inline-flex;align-items:center;gap:5px;">${ico('log')} 运行日志与问题诊断</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;">${ico('log')} 日志</span>
             <button type="button" class="cmh-close" data-close>${ico('close')}</button>
           </div>
-          <div class="cmh-tip-text" style="background:rgba(255,255,255,0.72);padding:6px 8px;border-radius:9px;border:1px solid var(--border);">
-            版本 v${escHtml(SCRIPT_VERSION)} · 主世界桥接: <b>${escHtml(pageBridgeStatus)}</b> · 报错 <b>${errCnt}</b> / 警告 <b>${warnCnt}</b><br>
-            遇到网页读不到卡或报错时，点「复制诊断日志」发给作者即可快速定位（已自动脱敏隐藏密码/Token）。
+          <div class="cmh-sub-pills">
+            <button type="button" class="cmh-sub-pill ${tab === 'all' ? 'active' : ''}" data-log-tab="all">全部 (${diagLogs.length})</button>
+            <button type="button" class="cmh-sub-pill ${tab === 'error' ? 'active' : ''}" data-log-tab="error">报错 (${errItems.length})</button>
+            <button type="button" class="cmh-sub-pill ${tab === 'changelog' ? 'active' : ''}" data-log-tab="changelog">更新内容</button>
           </div>
-          <div class="cmh-btn-row">
-            <button type="button" class="cmh-btn ${!onlyErrors ? 'active-toggle' : ''}" id="log-filter-all" style="padding:4px 9px;font-size:11px;">全部 (${diagLogs.length})</button>
-            <button type="button" class="cmh-btn ${onlyErrors ? 'active-toggle' : ''}" id="log-filter-err" style="padding:4px 9px;font-size:11px;">仅报错/警告 (${errCnt + warnCnt})</button>
-            <button type="button" class="cmh-btn" id="log-clear" style="padding:4px 9px;font-size:11px;margin-left:auto;">清空</button>
-          </div>
-          <div class="cmh-log-box">
-            ${items.length ? items.map((x) => {
-              const ts = new Date(x.t).toLocaleTimeString('zh-CN', { hour12: false });
-              return `<div class="cmh-log-entry ${escHtml(x.level)}"><b>[${ts}] [${escHtml(x.level.toUpperCase())}]</b> ${escHtml(x.msg)}${x.detail ? `<div style="opacity:.82;margin-top:2px;">↳ ${escHtml(x.detail)}</div>` : ''}</div>`;
-            }).join('') : '<div class="cmh-empty" style="padding:18px;">暂无对应日志</div>'}
-          </div>
-          <div class="cmh-btn-row">
-            <button type="button" class="cmh-btn primary flex1" id="log-copy">一键复制诊断日志</button>
-            <button type="button" class="cmh-btn" id="log-download">导出 .txt</button>
-          </div>
+          ${tab !== 'changelog' ? `
+            <div class="cmh-tip-text" style="background:rgba(255,255,255,0.72);padding:6px 9px;border-radius:10px;border:1px solid var(--border);">
+              当前版本 v${escHtml(SCRIPT_VERSION)} · 页面同步：${pageBridgeStatus === 'active' ? '正常' : '兼容模式'}。遇到异常可复制日志用于排查（已隐藏登录凭证）。
+            </div>
+          ` : ''}
+          ${bodyHtml}
+          ${tab !== 'changelog' ? `
+            <div class="cmh-btn-row">
+              <button type="button" class="cmh-btn primary flex1" id="log-copy">复制日志</button>
+              <button type="button" class="cmh-btn" id="log-download">导出 .txt</button>
+              <button type="button" class="cmh-btn" id="log-clear">清空</button>
+            </div>
+          ` : ''}
         </div>
       `;
 
       mask.querySelector('[data-close]').onclick = () => mask.remove();
-      mask.querySelector('#log-filter-all').onclick = () => { onlyErrors = false; renderLogBody(); };
-      mask.querySelector('#log-filter-err').onclick = () => { onlyErrors = true; renderLogBody(); };
-      mask.querySelector('#log-clear').onclick = () => {
+      mask.querySelectorAll('[data-log-tab]').forEach((b) => {
+        b.onclick = () => { tab = b.dataset.logTab; renderLogBody(); };
+      });
+      mask.querySelector('#log-clear')?.addEventListener('click', () => {
         diagLogs = [];
-        diagUnreadErrors = 0;
         saveDiagLogs();
-        updateLogBtnBadge();
         renderLogBody();
-        showToast('已清空诊断日志', 'ok');
-      };
-      mask.querySelector('#log-copy').onclick = async () => {
-        const text = buildDiagReportText(onlyErrors);
+        showToast('已清空日志', 'ok');
+      });
+      mask.querySelector('#log-copy')?.addEventListener('click', async () => {
+        const text = buildDiagReportText(tab === 'error');
         const ok = await copyToClipboard(text);
-        showToast(ok ? '已复制诊断日志，可直接粘贴发送' : '复制失败，请点导出 .txt', ok ? 'ok' : 'err');
-      };
-      mask.querySelector('#log-download').onclick = () => {
-        const text = buildDiagReportText(onlyErrors);
+        showToast(ok ? '已复制日志' : '复制失败，请使用导出 .txt', ok ? 'ok' : 'err');
+      });
+      mask.querySelector('#log-download')?.addEventListener('click', () => {
+        const text = buildDiagReportText(tab === 'error');
         const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
         const dateStr = new Date().toISOString().slice(0, 10);
-        downloadBlobFile(`角色卡小助手_诊断日志_${dateStr}.txt`, blob);
-        showToast('已导出诊断日志 .txt', 'ok');
-      };
+        downloadBlobFile(`角色卡小助手_日志_${dateStr}.txt`, blob);
+        showToast('已导出日志 .txt', 'ok');
+      });
     };
 
     mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
@@ -5163,7 +5157,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">加入指定收藏夹 · ${escHtml(role.name)}</span>
           <button type="button" class="cmh-close" data-close>✕</button>
         </div>
-        <div class="cmh-tip-text">只把本卡追加进目标夹，不会影响夹内已有卡片，也不会取消原收藏。</div>
+        <div class="cmh-tip-text">仅将此角色加入目标收藏夹，不影响原有收藏。</div>
         <input type="text" class="cmh-input" id="qa-folder-search" autocomplete="off" placeholder="搜索收藏夹名称...">
         <select class="cmh-select" id="qa-folder-select" style="width:100%;"></select>
         <div class="cmh-btn-row" style="justify-content:flex-end;">
@@ -5281,12 +5275,17 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       page: '当前页收藏',
       organize: '收藏整理',
     };
-    if (state.view === 'home') {
+    const isHome = state.view === 'home';
+    const logBtn = panel?.querySelector('#cmh-btn-log');
+    const expBtn = panel?.querySelector('#cmh-btn-export');
+    if (logBtn) logBtn.hidden = !isHome;
+    if (expBtn) expBtn.hidden = !isHome;
+
+    if (isHome) {
       headerTitleBoxEl.innerHTML = `
-        <div class="cmh-logo">${ico('oreo')}</div>
         <span class="cmh-title">角色卡小助手ᗜ×ᗜ</span>
-        <button type="button" class="cmh-ver-btn ${state.updateAvailable ? 'has-new' : ''}" id="cmh-ver-check" title="点击检查云端更新">
-          ${state.updateAvailable ? `v${escHtml(SCRIPT_VERSION)} 新版` : `v${escHtml(SCRIPT_VERSION)}`}
+        <button type="button" class="cmh-ver-btn ${state.updateAvailable ? 'has-new' : ''}" id="cmh-ver-check" title="点击检查更新">
+          ${state.updateAvailable ? `v${escHtml(SCRIPT_VERSION)} 有新版` : `v${escHtml(SCRIPT_VERSION)}`}
         </button>
       `;
       headerTitleBoxEl.querySelector('#cmh-ver-check').onclick = () => {
@@ -5390,8 +5389,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               </div>
               <div class="cmh-tip-text">
                 ${state.invalidSubFilter === 'deleted'
-                  ? '🗑️ <b>角色已删除/下架</b>：作者删卡或下架但平台保留了聊天记录；不会自动取消收藏。'
-                  : '🔗 <b>分享已失效</b>：卡可能还在，只是链接暂时打不开（503/分享失效），未来规则恢复后可点击「复查恢复」。'}
+                  ? '<b>已删除/下架</b>：角色已被移除但仍保留历史记录，不会自动取消收藏。'
+                  : '<b>分享已失效</b>：角色可能仍在平台，仅分享链接暂时不可访问，可随时点击复查。'}
               </div>
               <div class="cmh-btn-row">
                 <button type="button" class="cmh-btn primary flex1" id="btn-recheck-invalid" ${state.recheckingInvalid || state.scanning || !invalidN ? 'disabled' : ''}>
@@ -5406,7 +5405,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         })() : ''}
         ${state.category === 'fav-unchatted' ? `
           <div class="cmh-soft-box">
-            <div class="cmh-tip-text">ℹ️ <b>此处只显示有效的链接卡</b>（固定使用 <b>${MUMU_MODEL.name}</b> 模型，静默打招呼不跳页）。</div>
+            <div class="cmh-tip-text">仅显示当前有效角色，固定使用 <b>${MUMU_MODEL.name}</b> 模型在后台发送。</div>
             <div class="cmh-btn-row">
               ${state.recheckingUnchatted ? `
                 <button type="button" class="cmh-btn danger flex1" id="roles-recheck-stop">⏹ 停止复查</button>
@@ -5516,8 +5515,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const unfavSelected = visiblePageItems.filter((r) => state.selectedPageIds.has(r.id) && !(r.favoriteKnown && r.isFav)).length;
       const allVisibleSelected = visiblePageItems.length > 0 && visiblePageItems.every((r) => state.selectedPageIds.has(r.id));
       controlsEl.innerHTML = `
-        <div class="cmh-tip-text" style="background:rgba(255,255,255,0.72);padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.92);">
-          💡 新增收藏默认<b>仅收藏，不自动创建或加入收藏夹</b>；已收藏的卡不会重复操作。
+        <div class="cmh-tip-text" style="background:rgba(255,255,255,0.72);padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.92);">
+          新增收藏默认不加入收藏夹，已收藏角色会自动跳过。
         </div>
         <div class="cmh-btn-row">
           <button type="button" class="cmh-btn primary flex1" id="btn-page-scan" ${state.pageBusy ? 'disabled' : ''}>${ico('radar')}<span>扫描当前页角色</span></button>
@@ -5594,11 +5593,11 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const orphanBadge = state.orphanScannedOnce ? ` (${state.orphanRoles.length})` : '';
       controlsEl.innerHTML = `
         <div class="cmh-org-nav">
-          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'pick' ? 'active' : ''}" data-org-sub="pick">✍️ 手选作者</button>
-          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'uid' ? 'active' : ''}" data-org-sub="uid">🔎 按UID查卡</button>
-          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'single' ? 'active' : ''}" data-org-sub="single">📌 单卡搜索</button>
-          <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'orphan' ? 'active' : ''}" data-org-sub="orphan">📥 未归夹卡片${orphanBadge}</button>
-          <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'folders' ? 'active' : ''}" data-org-sub="folders">📁 收藏夹整理</button>
+          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'pick' ? 'active' : ''}" data-org-sub="pick">手选作者</button>
+          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'uid' ? 'active' : ''}" data-org-sub="uid">按UID查卡</button>
+          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'single' ? 'active' : ''}" data-org-sub="single">单卡搜索</button>
+          <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'orphan' ? 'active' : ''}" data-org-sub="orphan">未归夹卡片${orphanBadge}</button>
+          <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'folders' ? 'active' : ''}" data-org-sub="folders">收藏夹整理</button>
         </div>
       `;
       controlsEl.querySelectorAll('[data-org-sub]').forEach((btn) => {
@@ -5668,22 +5667,22 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         <div class="cmh-home-update-row">
           <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
             ${state.updateChecking
-              ? '⏳ 正在连接 GitHub 检查新版本...'
+              ? '正在检查新版本...'
               : state.updateAvailable
-                ? `🎉 检测到新版本 <b style="color:#B47832;">v${escHtml(state.latestVersion)}</b>（当前 v${escHtml(SCRIPT_VERSION)}）`
+                ? `发现新版本 <b style="color:#B47832;">v${escHtml(state.latestVersion)}</b>（当前 v${escHtml(SCRIPT_VERSION)}）`
                 : state.latestVersion
-                  ? `✅ 已是最新 <b>v${escHtml(SCRIPT_VERSION)}</b>`
-                  : `☁️ 云端版本：当前 <b>v${escHtml(SCRIPT_VERSION)}</b>`
+                  ? `已是最新版本 <b>v${escHtml(SCRIPT_VERSION)}</b>`
+                  : `当前版本 <b>v${escHtml(SCRIPT_VERSION)}</b>`
             }
           </div>
           <div style="display:flex;gap:5px;flex:0 0 auto;">
-            ${state.updateAvailable ? `<button type="button" class="cmh-btn warn" id="cmh-home-install-update" style="padding:4px 9px;font-size:11px;">⬆️ 立即更新</button>` : ''}
-            <button type="button" class="cmh-btn" id="cmh-home-check-update" style="padding:4px 9px;font-size:11px;" ${state.updateChecking ? 'disabled' : ''}>🔄 检查更新</button>
+            ${state.updateAvailable ? `<button type="button" class="cmh-btn warn" id="cmh-home-install-update" style="padding:4px 10px;font-size:11px;">立即更新</button>` : ''}
+            <button type="button" class="cmh-btn" id="cmh-home-check-update" style="padding:4px 10px;font-size:11px;" ${state.updateChecking ? 'disabled' : ''}>${ico('refresh')}<span>检查更新</span></button>
           </div>
         </div>
 
         <div class="cmh-home-note">
-          ✨ <b>贴心提示</b>：所有新增收藏<b>默认不创建/不加入收藏夹</b>；已收藏的卡不会重复操作变取消；每张卡片底部均支持一键打开原卡或加入指定收藏夹。
+          <b>提示：</b>新增收藏默认不加入收藏夹；已收藏角色不会重复取消；卡片底部支持打开原卡或加入指定收藏夹。
         </div>
         <div class="cmh-author-credit">
           角色卡小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · <b>禁止二传二改，仅限交流学习使用</b>
@@ -5790,16 +5789,16 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
       listEl.innerHTML = `
         <div class="cmh-org-card">
-          <div class="cmh-tip-text">按作者 <b>UID</b> 严格分组，同名作者绝不混杂；已收藏的卡绝不会重复取消收藏，失效/下架卡也不会被取消收藏。</div>
+          <div class="cmh-tip-text">按作者 <b>UID</b> 筛选分组；已收藏或失效的角色不会被取消收藏。</div>
           <label class="cmh-chk-label">
             <input type="checkbox" class="cmh-chk" id="org-only-orphan" style="margin:0;" ${state.orgOnlyOrphan ? 'checked' : ''} ${state.orgBusy ? 'disabled' : ''}>
-            <span>只显示不在任何收藏夹的卡（遍历所有收藏夹，稍慢）</span>
+            <span>仅显示未归入收藏夹的角色（逐个核对收藏夹，耗时略长）</span>
           </label>
           <div class="cmh-btn-row">
             <button type="button" class="cmh-btn primary flex1" id="org-scan-authors" ${state.orgBusy ? 'disabled' : ''}>
-              ${state.orgBusy ? '⏳ 处理中...' : '🔄 扫描作者列表'}
+              ${state.orgBusy ? '处理中...' : `${ico('refresh')}<span>扫描作者列表</span>`}
             </button>
-            <button type="button" class="cmh-btn" id="org-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新夹</button>
+            <button type="button" class="cmh-btn" id="org-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新收藏夹</button>
           </div>
         </div>
 
@@ -5952,19 +5951,19 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
       listEl.innerHTML = `
         <div class="cmh-org-card">
-          <div class="cmh-org-label">粘贴作者 UID（creatorId）精确查找其名下公开卡</div>
+          <div class="cmh-org-label">输入作者 UID 查找名下公开角色</div>
           <div class="cmh-search-row">
-            <input type="text" class="cmh-input" id="uid-input" autocomplete="off" placeholder="例如：8f3a2c1d-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${escHtml(state.orgUidInput)}">
-            <button type="button" class="cmh-btn primary" id="uid-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>🔍 查找</button>
+            <input type="text" class="cmh-input" id="uid-input" autocomplete="off" placeholder="粘贴作者 UID" value="${escHtml(state.orgUidInput)}">
+            <button type="button" class="cmh-btn primary" id="uid-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>${ico('scan')}<span>查找</span></button>
           </div>
-          <div class="cmh-tip-text">💡 默认全选，只追加未收藏/未入夹的卡，<b>绝不会取消已有收藏或丢失夹内原卡</b>。</div>
+          <div class="cmh-tip-text">默认全选，仅补充未收藏或未入夹的角色，不影响原有收藏和夹内卡片。</div>
         </div>
 
         ${state.orgUidCards.length ? `
           <div class="cmh-org-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
               <span style="font-size:13px;font-weight:800;color:#3E3431;">✍️ ${escHtml(state.orgUidAuthorName)}</span>
-              <span style="font-size:11px;color:#766E6B;">共 ${state.orgUidCards.length} 张 · 已藏 ${favN} · 聊过 ${chatN} · 未碰 ${noneN}</span>
+              <span style="font-size:11px;color:#766E6B;">共 ${state.orgUidCards.length} 张 · 已藏 ${favN} · 聊过 ${chatN} · 未互动 ${noneN}</span>
             </div>
 
             <div class="cmh-inline-row">
@@ -5979,7 +5978,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                   ? `<span class="cmh-pill active">已收藏</span>`
                   : c.isChatted
                     ? `<span class="cmh-pill chatted">聊过</span>`
-                    : `<span class="cmh-pill unknown">没碰过</span>`;
+                    : `<span class="cmh-pill unknown">未互动</span>`;
                 return `
                   <div style="display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 6px;border-radius:8px;background:#fff;border:1px solid rgba(218,230,242,0.75);">
                     <input type="checkbox" class="cmh-chk" style="margin:0;" data-uid-card="${escHtml(c.id)}" ${state.orgUidSelectedIds.has(c.id) ? 'checked' : ''}>
@@ -6003,7 +6002,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             </div>
 
             <button type="button" class="cmh-btn sky" id="uid-do-btn" ${state.orgBusy || !selUidCount ? 'disabled' : ''}>
-              ${state.orgUidTargetFolderId ? `📂 增量归入目标夹（选中 ${selUidCount} 张）` : `⭐ 收藏未收藏项（不归夹 · 选中 ${selUidCount} 张）`}
+              ${state.orgUidTargetFolderId ? `加入目标收藏夹（已选 ${selUidCount} 张）` : `收藏选中项（不入夹 · ${selUidCount} 张）`}
             </button>
           </div>
         ` : `<div class="cmh-empty">输入作者 UID 并点击「查找」，或在角色总览里直接点击任意作者的蓝色 <b>UID</b> 标签跳转。</div>`}
@@ -6191,10 +6190,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     if (state.orgSubTab === 'orphan') {
       listEl.innerHTML = `
         <div class="cmh-org-card">
-          <div class="cmh-tip-text">扫描你全部已收藏的角色卡，并与所有收藏夹比对，筛出<b>不在任何收藏夹里</b>的散卡，支持批量归夹。</div>
+          <div class="cmh-tip-text">核对全部收藏夹，找出尚未归入任何收藏夹的已收藏角色，支持批量归夹。</div>
           <div class="cmh-btn-row">
             <button type="button" class="cmh-btn primary flex1" id="orphan-scan-btn" ${state.orphanScanning || state.orgBusy ? 'disabled' : ''}>
-              ${state.orphanScanning ? '⏳ 正在扫描收藏夹...' : '🔍 扫描不在任何收藏夹的卡'}
+              ${state.orphanScanning ? '正在核对收藏夹...' : `${ico('scan')}<span>扫描未归夹角色</span>`}
             </button>
           </div>
         </div>
@@ -6219,7 +6218,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <select class="cmh-select" id="orphan-folder-select" style="width:100%;"></select>
             <button type="button" class="cmh-btn sky" id="orphan-do-btn" disabled></button>
           </div>
-        ` : `<div class="cmh-empty">点击上方「🔍 扫描不在任何收藏夹的卡」即可一键排查散卡。</div>`}
+        ` : `<div class="cmh-empty">点击上方「扫描未归夹角色」即可开始核对。</div>`}
       `;
 
       listEl.querySelector('#orphan-scan-btn').onclick = scanOrphanRoles;
@@ -6330,12 +6329,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     // 子页 4：收藏夹整理（快速新增、搜索夹与夹内角色、快速删除）
     listEl.innerHTML = `
       <div class="cmh-org-card">
-        <div class="cmh-org-label">➕ 快速新增收藏夹</div>
+        <div class="cmh-org-label">新增收藏夹</div>
         <div class="cmh-search-row">
           <input type="text" class="cmh-input" id="fm-new-name" autocomplete="off" maxlength="60" placeholder="输入新收藏夹名称..." value="${escHtml(state.folderMgrNewName)}">
           <button type="button" class="cmh-btn primary" id="fm-create-btn">新增</button>
         </div>
-        <div class="cmh-tip-text">💡 删除收藏夹<b>只删分组本身，绝不取消其中任何角色卡的收藏</b>。</div>
+        <div class="cmh-tip-text">删除收藏夹仅移除分组，不会取消角色收藏。</div>
       </div>
 
       <div class="cmh-org-card">
@@ -6909,7 +6908,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       } else {
         fab.classList.add('is-ball');
         fab.style.borderRadius = '50%';
-        fab.innerHTML = `<span class="cmh-fab-icon">${ico('oreo')}</span><span class="cmh-fab-badge"></span>`;
+        fab.innerHTML = `<span class="cmh-fab-icon">${ico('spark')}</span><span class="cmh-fab-badge"></span>`;
       }
     };
     const saveFabPos = () => {
