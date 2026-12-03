@@ -1,0 +1,6396 @@
+// ==UserScript==
+// @name         角色卡小助手ᗜ×ᗜ
+// @namespace    local.choyi.card.helper
+// @version      1.6.1
+// @author       Choyi
+// @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、手选作者/UID/单卡归夹与收藏夹整理、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
+// @updateURL    https://raw.githubusercontent.com/QiaoRin/mufy-card-helper/main/card-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/QiaoRin/mufy-card-helper/main/card-helper.user.js
+// @match        https://chat.mufy.ai/*
+// @grant        unsafeWindow
+// @grant        GM_info
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM.getValue
+// @grant        GM.setValue
+// @grant        GM.deleteValue
+// @grant        GM_xmlhttpRequest
+// @grant        GM.xmlHttpRequest
+// @connect      raw.githubusercontent.com
+// @run-at       document-start
+// @noframes
+// ==/UserScript==
+// 作者：Choyi | 禁止二传二改，仅限交流学习使用
+
+(function () {
+  'use strict';
+
+  const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  const ORIGIN = 'https://chat.mufy.ai';
+  const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
+  const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
+  const HOOK_FLAG = '__cmhNetworkHookedV161';
+  const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
+    ? String(GM_info.script.version)
+    : '1.6.1';
+  const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufy-card-helper/main/card-helper.user.js';
+  const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
+  const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const jitterSleep = (minMs, maxMs) => sleep(minMs + Math.floor(Math.random() * Math.max(1, maxMs - minMs + 1)));
+
+  // ══════════════════════════════════════════════════════
+  // 1. 登录凭证捕获与账号隔离
+  // ══════════════════════════════════════════════════════
+  const rawFetch = W.fetch.bind(W);
+  let authToken = '';
+  let accountScope = 'default';
+  const pendingPageCaptures = [];
+  let uiReady = false;
+  let pageCaptureScopeKey = '';
+
+  function decodeJwtPayload(tokenStr) {
+    try {
+      const raw = String(tokenStr || '').replace(/^Bearer\s+/i, '').trim();
+      const parts = raw.split('.');
+      if (parts.length !== 3) return null;
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64.padEnd(Math.ceil(b64.length / 4) * 4, '=');
+      const bin = atob(padded);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function isTokenUsable(tokenStr) {
+    if (!tokenStr) return false;
+    const payload = decodeJwtPayload(tokenStr);
+    if (!payload) return true;
+    const now = Date.now() / 1000;
+    if (payload.exp && Number(payload.exp) <= now) return false;
+    return true;
+  }
+
+  function normalizeBearer(val) {
+    const s = String(val || '').trim().replace(/^"|"$/g, '');
+    if (!s) return '';
+    if (/^Bearer\s+\S+$/i.test(s)) return 'Bearer ' + s.replace(/^Bearer\s+/i, '');
+    if (/^[\w-]+\.[\w-]+\.[\w-]+$/.test(s)) return 'Bearer ' + s;
+    return '';
+  }
+
+  function computeAccountScope(tokenStr) {
+    const p = decodeJwtPayload(tokenStr);
+    if (!p || typeof p !== 'object') return 'default';
+    const uid = p.user_id ?? p.userId ?? p.sub ?? p.uid ?? p.id ?? p.user?.id ?? p.email;
+    if (!uid) return 'default';
+    let h = 2166136261;
+    const str = String(uid).trim();
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'u_' + (h >>> 0).toString(36);
+  }
+
+  function adoptToken(candidate) {
+    const normalized = normalizeBearer(candidate);
+    if (!normalized || !isTokenUsable(normalized)) return false;
+    authToken = normalized;
+    const nextScope = computeAccountScope(normalized);
+    if (nextScope !== accountScope) {
+      accountScope = nextScope;
+      if (uiReady) void loadCachedDataForAccount();
+    }
+    return true;
+  }
+
+  function scanStoredAuth() {
+    if (authToken && isTokenUsable(authToken)) return authToken;
+    const storages = [];
+    try { if (W.localStorage) storages.push(W.localStorage); } catch (_) {}
+    try { if (W.sessionStorage) storages.push(W.sessionStorage); } catch (_) {}
+
+    for (const st of storages) {
+      try {
+        const direct = st.getItem('mufy-token');
+        if (direct && adoptToken(direct)) return authToken;
+      } catch (_) {}
+      try {
+        for (let i = 0; i < st.length; i++) {
+          const k = String(st.key(i) || '');
+          if (!/(token|authorization|jwt)/i.test(k) || /refresh|id.?token/i.test(k)) continue;
+          const raw = String(st.getItem(k) || '');
+          let val = raw;
+          try {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed === 'string') val = parsed;
+            else if (parsed && typeof parsed === 'object') {
+              val = parsed.accessToken || parsed.access_token || parsed.token || parsed.authorization || '';
+            }
+          } catch (_) {}
+          if (adoptToken(val)) return authToken;
+        }
+      } catch (_) {}
+    }
+    return authToken;
+  }
+
+  function captureAuthHeader(headers, reqUrl) {
+    try {
+      const u = new URL(String(reqUrl || ''), location.href);
+      if (u.origin !== location.origin || !/\/api\//i.test(u.pathname)) return;
+      const h = new W.Headers(headers || {});
+      const val = h.get('authorization');
+      if (val) adoptToken(val);
+    } catch (_) {}
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 2. 存储层（GM 优先，回落 localStorage）
+  // ══════════════════════════════════════════════════════
+  function storageKey(name) {
+    return `cmh_${accountScope}_${name}`;
+  }
+
+  async function storeGet(key, fallback = null) {
+    try {
+      if (typeof GM !== 'undefined' && typeof GM.getValue === 'function') {
+        const v = await GM.getValue(key, undefined);
+        if (v !== undefined && v !== null) return v;
+      }
+    } catch (_) {}
+    try {
+      if (typeof GM_getValue === 'function') {
+        const v = GM_getValue(key, undefined);
+        if (v !== undefined && v !== null) return v;
+      }
+    } catch (_) {}
+    try {
+      const v = W.localStorage.getItem(key);
+      if (v !== null) return v;
+    } catch (_) {}
+    return fallback;
+  }
+
+  async function storeSet(key, val) {
+    const str = typeof val === 'string' ? val : JSON.stringify(val);
+    let ok = false;
+    try {
+      if (typeof GM !== 'undefined' && typeof GM.setValue === 'function') {
+        await GM.setValue(key, str);
+        ok = true;
+      }
+    } catch (_) {}
+    if (!ok) {
+      try {
+        if (typeof GM_setValue === 'function') {
+          GM_setValue(key, str);
+          ok = true;
+        }
+      } catch (_) {}
+    }
+    if (!ok) {
+      try {
+        W.localStorage.setItem(key, str);
+        ok = true;
+      } catch (_) {}
+    }
+    return ok;
+  }
+
+  async function copyToClipboard(text) {
+    try {
+      if (W.navigator?.clipboard?.writeText) {
+        await W.navigator.clipboard.writeText(String(text));
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = String(text);
+      ta.style.cssText = 'position:fixed;left:-9999px;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 3. 数据提取与规范化（标签 / 状态 / 作者 / 当前页）
+  // ══════════════════════════════════════════════════════
+  function extractTagsFromAny(source) {
+    const out = [];
+    const seen = new Set();
+    const visited = new Set();
+
+    const add = (v) => {
+      const t = String(v ?? '').trim().replace(/^#+/, '');
+      if (!t || t.length > 60) return;
+      const lower = t.toLocaleLowerCase('zh-CN');
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      out.push(t);
+    };
+
+    const read = (v) => {
+      if (v == null || v === '') return;
+      if (Array.isArray(v)) {
+        for (const item of v) {
+          if (typeof item === 'string' || typeof item === 'number') add(item);
+          else if (item && typeof item === 'object') {
+            add(item.name ?? item.tagName ?? item.label ?? item.title ?? item.value ?? item.text ?? item.tag);
+          }
+        }
+      } else if (typeof v === 'string') {
+        v.split(/[，,、;；|]/).forEach(add);
+      } else if (typeof v === 'object') {
+        read(v.list ?? v.items ?? v.tags ?? v.rows ?? []);
+      }
+    };
+
+    const walk = (obj, depth = 0) => {
+      if (!obj || typeof obj !== 'object' || depth > 3 || visited.has(obj)) return;
+      visited.add(obj);
+      const tagKeys = [
+        'tags', 'tag', 'tagList', 'tagNames', 'characterTags',
+        'characterTagList', 'labels', 'labelList', 'categories',
+        'categoryNames', 'categoryTags', 'roleTags'
+      ];
+      for (const k of tagKeys) {
+        if (obj[k] != null) read(obj[k]);
+      }
+      const nestedKeys = ['character', 'characterInfo', 'characterData', 'role', 'data', 'result', 'detail'];
+      for (const k of nestedKeys) {
+        if (obj[k] && typeof obj[k] === 'object') walk(obj[k], depth + 1);
+      }
+    };
+
+    walk(source);
+    return out;
+  }
+
+  function extractVisibility(row) {
+    if (!row || typeof row !== 'object') return '未知';
+    const raw = row.visibility;
+    const str = String(raw ?? '').trim().toLowerCase();
+    if (['公开', 'public', 'open', '全网公开'].includes(str)) return '公开';
+    if (['仅链接', 'link', 'link_only', 'only_link', 'unlisted', '私密链接'].includes(str)) return '仅链接';
+    if (['私密', '非公开', 'private', 'closed', 'nonpublic', 'non-public'].includes(str)) return '私密';
+    const num = Number(raw);
+    if (num === 2) return '公开';
+    if (num === 3) return '仅链接';
+    if (num === 1) return '私密';
+    for (const k of ['isPublic', 'public', 'isPubliclyVisible', 'sharePublic']) {
+      if (typeof row[k] === 'boolean') return row[k] ? '公开' : '私密';
+    }
+    for (const k of ['isLinkOnly', 'linkOnly']) {
+      if (typeof row[k] === 'boolean') return row[k] ? '仅链接' : '公开';
+    }
+    for (const k of ['isPrivate', 'private']) {
+      if (typeof row[k] === 'boolean') return row[k] ? '私密' : '公开';
+    }
+    return '未知';
+  }
+
+  function extractFavoriteState(...sources) {
+    const keys = [
+      'isFavorite', 'isFavorited', 'favorited', 'isFollowed',
+      'followed', 'isFollowing', 'isCollected', 'collected', 'isStarred'
+    ];
+    for (const src of sources) {
+      if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
+      for (const k of keys) {
+        const v = src[k];
+        if (v === undefined || v === null || v === '') continue;
+        if (typeof v === 'boolean') return v;
+        if (typeof v === 'number' && (v === 0 || v === 1)) return v === 1;
+        const s = String(v).trim().toLowerCase();
+        if (['true', '1', 'yes', 'favorited', 'followed', '已收藏'].includes(s)) return true;
+        if (['false', '0', 'no', 'unfavorited', 'unfollowed', '未收藏'].includes(s)) return false;
+      }
+    }
+    return null;
+  }
+
+  function extractAuthorInfo(root) {
+    if (!root || typeof root !== 'object') return { authorId: '', authorName: '' };
+    const nameKeys = [
+      'authorName', 'creatorName', 'userName', 'ownerName',
+      'createdByName', 'createdByNickname', 'authorNickname',
+      'creatorNickname', 'creatorUsername'
+    ];
+    const idKeys = ['authorId', 'creatorId', 'userId', 'ownerId', 'author_id', 'creator_id', 'user_id'];
+    const roots = [root, root.character, root.characterInfo, root.characterData, root.role].filter(
+      (o) => o && typeof o === 'object'
+    );
+
+    let authorId = '';
+    let authorName = '';
+
+    for (const obj of roots) {
+      if (!authorId) {
+        for (const k of idKeys) {
+          if (obj[k] != null && String(obj[k]).trim()) {
+            authorId = String(obj[k]).trim();
+            break;
+          }
+        }
+      }
+      if (!authorName) {
+        for (const k of nameKeys) {
+          if (typeof obj[k] === 'string' && obj[k].trim()) {
+            authorName = obj[k].trim();
+            break;
+          }
+        }
+      }
+      const nestedAuthor = obj.author || obj.authorInfo || obj.creator || obj.creatorInfo || obj.user || obj.owner || obj.createdBy;
+      if (nestedAuthor && typeof nestedAuthor === 'object') {
+        if (!authorName) {
+          const n = nestedAuthor.username || nestedAuthor.nickname || nestedAuthor.nickName || nestedAuthor.name || nestedAuthor.displayName;
+          if (typeof n === 'string' && n.trim()) authorName = n.trim();
+        }
+        if (!authorId) {
+          const aid = nestedAuthor.userId ?? nestedAuthor.user_id ?? nestedAuthor.id ?? nestedAuthor.authorId;
+          if (aid != null && String(aid).trim()) authorId = String(aid).trim();
+        }
+      }
+    }
+    return { authorId, authorName };
+  }
+
+  function realSessionId(v) {
+    const s = String(v || '').trim();
+    return s && s !== EMPTY_UUID ? s : '';
+  }
+
+  function extractRowsFromPayload(data, depth = 0) {
+    if (Array.isArray(data)) return data;
+    if (!data || typeof data !== 'object' || depth > 5) return [];
+    for (const k of ['data', 'list', 'rows', 'records', 'items', 'content', 'results']) {
+      if (Array.isArray(data[k])) return data[k];
+    }
+    for (const k of ['data', 'result', 'page']) {
+      if (data[k] && typeof data[k] === 'object') {
+        const res = extractRowsFromPayload(data[k], depth + 1);
+        if (res.length) return res;
+      }
+    }
+    return [];
+  }
+
+  function payloadHasMore(data, rows, page, pageSize) {
+    const sources = [data, data?.data, data?.result, data?.pagination, data?.data?.pagination].filter(
+      (s) => s && typeof s === 'object' && !Array.isArray(s)
+    );
+    for (const s of sources) {
+      for (const k of ['totalPages', 'pageCount', 'pages']) {
+        const n = Number(s[k]);
+        if (Number.isFinite(n) && n > 0) return page < n;
+      }
+    }
+    for (const s of sources) {
+      if (typeof s.hasNext === 'boolean') return s.hasNext;
+      if (typeof s.hasMore === 'boolean') return s.hasMore;
+    }
+    for (const s of sources) {
+      for (const k of ['total', 'totalCount', 'count']) {
+        const n = Number(s[k]);
+        if (Number.isFinite(n) && n >= 0) return page * pageSize < n;
+      }
+    }
+    return rows.length >= pageSize;
+  }
+
+  function extractShareCodeFromDetail(d, depth = 0) {
+    if (!d || typeof d !== 'object' || depth > 2) return '';
+    for (const [k, v] of Object.entries(d)) {
+      if (typeof v === 'string' && /share/i.test(k)) {
+        const m = v.match(/shareCode=([A-Za-z0-9_-]{4,})/);
+        if (m) return m[1];
+        const trimmed = v.trim();
+        if (/^[A-Za-z0-9_-]{6,48}$/.test(trimmed) && !/^\d+$/.test(trimmed)) return trimmed;
+      }
+    }
+    for (const v of Object.values(d)) {
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const found = extractShareCodeFromDetail(v, depth + 1);
+        if (found) return found;
+      }
+    }
+    return '';
+  }
+
+  function normalizeRoleItem(raw, extra = {}) {
+    const c = raw?.character || raw?.characterInfo || raw?.characterData || raw?.role || {};
+    const id = String(
+      raw?.characterId ?? raw?.roleId ?? raw?.character_id ?? raw?.id ??
+      c?.characterId ?? c?.id ?? extra.id ?? ''
+    ).trim();
+    if (!id) return null;
+
+    const name = String(
+      raw?.name ?? raw?.characterName ?? raw?.title ??
+      c?.name ?? c?.characterName ?? c?.title ?? '未命名角色'
+    ).trim() || '未命名角色';
+
+    const avatarUrl = String(
+      raw?.avatarUrl ?? raw?.avatar ?? raw?.coverUrl ?? raw?.imageUrl ??
+      c?.avatarUrl ?? c?.avatar ?? c?.coverUrl ?? ''
+    ).trim();
+
+    const lastSessionId = realSessionId(
+      raw?.lastSessionId ?? raw?.sessionId ?? raw?.sourceSessionId ??
+      raw?.last_session_id ?? c?.lastSessionId ?? c?.sessionId ?? ''
+    );
+
+    const auth = extractAuthorInfo(raw);
+    const favState = extra.ignoreFavoriteState ? null : extractFavoriteState(raw, c);
+    const isFav = extra.forceFav === true ? true : favState === true;
+    const favoriteKnown = extra.forceFav === true ? true : favState !== null;
+
+    return {
+      id,
+      name,
+      avatarUrl,
+      authorId: auth.authorId,
+      authorName: auth.authorName && auth.authorName !== name ? auth.authorName : '',
+      isFav,
+      favoriteKnown,
+      lastSessionId,
+      hasChatHistory: Boolean(lastSessionId || extra.fromChatted),
+      linkStatus: 'unknown', // active | expired | deleted | unknown
+      visibility: extractVisibility({ ...c, ...raw }),
+      tags: extractTagsFromAny(raw),
+      shareCode: extractShareCodeFromDetail(raw),
+      totalChats: Number(raw?.totalChats ?? c?.totalChats ?? 0) || 0,
+      detailScanned: false,
+      detailError: '',
+      checkedAt: 0,
+    };
+  }
+
+  function mergeRoleItem(oldItem, newItem) {
+    if (!oldItem) return newItem;
+    if (!newItem) return oldItem;
+    const mergedTags = extractTagsFromAny({ tags: [...(oldItem.tags || []), ...(newItem.tags || [])] });
+    const vis = newItem.visibility && newItem.visibility !== '未知' ? newItem.visibility : (oldItem.visibility || '未知');
+    const lastSessionId = newItem.lastSessionId || oldItem.lastSessionId || '';
+    return {
+      ...oldItem,
+      ...newItem,
+      name: (newItem.name && newItem.name !== '未命名角色') ? newItem.name : oldItem.name,
+      avatarUrl: newItem.avatarUrl || oldItem.avatarUrl || '',
+      authorId: newItem.authorId || oldItem.authorId || '',
+      authorName: newItem.authorName || oldItem.authorName || '',
+      isFav: newItem.favoriteKnown ? newItem.isFav : oldItem.isFav,
+      favoriteKnown: newItem.favoriteKnown || oldItem.favoriteKnown,
+      lastSessionId,
+      hasChatHistory: Boolean(oldItem.hasChatHistory || newItem.hasChatHistory || lastSessionId),
+      linkStatus: newItem.detailScanned ? newItem.linkStatus : (oldItem.linkStatus !== 'unknown' ? oldItem.linkStatus : newItem.linkStatus),
+      visibility: vis,
+      tags: mergedTags,
+      shareCode: newItem.shareCode || oldItem.shareCode || '',
+      totalChats: Math.max(Number(oldItem.totalChats || 0), Number(newItem.totalChats || 0)),
+      detailScanned: Boolean(oldItem.detailScanned || newItem.detailScanned),
+      detailError: newItem.detailScanned ? newItem.detailError : (newItem.detailError || oldItem.detailError || ''),
+      checkedAt: Math.max(Number(oldItem.checkedAt || 0), Number(newItem.checkedAt || 0)),
+    };
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 4. 当前页角色自动捕获（拦截 fetch + XHR）
+  // ══════════════════════════════════════════════════════
+  function getPageScopeKey() {
+    try {
+      const u = new URL(W.location.href);
+      const ignore = new Set(['page', 'pagenum', 'pagesize', 'pageindex', 'offset', 'cursor']);
+      const kept = [...u.searchParams.entries()]
+        .filter(([k]) => !ignore.has(k.toLowerCase()))
+        .sort(([a1, b1], [a2, b2]) => `${a1}=${b1}`.localeCompare(`${a2}=${b2}`));
+      const qs = new URLSearchParams(kept).toString();
+      return `${u.pathname}${qs ? '?' + qs : ''}`;
+    } catch (_) {
+      return String(W.location.pathname || '');
+    }
+  }
+
+  function shouldCaptureSiteUrl(reqUrl) {
+    try {
+      const u = new URL(String(reqUrl || ''), location.href);
+      if (u.origin !== location.origin || !/\/api\//i.test(u.pathname)) return false;
+      if (/query_session|\/characters\/get(?:\/|$)|share_code|favorite|follow|mask|conversation|message|token|auth|users?\/profiles?/i.test(u.pathname)) {
+        return false;
+      }
+      return /character|role|explore|discover|recommend|rank|trend|search/i.test(u.pathname);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isAuthorListUrl(reqUrl) {
+    try {
+      const u = new URL(String(reqUrl || ''), location.href);
+      return u.origin === location.origin && /\/api\/characters\/list/i.test(u.pathname) && u.searchParams.has('creatorId');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function extractSiteCharacters(body, options = {}) {
+    const found = new Map();
+    const seen = new Set();
+
+    const likelyChar = (item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+      const nested = item.character || item.characterInfo || item.characterData || item.role;
+      const id = item.characterId || item.roleId || item.character_id || item.id || nested?.characterId || nested?.id;
+      const title = item.name || item.characterName || item.title || nested?.name || nested?.characterName;
+      const media = item.avatar || item.avatarUrl || item.imageUrl || nested?.avatar || nested?.avatarUrl;
+      return Boolean(id && String(id).length >= 6 && (title || media || nested));
+    };
+
+    const visit = (val, depth = 0) => {
+      if (!val || depth > 7 || typeof val !== 'object') return;
+      if (seen.has(val)) return;
+      seen.add(val);
+      if (Array.isArray(val)) {
+        for (const item of val) visit(item, depth + 1);
+        return;
+      }
+      if (likelyChar(val)) {
+        const norm = normalizeRoleItem(val, { ignoreFavoriteState: options.ignoreFavoriteState });
+        if (norm) found.set(norm.id, norm);
+      }
+      for (const [k, v] of Object.entries(val)) {
+        if (/token|authorization|password|secret/i.test(k)) continue;
+        visit(v, depth + 1);
+      }
+    };
+
+    visit(body);
+    return [...found.values()];
+  }
+
+  function onCapturedPageRows(rows, scope) {
+    if (!rows || !rows.length) return;
+    if (scope !== getPageScopeKey()) return;
+    if (!uiReady) {
+      pendingPageCaptures.push({ rows, scope });
+      return;
+    }
+    syncPageCaptureScope(scope);
+    mergeCapturedPageRows(rows);
+  }
+
+  function installNetworkHooks() {
+    if (W.fetch && !W.fetch[HOOK_FLAG]) {
+      const origFetch = W.fetch;
+      const wrapped = function (input, init) {
+        let reqUrl = '';
+        const scope = getPageScopeKey();
+        try { reqUrl = typeof input === 'string' ? input : input?.url || ''; } catch (_) {}
+        try { captureAuthHeader(init?.headers || input?.headers, reqUrl); } catch (_) {}
+        const p = origFetch.apply(this, arguments);
+        if (shouldCaptureSiteUrl(reqUrl)) {
+          Promise.resolve(p).then((res) => {
+            if (!res || !res.ok || typeof res.clone !== 'function') return;
+            res.clone().json().then((body) => {
+              const rows = extractSiteCharacters(body, { ignoreFavoriteState: isAuthorListUrl(reqUrl) });
+              if (rows.length) onCapturedPageRows(rows, scope);
+            }).catch(() => {});
+          }).catch(() => {});
+        }
+        return p;
+      };
+      wrapped[HOOK_FLAG] = true;
+      W.fetch = wrapped;
+    }
+
+    const XHR = W.XMLHttpRequest;
+    if (XHR && !XHR.prototype[HOOK_FLAG]) {
+      const origOpen = XHR.prototype.open;
+      const origSetHeader = XHR.prototype.setRequestHeader;
+      XHR.prototype.open = function (method, url) {
+        this.__cmhUrl = String(url || '');
+        this.__cmhScope = getPageScopeKey();
+        if (!this.__cmhBound) {
+          this.__cmhBound = true;
+          this.addEventListener('loadend', function () {
+            try {
+              if (this.status < 200 || this.status >= 300) return;
+              if (!shouldCaptureSiteUrl(this.__cmhUrl)) return;
+              const body = this.responseType === 'json' && this.response
+                ? this.response
+                : JSON.parse(String(this.responseText || ''));
+              const rows = extractSiteCharacters(body, { ignoreFavoriteState: isAuthorListUrl(this.__cmhUrl) });
+              if (rows.length) onCapturedPageRows(rows, this.__cmhScope);
+            } catch (_) {}
+          });
+        }
+        return origOpen.apply(this, arguments);
+      };
+      XHR.prototype.setRequestHeader = function (name, value) {
+        if (/^authorization$/i.test(String(name))) {
+          captureAuthHeader({ authorization: value }, this.__cmhUrl);
+        }
+        return origSetHeader.apply(this, arguments);
+      };
+      XHR.prototype[HOOK_FLAG] = true;
+    }
+  }
+
+  try { installNetworkHooks(); } catch (_) {}
+  try { scanStoredAuth(); } catch (_) {}
+
+  // ══════════════════════════════════════════════════════
+  // 5. 核心 API 请求封装
+  // ══════════════════════════════════════════════════════
+  async function tryRefreshToken() {
+    try {
+      const res = await rawFetch(ORIGIN + '/api/users/refresh', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: authToken } : {}),
+        },
+        credentials: 'include',
+        body: '{}',
+      });
+      if (!res.ok) return false;
+      const j = await res.json();
+      if (j?.data?.token) {
+        adoptToken(j.data.token);
+        try { W.localStorage.setItem('mufy-token', j.data.token); } catch (_) {}
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function apiRequest(path, method = 'GET', body = null, signal = undefined) {
+    scanStoredAuth();
+    const url = new URL(path, location.origin).href;
+    const payloadStr = body ? JSON.stringify(body) : undefined;
+
+    const doSend = (tokenToUse) => {
+      const headers = { Accept: 'application/json' };
+      if (tokenToUse) headers.Authorization = tokenToUse;
+      if (body) headers['Content-Type'] = 'application/json';
+      return rawFetch(url, { method, headers, credentials: 'include', body: payloadStr, signal });
+    };
+
+    let res = await doSend(authToken);
+    if (res.status === 401) {
+      const refreshed = await tryRefreshToken();
+      if (refreshed) {
+        res = await doSend(authToken);
+      } else if (authToken) {
+        authToken = '';
+        res = await doSend('');
+      }
+    }
+
+    const rawText = await res.text();
+    let json = null;
+    try { json = rawText ? JSON.parse(rawText) : null; } catch (_) {}
+
+    if (!res.ok) {
+      const detail = json?.reason || json?.message || rawText.slice(0, 180) || '';
+      const err = new Error(`HTTP ${res.status}${detail ? '：' + detail : ''}`);
+      err.status = res.status;
+      err.body = json;
+      err.rawText = rawText;
+      throw err;
+    }
+    if (json && Object.prototype.hasOwnProperty.call(json, 'code') && Number(json.code) !== 200) {
+      const err = new Error(json.reason || json.message || `接口返回 code=${json.code}`);
+      err.status = Number(json.code);
+      err.body = json;
+      err.rawText = rawText;
+      throw err;
+    }
+    return json && Object.prototype.hasOwnProperty.call(json, 'data') ? json.data : json;
+  }
+
+  function classifyDetailError(err) {
+    const status = Number(err?.status || 0);
+    const msg = String(err?.message || err || '');
+    const raw = String(err?.rawText || '');
+    const body = err?.body || {};
+    const errCodes = [body?.error, body?.errorCode, body?.reasonCode, body?.data?.error, body?.data?.errorCode]
+      .filter((v) => v != null)
+      .map((v) => String(v).trim().toLowerCase());
+    const all = (errCodes.join(' ') + ' ' + msg + ' ' + raw).toLowerCase();
+
+    if (status === 401 || status === 403 || /未登录|登录凭证|unauthorized|forbidden/.test(all)) {
+      return 'auth';
+    }
+    if (status === 429 || /too many|rate.?limit|频繁|过快|限流/.test(all)) {
+      return 'ratelimit';
+    }
+    // 先检查明确的「分享已失效」错误码/文案（卡仍在平台，只是分享链接打不开）
+    if (
+      errCodes.some((c) => ['share_link_expired', 'share_expired', 'invalid_share_link'].includes(c)) ||
+      /share_link_expired|share_expired|invalid_share_link|分享(?:链接|码).{0,12}(?:失效|过期|不存在)|share.{0,16}(?:expired|invalid)/.test(all)
+    ) {
+      return 'expired';
+    }
+    // 再检查明确的「角色已删除/下架」错误码/文案
+    if (
+      errCodes.some((c) => ['character_deleted', 'character_not_found', 'role_deleted', 'role_not_found', 'character removed by creator'].includes(c)) ||
+      /角色.{0,18}(?:已被.{0,10}删除|已删除|不存在|找不到|已下架)|(?:character|role).{0,30}(?:removed by creator|deleted|not found|does not exist)|character_deleted|character_not_found|已删除|已下架/.test(all)
+    ) {
+      return 'deleted';
+    }
+    // 兜底按 HTTP 状态码区分：503 属于分享链接失效/暂时打不开，404/410/500 属于已删除/下架
+    if (status === 503) {
+      return 'expired';
+    }
+    if (status === 404 || status === 410 || status === 500) {
+      return 'deleted';
+    }
+    return 'transient';
+  }
+
+  async function safeApiWrite(path, method, body, maxRetries = 2) {
+    for (let i = 0; i <= maxRetries; i++) {
+      try {
+        return await apiRequest(path, method, body);
+      } catch (err) {
+        if (classifyDetailError(err) === 'ratelimit' && i < maxRetries) {
+          await jitterSleep(5500, 8000);
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+
+  // 仅关注/取消关注角色，默认绝不操作收藏夹
+  async function requestFollowCharacter(characterId, isFavorite = true) {
+    return safeApiWrite('/api/characters/follow', 'POST', {
+      characterId: String(characterId),
+      isFavorite: Boolean(isFavorite),
+    });
+  }
+
+  async function requestFavoriteFolders() {
+    const folders = [];
+    const pageSize = 100;
+    for (let page = 1; page <= 50; page++) {
+      const data = await apiRequest(`/api/favorites/list?pageNum=${page}&pageSize=${pageSize}`);
+      const rows = extractRowsFromPayload(data);
+      if (!rows.length) break;
+      folders.push(...rows.filter((f) => f && f.id != null));
+      if (!payloadHasMore(data, rows, page, pageSize)) break;
+      await sleep(80);
+    }
+    return folders;
+  }
+
+  async function requestFolderCharacterItems(folderId) {
+    const data = await apiRequest(`/api/favorites/?id=${encodeURIComponent(folderId)}`);
+    const arr = data?.characters || data?.data || data?.items || data?.list || [];
+    return Array.isArray(arr) ? arr : [];
+  }
+
+  async function createFavoriteFolder(name) {
+    const r = await safeApiWrite('/api/favorites/', 'POST', { name: String(name).trim(), customCover: '' });
+    if (!r || r.id == null) throw new Error('新建收藏夹未返回有效 ID');
+    return r;
+  }
+
+  async function deleteFavoriteFolderApi(folderId) {
+    const numericId = Number(folderId);
+    const idVal = Number.isFinite(numericId) && /^\d+$/.test(String(folderId)) ? numericId : String(folderId);
+    try {
+      const r = await safeApiWrite('/api/favorites/', 'DELETE', { id: idVal });
+      if (r && typeof r === 'object' && r.success === false) {
+        throw new Error('网站返回删除未成功');
+      }
+      return true;
+    } catch (err) {
+      const status = Number(err?.status || 0);
+      if (status === 400 || status === 404 || status === 405) {
+        const r2 = await apiRequest(`/api/favorites/?id=${encodeURIComponent(String(folderId))}`, 'DELETE');
+        if (r2 && typeof r2 === 'object' && r2.success === false) {
+          throw new Error('网站返回删除未成功');
+        }
+        return true;
+      }
+      throw err;
+    }
+  }
+
+  async function addCharsToFolderBatch(folderId, charIds, onProgress) {
+    const uniqueIds = [...new Set((charIds || []).map(String).filter(Boolean))];
+    if (!uniqueIds.length) return { added: 0, skipped: 0, failed: 0 };
+
+    let existingSet = new Set();
+    try {
+      const cur = await requestFolderCharacterItems(folderId);
+      existingSet = new Set(cur.map((c) => String(c?.characterId ?? c?.id ?? '')).filter(Boolean));
+    } catch (_) {}
+
+    const toAdd = uniqueIds.filter((id) => !existingSet.has(id));
+    const skipped = uniqueIds.length - toAdd.length;
+    if (!toAdd.length) return { added: 0, skipped, failed: 0 };
+
+    const fid = /^\d+$/.test(String(folderId)) ? Number(folderId) : String(folderId);
+    const BATCH = 20;
+    let added = 0;
+    let failed = 0;
+
+    for (let i = 0; i < toAdd.length; i += BATCH) {
+      const batch = toAdd.slice(i, i + BATCH);
+      if (onProgress) onProgress(Math.min(i + batch.length, toAdd.length), toAdd.length);
+      try {
+        await safeApiWrite('/api/favorites/characters', 'PUT', { folderId: fid, addCharacterIds: batch });
+        added += batch.length;
+      } catch (_) {
+        // 批量失败降级逐张重试
+        for (const id of batch) {
+          try {
+            await safeApiWrite('/api/favorites/characters', 'PUT', { folderId: fid, addCharacterIds: [id] });
+            added++;
+          } catch (_e2) {
+            failed++;
+          }
+          await sleep(300);
+        }
+      }
+      if (i + BATCH < toAdd.length) await jitterSleep(500, 900);
+    }
+    return { added, skipped, failed };
+  }
+
+  async function requestCreatorPublicCards(creatorId) {
+    const out = [];
+    const pageSize = 200;
+    for (let page = 1; page <= 50; page++) {
+      const data = await apiRequest(`/api/characters/list?creatorId=${encodeURIComponent(creatorId)}&pageNum=${page}&pageSize=${pageSize}`);
+      const rows = extractRowsFromPayload(data);
+      if (!rows.length) break;
+      out.push(...rows);
+      if (rows.length < pageSize || !payloadHasMore(data, rows, page, pageSize)) break;
+      await sleep(100);
+    }
+    return out;
+  }
+
+  async function requestArchives(characterId) {
+    const data = await apiRequest(`/api/sessions/query_archives?characterId=${encodeURIComponent(characterId)}`);
+    return extractRowsFromPayload(data);
+  }
+
+  async function requestShareCode(characterId) {
+    const id = String(characterId || '').trim();
+    if (!id) return '';
+    if (state.shareCodeCache.has(id)) return state.shareCodeCache.get(id);
+    scanStoredAuth();
+    const url = new URL('/api/characters/share_code', location.origin);
+    url.searchParams.set('id', id);
+
+    const doReq = (tokenToUse) => {
+      const headers = { Accept: 'application/json' };
+      if (tokenToUse) headers.Authorization = tokenToUse;
+      return rawFetch(url.href, { method: 'GET', credentials: 'include', headers });
+    };
+
+    let res = await doReq(authToken);
+    if ((res.status === 401 || res.status === 403) && authToken) {
+      res = await doReq('');
+    }
+    if (res.status === 429) {
+      const err = new Error('HTTP 429：分享链接查询频繁');
+      err.status = 429;
+      throw err;
+    }
+    if (!res.ok) return '';
+    let json = null;
+    try { json = await res.json(); } catch (_) {}
+    if (!json || (json.code != null && Number(json.code) !== 200)) return '';
+    const codeStr = String(json?.data?.shareCode || '').trim();
+    if (codeStr) {
+      state.shareCodeCache.set(id, codeStr);
+    }
+    return codeStr;
+  }
+
+  function getShareUrl(codeOrRole) {
+    const sc = typeof codeOrRole === 'string'
+      ? codeOrRole
+      : (codeOrRole?.shareCode || state.shareCodeCache.get(String(codeOrRole?.id || '')) || '');
+    return sc ? `${ORIGIN}/chat?shareCode=${encodeURIComponent(sc)}` : '';
+  }
+
+
+  // 静默扣 1（固定 MUMU-1.5 模型：modelId=25, modelTemplateId=67）
+  function parseSseField(text, fieldType) {
+    for (const line of String(text || '').split(/\r?\n/)) {
+      if (!line.startsWith('data:')) continue;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === '[DONE]') continue;
+      try {
+        const item = JSON.parse(raw);
+        if (item?.type === fieldType && item?.content) return String(item.content);
+        if (fieldType === 'error' && (item?.type === 'error' || item?.success === false || item?.error)) {
+          return String(item?.error?.message || item?.error || item?.reason || item?.message || '模型返回错误');
+        }
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  async function sendSilentMessage(role, message = 'hi') {
+    scanStoredAuth();
+    const payload = {
+      userInput: String(message || 'hi'),
+      sessionId: realSessionId(role.lastSessionId) || EMPTY_UUID,
+      characterId: String(role.id),
+      modelId: MUMU_MODEL.modelId,
+      modelTemplateId: MUMU_MODEL.modelTemplateId,
+      itemText: null,
+      skipRedPacket: false,
+    };
+
+    const doSend = (tokenToUse) => {
+      const headers = {
+        Accept: 'text/event-stream, application/json',
+        'Content-Type': 'application/json',
+      };
+      if (tokenToUse) headers.Authorization = tokenToUse;
+      return rawFetch(ORIGIN + '/api/v1/chat/completions', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+    };
+
+    let res = await doSend(authToken);
+    if (res.status === 401) {
+      const refreshed = await tryRefreshToken();
+      if (refreshed) res = await doSend(authToken);
+      else if (authToken) {
+        authToken = '';
+        res = await doSend('');
+      }
+    }
+
+    const text = await res.text();
+    if (!res.ok) {
+      let detail = text;
+      try {
+        const j = JSON.parse(text);
+        detail = j?.reason || j?.message || text;
+      } catch (_) {}
+      throw new Error(`HTTP ${res.status}${detail ? '：' + String(detail).slice(0, 160) : ''}`);
+    }
+
+    let maybeJson = null;
+    try { maybeJson = JSON.parse(text); } catch (_) {}
+    if (maybeJson && Object.prototype.hasOwnProperty.call(maybeJson, 'code') && Number(maybeJson.code) !== 200) {
+      throw new Error(maybeJson.reason || maybeJson.message || `接口返回 code=${maybeJson.code}`);
+    }
+
+    const sseErr = parseSseField(text, 'error');
+    if (sseErr) throw new Error(sseErr);
+
+    const newSid = parseSseField(text, 'sessionId');
+    if (newSid) role.lastSessionId = newSid;
+    role.hasChatHistory = true;
+    return newSid;
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 6. 全局应用状态
+  // ══════════════════════════════════════════════════════
+  const state = {
+    view: 'home', // home | roles | page | organize
+
+    // 角色总览×一键say hi（6 个分类：全部 / 公开卡片 / 聊过未收藏 / 收藏未聊 / 仅链接 / 已经失效）
+    category: 'all', // all | public | unfav | fav-unchatted | link-only | invalid
+    invalidSubFilter: 'all', // all | expired | deleted
+    recheckingInvalid: false,
+    searchQuery: '',
+    roles: [],
+    selectedRoleIds: new Set(),
+    authorCache: new Map(),
+    shareCodeCache: new Map(),
+    exportBusy: false,
+    quickArchiveBusy: false,
+
+    // 当前页角色捕获
+    pageRoles: [],
+    selectedPageIds: new Set(),
+    pageSearchQuery: '',
+    pageOnlyUnfav: false,
+    pageGroupByAuthor: false,
+    pageOpenAuthors: new Set(),
+    pageBusy: false,
+
+    // 扫描控制
+    scanning: false,
+    paused: false,
+    stopRequested: false,
+    phaseText: '等待开始',
+    progressPct: 0,
+
+    // 收藏未聊复查 & 静默打招呼
+    recheckingUnchatted: false,
+    recheckStopRequested: false,
+    folderFilterIds: null,
+    folderFilterCount: 0,
+    silentMessage: 'hi',
+    silentDelayMin: 1.2,
+    silentDelayMax: 2.5,
+    silentRunning: false,
+    silentStopRequested: false,
+
+    // 收藏整理（独立页面：手选作者归夹 + 按作者 UID 查卡 + 单卡搜索归夹）
+    orgSubTab: 'pick', // pick | uid | single
+    orgFolders: [],
+    orgBusy: false,
+
+    // 手选作者归夹
+    orgOnlyOrphan: false,
+    orgAuthorGroups: [],
+    orgAuthorSearch: '',
+    orgSelectedAuthorKey: '',
+    orgPickSelectedCardIds: new Set(),
+    orgPickFolderSearch: '',
+    orgPickTargetFolderId: '',
+
+    // 按作者 UID 精确操作（取消子分类过滤，默认全选）
+    orgUidInput: '',
+    orgUidAuthorName: '',
+    orgUidCards: [],
+    orgUidSelectedIds: new Set(),
+    orgUidTargetFolderId: '', // '' = 默认不归夹（仅收藏）
+
+    // 单卡搜索归夹
+    orgSingleQuery: '',
+    orgSingleRemoteResults: [],
+    orgSingleSelectedIds: new Set(),
+    orgSingleFolderSearch: '',
+    orgSingleTargetFolderId: '',
+
+    // 收藏夹整理（新增 / 搜索夹与夹内角色 / 快速删除）
+    folderMgrQuery: '',
+    folderMgrNewName: '',
+    folderMgrOnlyEmpty: false,
+    folderMgrLoading: false,
+    folderMgrMembers: new Map(), // folderId -> Array<{ id, name }> | { error }
+    folderMgrExpanded: new Set(),
+    folderMgrLoadedOnce: false,
+
+    // 未归夹卡片（扫描不在任何收藏夹的已收藏卡）
+    orphanRoles: [],
+    orphanScannedOnce: false,
+    orphanScanning: false,
+    orphanQuery: '',
+    orphanSelectedIds: new Set(),
+    orphanFolderSearch: '',
+    orphanTargetFolderId: '',
+
+    // 云端更新状态
+    updateChecking: false,
+    updateAvailable: false,
+    updateDismissed: false,
+    latestVersion: '',
+    updateInstallUrl: '',
+    updateCheckedAt: 0,
+    updateError: '',
+
+    statusText: '准备就绪，请选择功能模块',
+    statusTone: 'info',
+    savedAt: 0,
+  };
+
+  let pauseResolvers = [];
+  const waitIfPaused = async () => {
+    while (state.paused && !state.stopRequested) {
+      await new Promise((r) => pauseResolvers.push(r));
+    }
+  };
+  function resumePausedWaiters() {
+    const list = pauseResolvers.splice(0);
+    list.forEach((fn) => fn());
+  }
+
+  let saveTimer = 0;
+  function scheduleSaveCache() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = 0;
+      void saveCacheNow();
+    }, 1500);
+  }
+
+  async function saveCacheNow() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    state.savedAt = Date.now();
+    await storeSet(storageKey('roles_v1'), {
+      savedAt: state.savedAt,
+      roles: state.roles,
+      silentMessage: state.silentMessage,
+    });
+    const authorsObj = Object.fromEntries(state.authorCache.entries());
+    await storeSet('cmh_author_cache_v1', authorsObj);
+    const scObj = Object.fromEntries(state.shareCodeCache.entries());
+    await storeSet(storageKey('share_codes_v1'), scObj);
+  }
+
+  async function loadCachedDataForAccount() {
+    try {
+      const rawAuthors = await storeGet('cmh_author_cache_v1', null);
+      const parsedAuthors = typeof rawAuthors === 'string' ? JSON.parse(rawAuthors) : rawAuthors;
+      if (parsedAuthors && typeof parsedAuthors === 'object') {
+        for (const [k, v] of Object.entries(parsedAuthors)) {
+          if (k && typeof v === 'string' && v) state.authorCache.set(k, v);
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const rawSc = await storeGet(storageKey('share_codes_v1'), null);
+      const parsedSc = typeof rawSc === 'string' ? JSON.parse(rawSc) : rawSc;
+      state.shareCodeCache.clear();
+      if (parsedSc && typeof parsedSc === 'object') {
+        for (const [k, v] of Object.entries(parsedSc)) {
+          if (k && typeof v === 'string' && v) state.shareCodeCache.set(k, v);
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const raw = await storeGet(storageKey('roles_v1'), null);
+      const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (data && Array.isArray(data.roles)) {
+        state.roles = data.roles;
+        state.savedAt = Number(data.savedAt || 0);
+        if (typeof data.silentMessage === 'string' && data.silentMessage.trim()) {
+          state.silentMessage = data.silentMessage;
+        }
+        if (state.roles.length) {
+          setStatus(`已恢复本地缓存：共 ${state.roles.length} 张角色卡`, 'ok');
+        }
+      } else {
+        state.roles = [];
+      }
+    } catch (_) {
+      state.roles = [];
+    }
+    renderAll();
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 7. 业务流程：全量扫描 / 增量更新 / 补扫待确认
+  // ══════════════════════════════════════════════════════
+  async function fetchSessionList(isFollowed, label) {
+    const found = new Map();
+    const seenSigs = new Set();
+    const pageSize = 20;
+    let pageParam = 'pageNum';
+
+    for (let page = 1; page <= 500; page++) {
+      if (state.stopRequested) break;
+      await waitIfPaused();
+      setStatus(`正在读取${label}第 ${page} 页（已获取 ${found.size} 张）...`);
+      setProgress(`阶段 1/2 · 扫描${label}`, Math.min(92, page * 4));
+
+      let data = await apiRequest(`/api/characters/query_session?${pageParam}=${page}&pageSize=${pageSize}&isFollowed=${isFollowed}`);
+      let rows = extractRowsFromPayload(data);
+      let hasMore = payloadHasMore(data, rows, page, pageSize);
+
+      if (!rows.length && hasMore) {
+        for (let retry = 0; retry < 2 && !rows.length; retry++) {
+          await sleep(400);
+          data = await apiRequest(`/api/characters/query_session?${pageParam}=${page}&pageSize=${pageSize}&isFollowed=${isFollowed}`);
+          rows = extractRowsFromPayload(data);
+          hasMore = payloadHasMore(data, rows, page, pageSize);
+        }
+      }
+
+      let normalized = rows
+        .map((r) => normalizeRoleItem(r, { forceFav: isFollowed === 'true', fromChatted: isFollowed === 'false' }))
+        .filter(Boolean);
+
+      let sig = normalized.map((x) => x.id).join('|');
+      if (sig && seenSigs.has(sig) && pageParam === 'pageNum') {
+        pageParam = 'page';
+        data = await apiRequest(`/api/characters/query_session?page=${page}&pageSize=${pageSize}&isFollowed=${isFollowed}`);
+        rows = extractRowsFromPayload(data);
+        hasMore = payloadHasMore(data, rows, page, pageSize);
+        normalized = rows
+          .map((r) => normalizeRoleItem(r, { forceFav: isFollowed === 'true', fromChatted: isFollowed === 'false' }))
+          .filter(Boolean);
+        sig = normalized.map((x) => x.id).join('|');
+      }
+
+      if (!normalized.length || (sig && seenSigs.has(sig))) break;
+      seenSigs.add(sig);
+
+      for (const item of normalized) {
+        const prev = found.get(item.id);
+        found.set(item.id, prev ? mergeRoleItem(prev, item) : item);
+      }
+
+      if (!hasMore || rows.length < pageSize) break;
+      await sleep(120);
+    }
+    return [...found.values()];
+  }
+
+  async function discoverMissingFromFolders(existingMap, priorMap) {
+    const extras = [];
+    try {
+      const folders = await requestFavoriteFolders();
+      for (const f of folders) {
+        if (state.stopRequested) break;
+        try {
+          const chars = await requestFolderCharacterItems(f.id);
+          for (const raw of chars) {
+            const norm = normalizeRoleItem(raw, { forceFav: true });
+            if (!norm || existingMap.has(norm.id)) continue;
+            const prior = priorMap.get(norm.id);
+            const item = prior ? mergeRoleItem(prior, norm) : norm;
+            existingMap.set(item.id, item);
+            extras.push(item);
+          }
+        } catch (_) {}
+        await sleep(80);
+      }
+    } catch (_) {}
+    return extras;
+  }
+
+  const authorInflight = new Map();
+  async function resolveAuthorName(authorId) {
+    const key = String(authorId || '').trim();
+    if (!key) return '';
+    if (state.authorCache.has(key)) return state.authorCache.get(key);
+    if (authorInflight.has(key)) return authorInflight.get(key);
+
+    const p = (async () => {
+      try {
+        const d = await apiRequest(`/api/users/profiles?userId=${encodeURIComponent(key)}`);
+        const prof = d?.data || d?.profile || d;
+        const name = String(
+          prof?.username || prof?.nickname || prof?.nickName || prof?.name || prof?.displayName || ''
+        ).trim();
+        if (name) {
+          state.authorCache.set(key, name);
+          return name;
+        }
+      } catch (_) {}
+      return '';
+    })().finally(() => authorInflight.delete(key));
+
+    authorInflight.set(key, p);
+    return p;
+  }
+
+  async function runDetailScanQueue(targets) {
+    if (!targets.length) return;
+    let concurrency = 3;
+    const maxConcurrency = 4;
+    let active = 0;
+    let minGap = 140;
+    let lastStart = 0;
+    let cooldownUntil = 0;
+    let rateStreak = 0;
+    let successStreak = 0;
+
+    const acquire = async () => {
+      for (;;) {
+        if (state.stopRequested) return false;
+        await waitIfPaused();
+        while (!state.stopRequested && Date.now() < cooldownUntil) {
+          const sec = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000));
+          setStatus(`触发接口频控，冷却 ${sec} 秒后自动继续...`, 'warn');
+          await sleep(Math.min(1000, cooldownUntil - Date.now()));
+        }
+        const now = Date.now();
+        if (active < concurrency && now - lastStart >= minGap) {
+          active++;
+          lastStart = now;
+          return true;
+        }
+        await sleep(50);
+      }
+    };
+
+    const inspectOne = async (role) => {
+      for (let attempt = 0; attempt < 3 && !state.stopRequested; attempt++) {
+        if (!(await acquire())) return false;
+        let held = true;
+        const release = () => { if (held) { held = false; active--; } };
+        try {
+          const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(role.id)}`);
+          release();
+          rateStreak = 0;
+          minGap = Math.max(120, Math.round(minGap * 0.94));
+          successStreak++;
+          if (successStreak >= 20 && concurrency < maxConcurrency) {
+            concurrency++;
+            successStreak = 0;
+          }
+
+          const d = data?.data || data?.character || data;
+          const looksValid = Boolean(d && typeof d === 'object' && !Array.isArray(d) && (d.id || d.characterId || d.name || d.characterName || d.creatorId));
+          const statusStr = String(d?.status ?? d?.state ?? '').toLowerCase();
+          const explicitlyDeleted = d?.isDeleted === true || d?.deleted === true || d?.isAvailable === false ||
+            /^(deleted|removed|offline|disabled|已删除|已下架)$/.test(statusStr);
+
+          if (!looksValid || explicitlyDeleted) {
+            role.linkStatus = 'deleted';
+          } else {
+            role.linkStatus = 'active';
+            const vis = extractVisibility(d);
+            if (vis !== '未知') role.visibility = vis;
+            const tags = extractTagsFromAny(d);
+            if (tags.length) role.tags = extractTagsFromAny({ tags: [...(role.tags || []), ...tags] });
+            const sc = extractShareCodeFromDetail(d);
+            if (sc) {
+              role.shareCode = sc;
+              state.shareCodeCache.set(role.id, sc);
+            }
+            const fav = extractFavoriteState(d);
+            if (fav !== null) {
+              role.isFav = fav;
+              role.favoriteKnown = true;
+            }
+            const nameFromDetail = String(d.name || d.characterName || '').trim();
+            if (nameFromDetail) role.name = nameFromDetail;
+            const avatar = String(d.avatarUrl || d.avatar || d.coverUrl || '').trim();
+            if (avatar) role.avatarUrl = avatar;
+
+            const auth = extractAuthorInfo(d);
+            if (auth.authorId) role.authorId = auth.authorId;
+            if (auth.authorName && auth.authorName !== role.name) role.authorName = auth.authorName;
+            if (!role.authorName && role.authorId) {
+              const fetchedName = await resolveAuthorName(role.authorId);
+              if (fetchedName && fetchedName !== role.name) role.authorName = fetchedName;
+            }
+          }
+          role.detailScanned = true;
+          role.detailError = '';
+          role.checkedAt = Date.now();
+          return true;
+        } catch (err) {
+          release();
+          const kind = classifyDetailError(err);
+          const msg = String(err?.message || err).slice(0, 160);
+          if (kind === 'deleted') {
+            role.linkStatus = 'deleted';
+            role.detailScanned = true;
+            role.detailError = '';
+            role.checkedAt = Date.now();
+            return true;
+          }
+          if (kind === 'expired') {
+            role.linkStatus = 'expired';
+            role.detailScanned = true;
+            role.detailError = '链接失效 / 503';
+            role.checkedAt = Date.now();
+            return true;
+          }
+          if (kind === 'ratelimit') {
+            rateStreak++;
+            successStreak = 0;
+            concurrency = Math.max(1, concurrency - 1);
+            minGap = Math.min(2000, Math.round(minGap * 1.6));
+            cooldownUntil = Math.max(cooldownUntil, Date.now() + Math.min(15000, 1500 * Math.pow(2, Math.min(4, rateStreak - 1))));
+            attempt--;
+            if (rateStreak > 10) {
+              role.detailError = '请求频繁，稍后可点击补扫';
+              return false;
+            }
+            continue;
+          }
+          if (kind === 'auth') {
+            role.detailError = '登录态异常，请刷新页面';
+            state.paused = true;
+            setStatus('检测到登录状态异常，已暂停。请在页面点开任意角色后点击「继续」', 'err');
+            renderControls();
+            await waitIfPaused();
+            scanStoredAuth();
+            continue;
+          }
+          role.detailError = msg;
+          await sleep(500 * (attempt + 1));
+        }
+      }
+      return false;
+    };
+
+    let cursor = 0;
+    let doneCount = 0;
+    let lastRender = 0;
+    const total = targets.length;
+
+    const worker = async () => {
+      while (!state.stopRequested && cursor < total) {
+        const item = targets[cursor++];
+        if (!item) continue;
+        await inspectOne(item);
+        doneCount++;
+        scheduleSaveCache();
+        const now = Date.now();
+        if (now - lastRender > 350 || doneCount === total) {
+          lastRender = now;
+          const pct = Math.round((doneCount / total) * 100);
+          setProgress(`阶段 2/2 · 检测链接与标签 (${doneCount}/${total})`, pct);
+          setStatus(`正在检测详情：${doneCount}/${total}（并发 ${concurrency}）`);
+          if (state.view === 'roles') {
+            renderStats();
+            renderMainList();
+          } else if (state.view === 'home') {
+            renderMainList();
+          }
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(maxConcurrency, total) }, () => worker()));
+  }
+
+  async function startRoleScan(mode = 'full') {
+    if (state.scanning) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录 Mufy 并点开任意角色页', 'err');
+      setStatus('未检测到登录凭证，请刷新页面或点开任意角色后重试', 'err');
+      return;
+    }
+
+    state.scanning = true;
+    state.paused = false;
+    state.stopRequested = false;
+    renderControls();
+
+    try {
+      const priorMap = new Map(state.roles.map((r) => [r.id, r]));
+
+      if (mode === 'pending') {
+        const pendingTargets = state.roles.filter((r) => !r.detailScanned || r.linkStatus === 'unknown');
+        if (!pendingTargets.length) {
+          showToast('没有待确认的角色卡', 'ok');
+          return;
+        }
+        setStatus(`准备补扫 ${pendingTargets.length} 张待确认角色卡...`);
+        await runDetailScanQueue(pendingTargets);
+      } else {
+        setProgress('阶段 1/2 · 拉取会话与收藏列表', 5);
+        const [chattedRows, favRows] = await Promise.all([
+          fetchSessionList('false', '聊过列表'),
+          fetchSessionList('true', '收藏列表'),
+        ]);
+        if (state.stopRequested) return;
+
+        const mergedMap = new Map();
+        for (const r of [...chattedRows, ...favRows]) {
+          const prev = mergedMap.get(r.id);
+          mergedMap.set(r.id, prev ? mergeRoleItem(prev, r) : r);
+        }
+
+        setStatus('正在核对收藏夹中的遗漏角色...');
+        await discoverMissingFromFolders(mergedMap, priorMap);
+
+        const nextList = [];
+        for (const [id, fresh] of mergedMap.entries()) {
+          const prior = priorMap.get(id);
+          if (mode === 'update' && prior && prior.detailScanned && prior.linkStatus !== 'unknown') {
+            const combined = mergeRoleItem(prior, fresh);
+            combined.isFav = fresh.isFav;
+            combined.favoriteKnown = fresh.favoriteKnown;
+            if (fresh.hasChatHistory) combined.hasChatHistory = true;
+            if (fresh.lastSessionId) combined.lastSessionId = fresh.lastSessionId;
+            combined.detailScanned = true;
+            nextList.push(combined);
+          } else {
+            const combined = prior ? mergeRoleItem(prior, fresh) : fresh;
+            combined.isFav = fresh.isFav;
+            combined.favoriteKnown = true;
+            combined.detailScanned = mode === 'update' ? Boolean(prior?.detailScanned && prior.linkStatus !== 'unknown') : false;
+            nextList.push(combined);
+          }
+        }
+
+        state.roles = nextList;
+        await saveCacheNow();
+        renderAll();
+
+        const toInspect = state.roles.filter((r) => !r.detailScanned);
+        if (toInspect.length) {
+          await runDetailScanQueue(toInspect);
+          if (!state.stopRequested) {
+            const retryTargets = state.roles.filter((r) => !r.detailScanned || r.linkStatus === 'unknown');
+            if (retryTargets.length > 0 && retryTargets.length < toInspect.length) {
+              setStatus(`自动复查剩余 ${retryTargets.length} 张待确认角色卡...`, 'warn');
+              await sleep(2000);
+              await runDetailScanQueue(retryTargets);
+            }
+          }
+        }
+      }
+
+      await saveCacheNow();
+      const pendingN = state.roles.filter((r) => !r.detailScanned || r.linkStatus === 'unknown').length;
+      setProgress(state.stopRequested ? '已手动停止' : '扫描完成', 100);
+      if (state.stopRequested) {
+        setStatus(`扫描已停止，已保留当前 ${state.roles.length} 张角色卡结果`, 'warn');
+      } else if (pendingN > 0) {
+        setStatus(`扫描完成（共 ${state.roles.length} 张），仍有 ${pendingN} 张待确认，可点「补扫待确认」`, 'warn');
+      } else {
+        setStatus(`扫描完成：共 ${state.roles.length} 张角色卡，状态与标签已更新`, 'ok');
+      }
+      showToast(`扫描结束，共 ${state.roles.length} 张角色卡`, pendingN ? 'warn' : 'ok');
+    } catch (err) {
+      setStatus(`扫描失败：${err?.message || err}`, 'err');
+      showToast(`扫描失败：${err?.message || err}`, 'err');
+    } finally {
+      state.scanning = false;
+      state.paused = false;
+      state.stopRequested = false;
+      resumePausedWaiters();
+      renderAll();
+    }
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 8. 当前页扫描与一键收藏（默认仅收藏不加收藏夹）
+  // ══════════════════════════════════════════════════════
+  function syncPageCaptureScope(scope = getPageScopeKey()) {
+    if (pageCaptureScopeKey === scope) return false;
+    pageCaptureScopeKey = scope;
+    state.pageRoles = [];
+    state.selectedPageIds.clear();
+    return true;
+  }
+
+  function mergeCapturedPageRows(rows) {
+    const knownMap = new Map(state.roles.map((r) => [r.id, r]));
+    const pageMap = new Map(state.pageRoles.map((r) => [r.id, r]));
+    for (const r of rows) {
+      const existing = pageMap.get(r.id);
+      const known = knownMap.get(r.id);
+      let merged = existing ? mergeRoleItem(existing, r) : r;
+      if (!merged.favoriteKnown && known?.favoriteKnown) {
+        merged.isFav = known.isFav;
+        merged.favoriteKnown = true;
+      }
+      pageMap.set(merged.id, merged);
+    }
+    state.pageRoles = [...pageMap.values()];
+    if (uiReady && (state.view === 'page' || state.view === 'home')) {
+      renderAll();
+    }
+  }
+
+  async function scanCurrentPageActive() {
+    if (state.pageBusy) return;
+    state.pageBusy = true;
+    renderAll();
+    try {
+      const u = new URL(W.location.href);
+      const found = [];
+
+      if (/^\/profile\/role/i.test(u.pathname) && u.searchParams.get('id')) {
+        const cid = u.searchParams.get('id');
+        setStatus('检测到作者主页，正在拉取该作者公开作品...');
+        const rows = await requestCreatorPublicCards(cid);
+        rows.forEach((item) => {
+          const norm = normalizeRoleItem(item, { ignoreFavoriteState: true });
+          if (norm) found.push(norm);
+        });
+      }
+
+      const currentRoleId = u.searchParams.get('roleId') || u.searchParams.get('characterId');
+      if (currentRoleId) {
+        try {
+          const detail = await apiRequest(`/api/characters/get?id=${encodeURIComponent(currentRoleId)}`);
+          const norm = normalizeRoleItem(detail?.data || detail?.character || detail, { id: currentRoleId });
+          if (norm) found.push(norm);
+        } catch (_) {}
+      }
+
+      const domIds = new Set();
+      document.querySelectorAll('a[href*="roleId="], a[href*="characterId="], [data-character-id], [data-role-id]').forEach((el) => {
+        const attrId = el.getAttribute('data-character-id') || el.getAttribute('data-role-id');
+        if (attrId) domIds.add(attrId.trim());
+        const href = el.getAttribute('href') || '';
+        const m = href.match(/[?&](?:roleId|characterId)=([^&#]+)/i);
+        if (m && m[1]) domIds.add(decodeURIComponent(m[1]));
+      });
+
+      const existingIds = new Set([...state.pageRoles.map((r) => r.id), ...found.map((r) => r.id)]);
+      for (const id of domIds) {
+        if (existingIds.has(id)) continue;
+        found.push({
+          id,
+          name: `角色 ${id.slice(0, 8)}`,
+          avatarUrl: '',
+          authorId: '',
+          authorName: '',
+          isFav: false,
+          favoriteKnown: false,
+          lastSessionId: '',
+          hasChatHistory: false,
+          linkStatus: 'unknown',
+          visibility: '未知',
+          tags: [],
+          totalChats: 0,
+          detailScanned: false,
+          detailError: '',
+          checkedAt: 0,
+        });
+      }
+
+      if (found.length) {
+        mergeCapturedPageRows(found);
+        showToast(`已捕获当前页 ${state.pageRoles.length} 张角色卡`, 'ok');
+        setStatus(`当前页已捕获 ${state.pageRoles.length} 张角色卡`, 'ok');
+      } else if (state.pageRoles.length) {
+        showToast(`当前页已自动捕获 ${state.pageRoles.length} 张角色卡（滚动页面会继续补充）`, 'ok');
+      } else {
+        showToast('当前页暂未发现角色卡，请刷新或滚动页面加载列表后再试', 'warn');
+        setStatus('当前页暂未捕获到角色卡，请滚动页面或刷新后重试', 'warn');
+      }
+    } catch (err) {
+      showToast(`扫描当前页失败：${err?.message || err}`, 'err');
+      setStatus(`扫描当前页失败：${err?.message || err}`, 'err');
+    } finally {
+      state.pageBusy = false;
+      renderAll();
+    }
+  }
+
+  async function verifyCurrentPageFavStatus() {
+    if (state.pageBusy || !state.pageRoles.length) return;
+    state.pageBusy = true;
+    renderAll();
+    let ok = 0;
+    try {
+      for (let i = 0; i < state.pageRoles.length; i++) {
+        const r = state.pageRoles[i];
+        setStatus(`核对当前页收藏状态：${i + 1}/${state.pageRoles.length} · ${r.name}`);
+        setProgress('核对收藏状态', Math.round(((i + 1) / state.pageRoles.length) * 100));
+        try {
+          const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(r.id)}`);
+          const d = data?.data || data?.character || data;
+          const fav = extractFavoriteState(d);
+          if (fav !== null) {
+            r.isFav = fav;
+            r.favoriteKnown = true;
+          }
+          const name = String(d?.name || d?.characterName || '').trim();
+          if (name) r.name = name;
+          const tags = extractTagsFromAny(d);
+          if (tags.length) r.tags = tags;
+          const auth = extractAuthorInfo(d);
+          if (auth.authorId) r.authorId = auth.authorId;
+          if (auth.authorName && auth.authorName !== r.name) r.authorName = auth.authorName;
+          if (!r.authorName && r.authorId) {
+            const an = await resolveAuthorName(r.authorId);
+            if (an) r.authorName = an;
+          }
+          r.linkStatus = 'active';
+          ok++;
+        } catch (_) {}
+        if (i < state.pageRoles.length - 1) await sleep(180);
+      }
+      setStatus(`已核对 ${ok}/${state.pageRoles.length} 张当前页角色状态`, 'ok');
+      showToast(`核对完成：${ok} 张角色状态已更新`, 'ok');
+    } finally {
+      state.pageBusy = false;
+      renderAll();
+    }
+  }
+
+  async function batchFavoritePageRoles() {
+    if (state.pageBusy) return;
+    const targets = getVisiblePageRoles().filter((r) => state.selectedPageIds.has(r.id) && !(r.favoriteKnown && r.isFav));
+    if (!targets.length) {
+      showToast('请先勾选未收藏的角色卡', 'warn');
+      return;
+    }
+    if (!W.confirm(`确定一键收藏已勾选的 ${targets.length} 张角色卡吗？\n（仅执行收藏，不会自动新增或加入收藏夹）`)) return;
+
+    state.pageBusy = true;
+    renderAll();
+    let success = 0;
+    let fail = 0;
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const r = targets[i];
+        setStatus(`正在收藏：${i + 1}/${targets.length} · ${r.name}`);
+        setProgress('批量收藏', Math.round(((i + 1) / targets.length) * 100));
+        try {
+          await requestFollowCharacter(r.id, true);
+          r.isFav = true;
+          r.favoriteKnown = true;
+          const existing = state.roles.find((x) => x.id === r.id);
+          if (existing) {
+            existing.isFav = true;
+            existing.favoriteKnown = true;
+          }
+          success++;
+        } catch (err) {
+          fail++;
+          if (classifyDetailError(err) === 'ratelimit') {
+            setStatus('触发频控，冷却 6 秒后继续...', 'warn');
+            await sleep(6000);
+          }
+        }
+        renderMainList();
+        if (i < targets.length - 1) await jitterSleep(700, 1200);
+      }
+      await saveCacheNow();
+      setStatus(`一键收藏完成（未加入收藏夹）：成功 ${success} 张${fail ? `，失败 ${fail} 张` : ''}`, fail ? 'warn' : 'ok');
+      showToast(`收藏完成：成功 ${success} 张${fail ? `，失败 ${fail} 张` : ''}`, fail ? 'warn' : 'ok');
+    } finally {
+      state.pageBusy = false;
+      renderAll();
+    }
+  }
+
+
+  async function batchFavoritePageAuthorGroup(authorKey, authorLabel) {
+    if (state.pageBusy) return;
+    const groupCards = getVisiblePageRoles().filter((r) => pageAuthorKey(r) === authorKey);
+    const targets = groupCards.filter((r) => !(r.favoriteKnown && r.isFav));
+    if (!targets.length) {
+      showToast(`作者「${authorLabel}」当前页角色均已收藏`, 'ok');
+      return;
+    }
+    if (!W.confirm(`确定一键收藏作者「${authorLabel}」在当前页的 ${targets.length} 张未收藏角色卡吗？\n（仅执行收藏，不会自动创建或加入收藏夹，已收藏的卡不会重复操作）`)) return;
+
+    state.pageBusy = true;
+    renderAll();
+    let success = 0;
+    let fail = 0;
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const r = targets[i];
+        setStatus(`正在收藏「${authorLabel}」(${i + 1}/${targets.length})：${r.name}`);
+        setProgress(`收藏作者作品 (${i + 1}/${targets.length})`, Math.round(((i + 1) / targets.length) * 100));
+        try {
+          await requestFollowCharacter(r.id, true);
+          r.isFav = true;
+          r.favoriteKnown = true;
+          const existing = state.roles.find((x) => x.id === r.id);
+          if (existing) {
+            existing.isFav = true;
+            existing.favoriteKnown = true;
+          }
+          success++;
+        } catch (err) {
+          fail++;
+          if (classifyDetailError(err) === 'ratelimit') {
+            setStatus('触发频控，冷却 6 秒后继续...', 'warn');
+            await sleep(6000);
+          }
+        }
+        renderMainList();
+        if (i < targets.length - 1) await jitterSleep(700, 1100);
+      }
+      await saveCacheNow();
+      setStatus(`作者「${authorLabel}」收藏完成（未加夹）：成功 ${success} 张${fail ? `，失败 ${fail} 张` : ''}`, fail ? 'warn' : 'ok');
+      showToast(`收藏完成：成功 ${success} 张${fail ? `，失败 ${fail} 张` : ''}`, fail ? 'warn' : 'ok');
+    } finally {
+      state.pageBusy = false;
+      renderAll();
+    }
+  }
+
+  function pageAuthorKey(r) {
+    if (r.authorId) return 'uid:' + r.authorId;
+    if (r.authorName) return 'name:' + r.authorName;
+    return 'unknown';
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 9. 收藏未聊：复查扫描 + 收藏夹筛选 + 一键静默扣1 (MUMU-1.5)
+  // ══════════════════════════════════════════════════════
+  function isRoleInvalid(r) {
+    return r.linkStatus === 'deleted' || r.linkStatus === 'expired';
+  }
+
+  function getFavUnchattedList() {
+    return state.roles.filter((r) => {
+      if (!r.isFav || isRoleInvalid(r) || r.hasChatHistory) return false;
+      if (state.folderFilterIds && !state.folderFilterIds.has(r.id)) return false;
+      return true;
+    });
+  }
+
+  async function recheckFavUnchatted() {
+    if (state.recheckingUnchatted || state.silentRunning) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+
+    state.recheckingUnchatted = true;
+    state.recheckStopRequested = false;
+    renderAll();
+
+    try {
+      setStatus('复查第 1 步：拉取最新会话列表核对聊天记录...');
+      const chattedRows = await fetchSessionList('false', '聊过列表');
+      const chattedIds = new Map(chattedRows.map((x) => [x.id, x]));
+
+      let markedChatted = 0;
+      for (const r of state.roles) {
+        const hit = chattedIds.get(r.id);
+        if (hit && (hit.lastSessionId || hit.hasChatHistory)) {
+          if (!r.hasChatHistory) markedChatted++;
+          r.hasChatHistory = true;
+          if (hit.lastSessionId) r.lastSessionId = hit.lastSessionId;
+        }
+      }
+
+      const candidates = getFavUnchattedList();
+      let markedInvalid = 0;
+      let markedUnfav = 0;
+      let verifiedOk = 0;
+
+      setStatus(`复查第 2 步：逐张校验 ${candidates.length} 张收藏未聊卡的状态与存档...`);
+      for (let i = 0; i < candidates.length; i++) {
+        if (state.recheckStopRequested) break;
+        const r = candidates[i];
+        setProgress(`复查收藏未聊 (${i + 1}/${candidates.length})`, Math.round(((i + 1) / Math.max(1, candidates.length)) * 100));
+        setStatus(`复查 ${i + 1}/${candidates.length} · ${r.name}`);
+
+        try {
+          const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(r.id)}`);
+          const d = data?.data || data?.character || data;
+          const fav = extractFavoriteState(d);
+          if (fav === false) {
+            r.isFav = false;
+            r.favoriteKnown = true;
+            markedUnfav++;
+            continue;
+          }
+          const tags = extractTagsFromAny(d);
+          if (tags.length) r.tags = extractTagsFromAny({ tags: [...(r.tags || []), ...tags] });
+          r.linkStatus = 'active';
+          r.detailScanned = true;
+
+          try {
+            const archives = await requestArchives(r.id);
+            if (archives && archives.length > 0) {
+              r.hasChatHistory = true;
+              const sid = realSessionId(archives[0]?.sourceSessionId || archives[0]?.sessionId);
+              if (sid) r.lastSessionId = sid;
+              markedChatted++;
+              continue;
+            }
+          } catch (_) {}
+
+          verifiedOk++;
+        } catch (err) {
+          const kind = classifyDetailError(err);
+          if (kind === 'deleted') {
+            r.linkStatus = 'deleted';
+            r.detailScanned = true;
+            markedInvalid++;
+          } else if (kind === 'expired') {
+            r.linkStatus = 'expired';
+            r.detailScanned = true;
+            markedInvalid++;
+          } else if (kind === 'ratelimit') {
+            setStatus('复查触发频控，冷却 5 秒后继续...', 'warn');
+            await sleep(5000);
+            i--;
+            continue;
+          }
+        }
+        if (i % 5 === 0 || i === candidates.length - 1) {
+          renderMainList();
+        }
+        await sleep(180);
+      }
+
+      await saveCacheNow();
+      const summary = `复查完成：确认未聊 ${verifiedOk} 张，筛出已聊 ${markedChatted} 张，失效/已删 ${markedInvalid} 张${markedUnfav ? `，已取消收藏 ${markedUnfav} 张` : ''}`;
+      setStatus(summary, 'ok');
+      showToast(summary, 'ok');
+    } catch (err) {
+      setStatus(`复查失败：${err?.message || err}`, 'err');
+      showToast(`复查失败：${err?.message || err}`, 'err');
+    } finally {
+      state.recheckingUnchatted = false;
+      state.recheckStopRequested = false;
+      renderAll();
+    }
+  }
+
+  async function runSilentKnockBatch() {
+    if (state.silentRunning || state.recheckingUnchatted) return;
+    const msg = String(state.silentMessage || 'hi').trim() || 'hi';
+    const visibleTargets = getFavUnchattedList().filter((r) => state.selectedRoleIds.has(r.id));
+    if (!visibleTargets.length) {
+      showToast('请先在「收藏未聊」列表中勾选需要扣 1 的角色卡', 'warn');
+      return;
+    }
+
+    const ok = W.confirm(
+      `即将使用 ${MUMU_MODEL.name} 模型（静默接口），向已勾选的 ${visibleTargets.length} 张「收藏未聊」角色发送：\n\n「${msg.slice(0, 120)}」\n\n` +
+      `· 不会跳转页面，后台逐张静默发送\n· 随机间隔 ${state.silentDelayMin}~${state.silentDelayMax} 秒\n· 随时可点击停止\n\n确认开始吗？`
+    );
+    if (!ok) return;
+
+    state.silentRunning = true;
+    state.silentStopRequested = false;
+    await saveCacheNow();
+    renderAll();
+
+    let success = 0;
+    let fail = 0;
+    let firstErr = '';
+
+    try {
+      for (let i = 0; i < visibleTargets.length; i++) {
+        if (state.silentStopRequested) break;
+        const r = visibleTargets[i];
+        setProgress(`静默扣1 (${i + 1}/${visibleTargets.length})`, Math.round(((i + 1) / visibleTargets.length) * 100));
+        setStatus(`正在使用 ${MUMU_MODEL.name} 发送 (${i + 1}/${visibleTargets.length})：${r.name}`);
+
+        try {
+          await sendSilentMessage(r, msg);
+          state.selectedRoleIds.delete(r.id);
+          success++;
+          scheduleSaveCache();
+        } catch (err) {
+          fail++;
+          const reason = String(err?.message || err);
+          if (!firstErr) firstErr = `${r.name}：${reason}`;
+          if (i === 0) {
+            setStatus(`首张发送失败，已自动停止：${reason}`, 'err');
+            showToast(`首张发送失败：${reason}`, 'err');
+            break;
+          }
+          if (/429|频繁|限流/i.test(reason)) {
+            setStatus('触发频控，休息 8 秒后继续...', 'warn');
+            await sleep(8000);
+          }
+        }
+
+        renderMainList();
+
+        if (i < visibleTargets.length - 1 && !state.silentStopRequested) {
+          const minMs = Math.max(500, Math.round(Number(state.silentDelayMin) * 1000));
+          const maxMs = Math.max(minMs, Math.round(Number(state.silentDelayMax) * 1000));
+          await jitterSleep(minMs, maxMs);
+        }
+      }
+
+      await saveCacheNow();
+      const stopped = state.silentStopRequested;
+      const tip = `${stopped ? '已停止' : '静默扣1完成'}：成功 ${success} 张，失败 ${fail} 张${firstErr ? `（${firstErr}）` : ''}`;
+      setStatus(tip, fail ? 'warn' : 'ok');
+      showToast(tip, fail ? 'warn' : 'ok');
+    } finally {
+      state.silentRunning = false;
+      state.silentStopRequested = false;
+      renderAll();
+    }
+  }
+
+
+
+  // 复查已失效卡片是否恢复（分享链接可能因平台规则或作者恢复重新可访问）
+  async function recheckInvalidCards() {
+    if (state.recheckingInvalid || state.scanning || state.quickArchiveBusy) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+
+    const targets = state.roles.filter((r) => {
+      if (state.invalidSubFilter === 'expired') return r.linkStatus === 'expired';
+      if (state.invalidSubFilter === 'deleted') return r.linkStatus === 'deleted';
+      return isRoleInvalid(r);
+    });
+    if (!targets.length) {
+      showToast('当前分类下没有需要复查的失效卡', 'warn');
+      return;
+    }
+
+    state.recheckingInvalid = true;
+    renderControls();
+    let recovered = 0;
+    let stillExpired = 0;
+    let stillDeleted = 0;
+
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const r = targets[i];
+        setProgress(`复查失效卡 (${i + 1}/${targets.length})`, Math.round(((i + 1) / targets.length) * 100));
+        setStatus(`正在复查 (${i + 1}/${targets.length})：${r.name}`);
+        try {
+          const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(r.id)}`);
+          const d = data?.data || data?.character || data;
+          const looksValid = Boolean(d && typeof d === 'object' && !Array.isArray(d) && (d.id || d.characterId || d.name || d.characterName || d.creatorId));
+          const statusStr = String(d?.status ?? d?.state ?? '').toLowerCase();
+          const explicitlyDeleted = d?.isDeleted === true || d?.deleted === true || d?.isAvailable === false ||
+            /^(deleted|removed|offline|disabled|已删除|已下架)$/.test(statusStr);
+          if (looksValid && !explicitlyDeleted) {
+            r.linkStatus = 'active';
+            r.detailError = '';
+            const vis = extractVisibility(d);
+            if (vis !== '未知') r.visibility = vis;
+            const tags = extractTagsFromAny(d);
+            if (tags.length) r.tags = extractTagsFromAny({ tags: [...(r.tags || []), ...tags] });
+            const nameFromDetail = String(d.name || d.characterName || '').trim();
+            if (nameFromDetail) r.name = nameFromDetail;
+            recovered++;
+          } else {
+            r.linkStatus = 'deleted';
+            stillDeleted++;
+          }
+          r.detailScanned = true;
+          r.checkedAt = Date.now();
+        } catch (err) {
+          const kind = classifyDetailError(err);
+          if (kind === 'expired') {
+            r.linkStatus = 'expired';
+            r.detailError = '分享已失效 / 503';
+            stillExpired++;
+          } else if (kind === 'deleted') {
+            r.linkStatus = 'deleted';
+            r.detailError = '';
+            stillDeleted++;
+          } else if (kind === 'ratelimit') {
+            setStatus('复查触发频控，冷却 5 秒后继续...', 'warn');
+            await sleep(5000);
+            i--;
+            continue;
+          }
+        }
+        if (i % 5 === 0 || i === targets.length - 1) {
+          renderStats();
+          renderMainList();
+        }
+        await sleep(160);
+      }
+
+      await saveCacheNow();
+      const summary = `复查完成：恢复正常 ${recovered} 张，仍分享失效 ${stillExpired} 张，仍已删除/下架 ${stillDeleted} 张`;
+      setStatus(summary, recovered ? 'ok' : 'info');
+      showToast(summary, recovered ? 'ok' : 'warn');
+    } catch (err) {
+      setStatus(`复查失败：${err?.message || err}`, 'err');
+      showToast(`复查失败：${err?.message || err}`, 'err');
+    } finally {
+      state.recheckingInvalid = false;
+      renderAll();
+    }
+  }
+
+  // 一键归入「有效卡」或「链接已失效」收藏夹（只加不删，绝不取消任何已有收藏）
+  async function quickArchiveByStatus(mode) {
+    if (state.quickArchiveBusy || state.scanning) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+
+    const isGood = mode === 'active';
+    const folderName = isGood ? '有效卡' : '链接已失效';
+    const targets = isGood
+      ? state.roles.filter((r) => r.linkStatus === 'active')
+      : (state.invalidSubFilter === 'deleted'
+        ? state.roles.filter((r) => r.linkStatus === 'deleted')
+        : state.roles.filter((r) => r.linkStatus === 'expired'));
+
+    if (!targets.length) {
+      showToast(isGood ? '当前没有已确认的有效卡，请先扫描全部角色' : '当前没有失效卡', 'warn');
+      return;
+    }
+
+    const needFollow = targets.filter((r) => !r.isFav);
+    const confirmText = isGood
+      ? `即将把 ${targets.length} 张有效卡归入「${folderName}」收藏夹：\n· 其中 ${needFollow.length} 张未收藏的会先自动收藏（已收藏的直接跳过，绝不取消收藏）\n· 若「${folderName}」不存在则自动新建，只加不删\n\n确认继续吗？`
+      : `即将把 ${targets.length} 张失效卡归入「${folderName}」收藏夹：\n· 仅加进收藏夹，绝不取消原收藏（防止以后恢复找不回）\n· 若「${folderName}」不存在则自动新建\n· 注：已被作者彻底删除的卡可能无法写入收藏夹，会自动跳过\n\n确认继续吗？`;
+
+    if (!W.confirm(confirmText)) return;
+
+    state.quickArchiveBusy = true;
+    renderAll();
+
+    try {
+      let followOk = 0;
+      const readyIds = [];
+
+      if (isGood && needFollow.length) {
+        setStatus(`正在先收藏 ${needFollow.length} 张未收藏的有效卡...`);
+        for (let i = 0; i < needFollow.length; i++) {
+          const r = needFollow[i];
+          setProgress(`自动收藏 (${i + 1}/${needFollow.length})`, Math.round(((i + 1) / needFollow.length) * 50));
+          try {
+            await requestFollowCharacter(r.id, true);
+            r.isFav = true;
+            r.favoriteKnown = true;
+            followOk++;
+          } catch (err) {
+            if (classifyDetailError(err) === 'ratelimit') {
+              setStatus('触发频控，冷却 6 秒后继续...', 'warn');
+              await sleep(6000);
+            }
+          }
+          await jitterSleep(700, 1100);
+        }
+      }
+
+      for (const r of targets) {
+        if (isGood ? r.isFav : true) readyIds.push(r.id);
+      }
+
+      if (!readyIds.length) {
+        showToast('没有可归夹的卡片', 'warn');
+        return;
+      }
+
+      setStatus(`正在查找或创建「${folderName}」收藏夹...`);
+      const folders = await requestFavoriteFolders();
+      state.orgFolders = folders;
+      let folder = folders.find((f) => String(f.name || '').trim() === folderName);
+      if (!folder) {
+        const created = await createFavoriteFolder(folderName);
+        folder = { id: created.id, name: folderName, characterCnt: 0 };
+        state.orgFolders.unshift(folder);
+      }
+
+      setStatus(`正在归入 ${readyIds.length} 张卡到「${folderName}」...`);
+      const res = await addCharsToFolderBatch(
+        folder.id,
+        readyIds,
+        (done, total) => setProgress(`归入「${folderName}」(${done}/${total})`, 50 + Math.round((done / total) * 50))
+      );
+
+      await saveCacheNow();
+      const summary = `完成「${folderName}」：新归入 ${res.added} 张${res.skipped ? `，已在夹内跳过 ${res.skipped} 张` : ''}${followOk ? `，新收藏 ${followOk} 张` : ''}${res.failed ? `，无法写入 ${res.failed} 张` : ''}`;
+      setStatus(summary, res.failed ? 'warn' : 'ok');
+      showToast(summary, res.failed ? 'warn' : 'ok');
+    } catch (err) {
+      setStatus(`一键归档失败：${err?.message || err}`, 'err');
+      showToast(`一键归档失败：${err?.message || err}`, 'err');
+    } finally {
+      state.quickArchiveBusy = false;
+      renderAll();
+    }
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 10. 收藏整理：手选作者归夹（按 UID 区分同名）& 按作者 UID 查卡
+  // ══════════════════════════════════════════════════════
+  async function refreshOrgFolders(silent = false) {
+    try {
+      const folders = await requestFavoriteFolders();
+      state.orgFolders = folders;
+      if (!silent) showToast(`已刷新 ${folders.length} 个收藏夹`, 'ok');
+    } catch (err) {
+      if (!silent) showToast(`读取收藏夹失败：${err?.message || err}`, 'err');
+    }
+  }
+
+  async function scanAuthorsForOrganize() {
+    if (state.orgBusy) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+
+    state.orgBusy = true;
+    renderAll();
+
+    try {
+      setStatus('正在拉取已收藏列表与收藏夹...');
+      setProgress('扫描作者列表', 10);
+
+      const [favRows, folders] = await Promise.all([
+        fetchSessionList('true', '收藏列表'),
+        requestFavoriteFolders(),
+      ]);
+      state.orgFolders = folders;
+
+      // 合并本地已知的 authorId / authorName，减少重复请求
+      const knownMap = new Map(state.roles.map((r) => [r.id, r]));
+      let targetChars = favRows.map((r) => {
+        const known = knownMap.get(r.id);
+        return known ? mergeRoleItem(known, r) : r;
+      });
+
+      // 如勾选“只显示不在任何收藏夹的卡”，遍历所有收藏夹过滤
+      if (state.orgOnlyOrphan && folders.length) {
+        const inAnyFolder = new Set();
+        for (let i = 0; i < folders.length; i++) {
+          const f = folders[i];
+          setStatus(`排查收藏夹内容 (${i + 1}/${folders.length})：${f.name || f.id}`);
+          setProgress('遍历收藏夹', 15 + Math.round(((i + 1) / folders.length) * 35));
+          try {
+            const items = await requestFolderCharacterItems(f.id);
+            items.forEach((c) => {
+              const cid = String(c?.characterId ?? c?.id ?? '').trim();
+              if (cid) inAnyFolder.add(cid);
+            });
+          } catch (_) {}
+          await sleep(90);
+        }
+        targetChars = targetChars.filter((c) => !inAnyFolder.has(c.id));
+      }
+
+      if (!targetChars.length) {
+        state.orgAuthorGroups = [];
+        state.orgSelectedAuthorKey = '';
+        state.orgPickSelectedCardIds.clear();
+        const msg = state.orgOnlyOrphan ? '所有已收藏的卡都已经在收藏夹里了' : '没有已收藏的角色卡';
+        setStatus(msg, 'ok');
+        showToast(msg, 'ok');
+        return;
+      }
+
+      // 仅对缺少 authorId 或 authorName 的卡请求详情补全
+      const needDetail = targetChars.filter((c) => !c.authorId);
+      for (let i = 0; i < needDetail.length; i++) {
+        const c = needDetail[i];
+        setStatus(`补全卡作者信息 (${i + 1}/${needDetail.length})：${c.name}`);
+        setProgress('识别作者 UID', 50 + Math.round(((i + 1) / needDetail.length) * 35));
+        try {
+          const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(c.id)}`);
+          const d = data?.data || data?.character || data;
+          const auth = extractAuthorInfo(d);
+          if (auth.authorId) c.authorId = auth.authorId;
+          if (auth.authorName && auth.authorName !== c.name) c.authorName = auth.authorName;
+          const tags = extractTagsFromAny(d);
+          if (tags.length) c.tags = extractTagsFromAny({ tags: [...(c.tags || []), ...tags] });
+          c.linkStatus = 'active';
+          c.detailScanned = true;
+          // 回写到全局角色缓存
+          const globalHit = knownMap.get(c.id);
+          if (globalHit) {
+            if (c.authorId) globalHit.authorId = c.authorId;
+            if (c.authorName) globalHit.authorName = c.authorName;
+          }
+        } catch (_) {}
+        await sleep(140);
+      }
+
+      // 补全缺失的作者名
+      const missingAuthorIds = [...new Set(targetChars.filter((c) => c.authorId && !c.authorName).map((c) => c.authorId))];
+      for (let i = 0; i < missingAuthorIds.length; i++) {
+        const aid = missingAuthorIds[i];
+        setStatus(`查询作者昵称 (${i + 1}/${missingAuthorIds.length})...`);
+        setProgress('查询作者名称', 85 + Math.round(((i + 1) / Math.max(1, missingAuthorIds.length)) * 15));
+        const name = await resolveAuthorName(aid);
+        if (name) {
+          targetChars.forEach((c) => {
+            if (c.authorId === aid && !c.authorName) c.authorName = name;
+          });
+          state.roles.forEach((r) => {
+            if (r.authorId === aid && !r.authorName) r.authorName = name;
+          });
+        }
+        await sleep(100);
+      }
+
+      // 严格按 authorId (UID) 分组，彻底区分同名作者
+      const groupMap = new Map();
+      for (const c of targetChars) {
+        const key = c.authorId ? c.authorId : '__unknown__';
+        if (!groupMap.has(key)) {
+          groupMap.set(key, {
+            key,
+            authorId: c.authorId || '',
+            authorName: c.authorName || (c.authorId ? `未命名作者` : '无法获取作者'),
+            isDupName: false,
+            chars: [],
+          });
+        }
+        const g = groupMap.get(key);
+        if (c.authorName && (g.authorName === '未命名作者' || g.authorName === '无法获取作者')) {
+          g.authorName = c.authorName;
+        }
+        g.chars.push(c);
+      }
+
+      // 统计同名作者数量，方便在下拉框高亮标注
+      const nameCount = new Map();
+      for (const g of groupMap.values()) {
+        if (!g.authorId) continue;
+        nameCount.set(g.authorName, (nameCount.get(g.authorName) || 0) + 1);
+      }
+      for (const g of groupMap.values()) {
+        g.isDupName = Boolean(g.authorId && (nameCount.get(g.authorName) || 0) > 1);
+      }
+
+      const sortedGroups = [...groupMap.values()].sort((a, b) => b.chars.length - a.chars.length);
+      state.orgAuthorGroups = sortedGroups;
+
+      // 保留或默认清空选中状态
+      if (!sortedGroups.some((g) => g.key === state.orgSelectedAuthorKey)) {
+        state.orgSelectedAuthorKey = '';
+        state.orgPickSelectedCardIds.clear();
+      } else {
+        const activeGroup = sortedGroups.find((g) => g.key === state.orgSelectedAuthorKey);
+        state.orgPickSelectedCardIds = new Set((activeGroup?.chars || []).map((c) => c.id));
+      }
+
+      await saveCacheNow();
+      const dupAuthorGroups = sortedGroups.filter((g) => g.isDupName).length;
+      setProgress('扫描作者完成', 100);
+      setStatus(
+        `已识别 ${sortedGroups.length} 位作者（按 UID 独立区分${dupAuthorGroups ? `，其中发现 ${dupAuthorGroups} 个同名作者组` : ''}），共 ${targetChars.length} 张卡`,
+        'ok'
+      );
+      showToast(`扫描完成：共 ${sortedGroups.length} 位作者`, 'ok');
+    } catch (err) {
+      setStatus(`扫描作者失败：${err?.message || err}`, 'err');
+      showToast(`扫描作者失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+      renderAll();
+    }
+  }
+
+  async function executePickAuthorAddToFolder() {
+    if (state.orgBusy) return;
+    const group = state.orgAuthorGroups.find((g) => g.key === state.orgSelectedAuthorKey);
+    if (!group) {
+      showToast('请先选择一位作者', 'warn');
+      return;
+    }
+    const selectedCards = group.chars.filter((c) => state.orgPickSelectedCardIds.has(c.id));
+    if (!selectedCards.length) {
+      showToast('请至少勾选 1 张要归夹的角色卡', 'warn');
+      return;
+    }
+
+    let targetVal = state.orgPickTargetFolderId;
+    if (!targetVal) {
+      showToast('请先选择目标收藏夹（或选择新建收藏夹）', 'warn');
+      return;
+    }
+
+    let folderId = targetVal;
+    let folderName = '';
+    let needCreate = false;
+
+    if (targetVal === '__new__') {
+      const defaultName = group.isDupName && group.authorId
+        ? `${group.authorName}_${group.authorId.slice(0, 6)}`
+        : group.authorName;
+      const input = W.prompt('请输入新收藏夹名称：', defaultName);
+      if (input === null) return;
+      folderName = input.trim();
+      if (!folderName) {
+        showToast('收藏夹名称不能为空', 'warn');
+        return;
+      }
+      needCreate = true;
+    } else {
+      const f = state.orgFolders.find((x) => String(x.id) === String(targetVal));
+      folderName = f ? f.name : `收藏夹 ${targetVal}`;
+    }
+
+    const uidTip = group.authorId ? ` [UID:${group.authorId.slice(0, 8)}]` : '';
+    const ok = W.confirm(
+      `确认将作者「${group.authorName}」${uidTip} 的 ${selectedCards.length} 张角色卡归入${needCreate ? `新建收藏夹「${folderName}」` : `收藏夹「${folderName}」`}吗？`
+    );
+    if (!ok) return;
+
+    state.orgBusy = true;
+    renderAll();
+    try {
+      if (needCreate) {
+        setStatus(`正在新建收藏夹「${folderName}」...`);
+        const created = await createFavoriteFolder(folderName);
+        folderId = String(created.id);
+        state.orgFolders.unshift({ id: created.id, name: folderName, characterCnt: 0 });
+        state.orgPickTargetFolderId = folderId;
+      }
+
+      setStatus(`正在将 ${selectedCards.length} 张卡归入「${folderName}」...`);
+      const res = await addCharsToFolderBatch(
+        folderId,
+        selectedCards.map((c) => c.id),
+        (done, total) => setProgress(`归夹进度 (${done}/${total})`, Math.round((done / total) * 100))
+      );
+
+      // 若当前勾选了“只显示未归夹”，归夹成功后从当前列表移除已归入的卡
+      if (state.orgOnlyOrphan && res.added + res.skipped > 0) {
+        const doneIds = new Set(selectedCards.map((c) => c.id));
+        group.chars = group.chars.filter((c) => !doneIds.has(c.id));
+        state.orgPickSelectedCardIds.clear();
+        if (!group.chars.length) {
+          state.orgAuthorGroups = state.orgAuthorGroups.filter((g) => g.key !== group.key);
+          state.orgSelectedAuthorKey = '';
+        }
+      }
+
+      await refreshOrgFolders(true);
+      const summary = `归夹完成「${folderName}」：新归入 ${res.added} 张${res.skipped ? `，已在夹内跳过 ${res.skipped} 张` : ''}${res.failed ? `，失败 ${res.failed} 张` : ''}`;
+      setStatus(summary, res.failed ? 'warn' : 'ok');
+      showToast(summary, res.failed ? 'warn' : 'ok');
+    } catch (err) {
+      setStatus(`归夹失败：${err?.message || err}`, 'err');
+      showToast(`归夹失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+      renderAll();
+    }
+  }
+
+  async function lookupAuthorByUid(uidOverride = '') {
+    const cid = String(uidOverride || state.orgUidInput || '').trim();
+    if (!cid) {
+      showToast('请输入或粘贴作者 UID (creatorId)', 'warn');
+      return;
+    }
+    state.orgUidInput = cid;
+    if (state.orgBusy) return;
+
+    state.orgBusy = true;
+    renderAll();
+    try {
+      setStatus(`正在查询作者 UID：${cid.slice(0, 12)}...`);
+      setProgress('按 UID 查卡', 25);
+
+      const [rawCards, favList, chatList, authorName, folders] = await Promise.all([
+        requestCreatorPublicCards(cid),
+        fetchSessionList('true', '收藏列表'),
+        fetchSessionList('false', '聊过列表'),
+        resolveAuthorName(cid),
+        state.orgFolders.length ? Promise.resolve(state.orgFolders) : requestFavoriteFolders(),
+      ]);
+
+      state.orgFolders = folders;
+      const favSet = new Set(favList.map((x) => x.id));
+      const chatSet = new Set(chatList.map((x) => x.id));
+
+      const cards = rawCards.map((raw) => {
+        const norm = normalizeRoleItem(raw);
+        if (!norm) return null;
+        return {
+          ...norm,
+          isFollowed: favSet.has(norm.id),
+          isChatted: chatSet.has(norm.id),
+        };
+      }).filter(Boolean);
+
+      state.orgUidAuthorName = authorName || (cards[0]?.authorName) || '未知作者';
+      state.orgUidCards = cards;
+
+      const favN = cards.filter((c) => c.isFollowed).length;
+      const chatOnlyN = cards.filter((c) => c.isChatted && !c.isFollowed).length;
+
+      // 默认全选全部公开卡，目标夹默认不归夹（仅收藏）
+      state.orgUidSelectedIds = new Set(cards.map((c) => c.id));
+      state.orgUidTargetFolderId = '';
+
+      setProgress('查询完成', 100);
+      setStatus(`找到作者「${state.orgUidAuthorName}」共 ${cards.length} 张公开卡（已收藏 ${favN}，聊过未藏 ${chatOnlyN}）`, 'ok');
+      showToast(`查到 ${cards.length} 张公开卡`, 'ok');
+    } catch (err) {
+      state.orgUidCards = [];
+      state.orgUidSelectedIds.clear();
+      setStatus(`按 UID 查找失败：${err?.message || err}`, 'err');
+      showToast(`查找失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+      renderAll();
+    }
+  }
+
+  function getVisibleUidCards() {
+    return state.orgUidCards;
+  }
+
+  function extractRoleIdFromInput(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const m = s.match(/[?&](?:roleId|characterId|id)=([0-9a-f-]{8,})/i);
+    if (m && m[1]) return m[1].trim();
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) return s;
+    return '';
+  }
+
+  function getSingleSearchMatches() {
+    const q = String(state.orgSingleQuery || '').trim();
+    const map = new Map();
+    for (const r of state.orgSingleRemoteResults) {
+      map.set(r.id, r);
+    }
+    if (q) {
+      for (const r of state.roles) {
+        if (matchesSearch(r, q) && !map.has(r.id)) map.set(r.id, r);
+      }
+      for (const r of state.pageRoles) {
+        if (matchesSearch(r, q) && !map.has(r.id)) map.set(r.id, r);
+      }
+    } else {
+      for (const r of state.roles.slice(0, 30)) {
+        if (!map.has(r.id)) map.set(r.id, r);
+      }
+    }
+    return [...map.values()];
+  }
+
+  async function lookupSingleCardByIdOrUrl() {
+    const raw = String(state.orgSingleQuery || '').trim();
+    const cid = extractRoleIdFromInput(raw);
+    if (!cid) {
+      showToast('请输入角色名关键词搜索，或粘贴完整角色链接 / UUID 点查单卡', 'warn');
+      return;
+    }
+    if (state.orgBusy) return;
+    state.orgBusy = true;
+    renderAll();
+    try {
+      setStatus(`正在查询角色 ID：${cid.slice(0, 12)}...`);
+      const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(cid)}`);
+      const d = data?.data || data?.character || data;
+      const norm = normalizeRoleItem(d, { id: cid });
+      if (!norm) throw new Error('未返回有效角色信息');
+      if (!norm.authorName && norm.authorId) {
+        const an = await resolveAuthorName(norm.authorId);
+        if (an) norm.authorName = an;
+      }
+      norm.linkStatus = 'active';
+      norm.detailScanned = true;
+      state.orgSingleRemoteResults = [norm, ...state.orgSingleRemoteResults.filter((x) => x.id !== norm.id)];
+      state.orgSingleSelectedIds.add(norm.id);
+      if (!state.orgFolders.length) await refreshOrgFolders(true);
+      setStatus(`已查到角色「${norm.name}」并自动勾选`, 'ok');
+      showToast(`已查到「${norm.name}」`, 'ok');
+    } catch (err) {
+      setStatus(`单卡查询失败：${err?.message || err}`, 'err');
+      showToast(`单卡查询失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+      renderAll();
+    }
+  }
+
+  async function executeSingleCardsAddToFolder() {
+    if (state.orgBusy) return;
+    const pool = getSingleSearchMatches();
+    const targets = pool.filter((c) => state.orgSingleSelectedIds.has(c.id));
+    if (!targets.length) {
+      showToast('请先搜索并勾选至少 1 张角色卡', 'warn');
+      return;
+    }
+    let targetVal = state.orgSingleTargetFolderId;
+    if (!targetVal) {
+      showToast('请先选择目标收藏夹（或选择新建收藏夹）', 'warn');
+      return;
+    }
+
+    let folderId = targetVal;
+    let folderName = '';
+    let needCreate = false;
+
+    if (targetVal === '__new__') {
+      const input = W.prompt('请输入新收藏夹名称：', targets[0]?.authorName || '新建夹');
+      if (input === null) return;
+      folderName = input.trim();
+      if (!folderName) {
+        showToast('收藏夹名称不能为空', 'warn');
+        return;
+      }
+      needCreate = true;
+    } else {
+      const f = state.orgFolders.find((x) => String(x.id) === String(targetVal));
+      folderName = f ? f.name : `收藏夹 ${targetVal}`;
+    }
+
+    const needFollow = targets.filter((c) => !(c.favoriteKnown && c.isFav));
+    const ok = W.confirm(
+      `确定将已勾选的 ${targets.length} 张角色卡加入${needCreate ? `新建夹「${folderName}」` : `「${folderName}」`}吗？
+` +
+      `· 未收藏的 ${needFollow.length} 张会先自动收藏（已收藏的绝不取消）
+· 夹内已有的卡会自动跳过，不会覆盖原有卡片`
+    );
+    if (!ok) return;
+
+    state.orgBusy = true;
+    renderAll();
+    try {
+      if (needCreate) {
+        setStatus(`正在新建收藏夹「${folderName}」...`);
+        const created = await createFavoriteFolder(folderName);
+        folderId = String(created.id);
+        state.orgFolders.unshift({ id: created.id, name: folderName, characterCnt: 0 });
+        state.orgSingleTargetFolderId = folderId;
+      }
+
+      let followOk = 0;
+      const readyIds = [];
+      for (let i = 0; i < targets.length; i++) {
+        const c = targets[i];
+        if (c.favoriteKnown && c.isFav) {
+          readyIds.push(c.id);
+          continue;
+        }
+        setStatus(`先收藏 (${i + 1}/${targets.length})：${c.name}`);
+        try {
+          await requestFollowCharacter(c.id, true);
+          c.isFav = true;
+          c.favoriteKnown = true;
+          const hit = state.roles.find((x) => x.id === c.id);
+          if (hit) { hit.isFav = true; hit.favoriteKnown = true; }
+          followOk++;
+          readyIds.push(c.id);
+        } catch (_) {}
+        await jitterSleep(600, 1000);
+      }
+
+      setStatus(`正在加入「${folderName}」...`);
+      const res = await addCharsToFolderBatch(
+        folderId,
+        readyIds,
+        (done, total) => setProgress(`加入收藏夹 (${done}/${total})`, Math.round((done / total) * 100))
+      );
+      await refreshOrgFolders(true);
+      await saveCacheNow();
+      const summary = `已加入「${folderName}」：新增 ${res.added} 张${res.skipped ? `，夹内已有跳过 ${res.skipped} 张` : ''}${followOk ? `，新收藏 ${followOk} 张` : ''}`;
+      setStatus(summary, res.failed ? 'warn' : 'ok');
+      showToast(summary, res.failed ? 'warn' : 'ok');
+    } catch (err) {
+      setStatus(`加入收藏夹失败：${err?.message || err}`, 'err');
+      showToast(`加入收藏夹失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+      renderAll();
+    }
+  }
+
+
+  async function loadFolderManagerData() {
+    if (state.folderMgrLoading) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+    state.folderMgrLoading = true;
+    state.folderMgrLoadedOnce = true;
+    renderFolderMgrListOnly();
+    try {
+      setStatus('正在读取收藏夹列表...');
+      const folders = await requestFavoriteFolders();
+      state.orgFolders = folders;
+      state.folderMgrMembers = new Map();
+      renderFolderMgrListOnly();
+
+      let cursor = 0;
+      let done = 0;
+      const total = folders.length;
+      const worker = async () => {
+        while (cursor < total) {
+          const f = folders[cursor++];
+          const fid = String(f.id);
+          try {
+            const rawItems = await requestFolderCharacterItems(f.id);
+            const chars = rawItems.map((item) => {
+              const id = String(item?.characterId ?? item?.character?.id ?? item?.id ?? '').trim();
+              const name = String(item?.characterName ?? item?.name ?? item?.character?.name ?? '未命名角色').trim() || '未命名角色';
+              return id ? { id, name } : null;
+            }).filter(Boolean);
+            state.folderMgrMembers.set(fid, chars);
+          } catch (e) {
+            state.folderMgrMembers.set(fid, { error: String(e?.message || e) });
+          }
+          done++;
+          setProgress(`读取收藏夹内容 (${done}/${total})`, Math.round((done / Math.max(1, total)) * 100));
+          renderFolderMgrListOnly();
+          await sleep(60);
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      setStatus(`收藏夹读取完成：共 ${folders.length} 个收藏夹`, 'ok');
+    } catch (err) {
+      setStatus(`读取收藏夹失败：${err?.message || err}`, 'err');
+      showToast(`读取收藏夹失败：${err?.message || err}`, 'err');
+    } finally {
+      state.folderMgrLoading = false;
+      renderFolderMgrListOnly();
+    }
+  }
+
+  async function createFolderFromManager() {
+    if (state.orgBusy) return;
+    const name = String(state.folderMgrNewName || '').trim();
+    if (!name) {
+      showToast('请先输入新收藏夹名称', 'warn');
+      return;
+    }
+    if (state.orgFolders.some((f) => String(f.name || '').trim() === name)) {
+      showToast(`已存在同名收藏夹「${name}」`, 'warn');
+      return;
+    }
+    state.orgBusy = true;
+    try {
+      setStatus(`正在新增收藏夹「${name}」...`);
+      const created = await createFavoriteFolder(name);
+      const newFolder = { id: created.id, name, characterCnt: 0 };
+      state.orgFolders.unshift(newFolder);
+      state.folderMgrMembers.set(String(created.id), []);
+      state.folderMgrNewName = '';
+      const inputEl = listEl?.querySelector('#fm-new-name');
+      if (inputEl) inputEl.value = '';
+      setStatus(`已新增收藏夹「${name}」`, 'ok');
+      showToast(`已新增收藏夹「${name}」`, 'ok');
+      renderFolderMgrListOnly();
+    } catch (err) {
+      setStatus(`新增收藏夹失败：${err?.message || err}`, 'err');
+      showToast(`新增失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+    }
+  }
+
+  async function deleteFolderFromManager(folder) {
+    if (!folder || state.orgBusy) return;
+    const fid = String(folder.id);
+    const label = String(folder.name || `收藏夹 ${fid}`);
+    const members = state.folderMgrMembers.get(fid);
+    const count = Array.isArray(members) ? members.length : (folder.characterCnt ?? null);
+
+    if (!W.confirm(
+      `确定删除收藏夹「${label}」吗？${count !== null ? `\n里面当前有 ${count} 张角色卡。` : ''}\n\n` +
+      `· 只删除这个收藏夹分组本身，角色卡仍保留在你的 Mufy 收藏里，绝不取消收藏。\n· 此操作会真实修改网站数据，无法撤销。`
+    )) return;
+    if (!W.confirm(`再次确认：删除收藏夹「${label}」？`)) return;
+
+    state.orgBusy = true;
+    try {
+      setStatus(`正在删除收藏夹「${label}」...`);
+      await deleteFavoriteFolderApi(folder.id);
+      state.orgFolders = state.orgFolders.filter((f) => String(f.id) !== fid);
+      state.folderMgrMembers.delete(fid);
+      state.folderMgrExpanded.delete(fid);
+      setStatus(`已删除收藏夹「${label}」（角色收藏未受影响）`, 'ok');
+      showToast(`已删除收藏夹「${label}」`, 'ok');
+      renderFolderMgrListOnly();
+    } catch (err) {
+      setStatus(`删除收藏夹失败：${err?.message || err}`, 'err');
+      showToast(`删除失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+    }
+  }
+
+
+  async function scanOrphanRoles() {
+    if (state.orphanScanning || state.orgBusy) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+    state.orphanScanning = true;
+    state.orphanScannedOnce = true;
+    renderAll();
+
+    try {
+      setStatus('正在拉取已收藏列表与全部收藏夹...');
+      setProgress('扫描未归夹卡片', 10);
+      const [favRows, folders] = await Promise.all([
+        fetchSessionList('true', '收藏列表'),
+        requestFavoriteFolders(),
+      ]);
+      state.orgFolders = folders;
+
+      const inAnyFolder = new Set();
+      let cursor = 0;
+      let done = 0;
+      const total = folders.length;
+      const worker = async () => {
+        while (cursor < total) {
+          const f = folders[cursor++];
+          try {
+            const items = await requestFolderCharacterItems(f.id);
+            items.forEach((c) => {
+              const cid = String(c?.characterId ?? c?.character?.id ?? c?.id ?? '').trim();
+              if (cid) inAnyFolder.add(cid);
+            });
+          } catch (_) {}
+          done++;
+          setProgress(`排查收藏夹 (${done}/${total})`, 15 + Math.round((done / Math.max(1, total)) * 65));
+          setStatus(`排查收藏夹 (${done}/${total})：${f.name || f.id}`);
+          await sleep(70);
+        }
+      };
+      if (total) await Promise.all([worker(), worker(), worker()]);
+
+      const knownMap = new Map(state.roles.map((r) => [r.id, r]));
+      const orphans = favRows
+        .filter((r) => !inAnyFolder.has(r.id))
+        .map((r) => {
+          const known = knownMap.get(r.id);
+          return known ? mergeRoleItem(known, r) : r;
+        });
+
+      // 补全缺失作者名/标签的未归夹卡（仅针对尚未有 authorId 或 tags 的）
+      const needInfo = orphans.filter((c) => !c.authorId && !c.detailScanned);
+      for (let i = 0; i < needInfo.length; i++) {
+        const c = needInfo[i];
+        setProgress(`补全卡片信息 (${i + 1}/${needInfo.length})`, 80 + Math.round(((i + 1) / needInfo.length) * 20));
+        setStatus(`补全卡片作者与标签 (${i + 1}/${needInfo.length})：${c.name}`);
+        try {
+          const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(c.id)}`);
+          const d = data?.data || data?.character || data;
+          const auth = extractAuthorInfo(d);
+          if (auth.authorId) c.authorId = auth.authorId;
+          if (auth.authorName && auth.authorName !== c.name) c.authorName = auth.authorName;
+          if (!c.authorName && c.authorId) {
+            const an = await resolveAuthorName(c.authorId);
+            if (an) c.authorName = an;
+          }
+          const tags = extractTagsFromAny(d);
+          if (tags.length) c.tags = extractTagsFromAny({ tags: [...(c.tags || []), ...tags] });
+          c.linkStatus = 'active';
+          c.detailScanned = true;
+        } catch (err) {
+          const kind = classifyDetailError(err);
+          if (kind === 'expired' || kind === 'deleted') {
+            c.linkStatus = kind;
+            c.detailScanned = true;
+          }
+        }
+        await sleep(120);
+      }
+
+      state.orphanRoles = orphans;
+      state.orphanSelectedIds = new Set();
+      setProgress('扫描完成', 100);
+      const summary = orphans.length
+        ? `扫描完成：共发现 ${orphans.length} 张不在任何收藏夹里的已收藏卡`
+        : '所有已收藏的角色卡都已在收藏夹中啦！';
+      setStatus(summary, 'ok');
+      showToast(summary, 'ok');
+    } catch (err) {
+      setStatus(`扫描未归夹卡片失败：${err?.message || err}`, 'err');
+      showToast(`扫描失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orphanScanning = false;
+      renderAll();
+    }
+  }
+
+  async function executeOrphanAddToFolder() {
+    if (state.orgBusy || state.orphanScanning) return;
+    const targets = state.orphanRoles.filter((c) => state.orphanSelectedIds.has(c.id));
+    if (!targets.length) {
+      showToast('请先勾选要归夹的角色卡', 'warn');
+      return;
+    }
+    let targetVal = state.orphanTargetFolderId;
+    if (!targetVal) {
+      showToast('请先选择目标收藏夹（或选择新建收藏夹）', 'warn');
+      return;
+    }
+
+    let folderId = targetVal;
+    let folderName = '';
+    let needCreate = false;
+
+    if (targetVal === '__new__') {
+      const input = W.prompt('请输入新收藏夹名称：', targets[0]?.authorName || '新建夹');
+      if (input === null) return;
+      folderName = input.trim();
+      if (!folderName) {
+        showToast('收藏夹名称不能为空', 'warn');
+        return;
+      }
+      needCreate = true;
+    } else {
+      const f = state.orgFolders.find((x) => String(x.id) === String(targetVal));
+      folderName = f ? f.name : `收藏夹 ${targetVal}`;
+    }
+
+    if (!W.confirm(`确定将选中的 ${targets.length} 张未归夹角色卡加入${needCreate ? `新建夹「${folderName}」` : `「${folderName}」`}吗？\n（只追加，绝不移除夹内原卡或取消原收藏）`)) return;
+
+    state.orgBusy = true;
+    renderAll();
+    try {
+      if (needCreate) {
+        setStatus(`正在新建收藏夹「${folderName}」...`);
+        const created = await createFavoriteFolder(folderName);
+        folderId = String(created.id);
+        state.orgFolders.unshift({ id: created.id, name: folderName, characterCnt: 0 });
+        state.orphanTargetFolderId = folderId;
+      }
+
+      setStatus(`正在归入 ${targets.length} 张卡到「${folderName}」...`);
+      const res = await addCharsToFolderBatch(
+        folderId,
+        targets.map((c) => c.id),
+        (done, total) => setProgress(`归夹进度 (${done}/${total})`, Math.round((done / total) * 100))
+      );
+
+      if (res.added + res.skipped > 0) {
+        const movedIds = new Set(targets.map((c) => c.id));
+        state.orphanRoles = state.orphanRoles.filter((c) => !movedIds.has(c.id));
+        movedIds.forEach((id) => state.orphanSelectedIds.delete(id));
+      }
+      await refreshOrgFolders(true);
+      const summary = `已归入「${folderName}」：新增 ${res.added} 张${res.skipped ? `，夹内已有跳过 ${res.skipped} 张` : ''}${res.failed ? `，失败 ${res.failed} 张` : ''}`;
+      setStatus(summary, res.failed ? 'warn' : 'ok');
+      showToast(summary, res.failed ? 'warn' : 'ok');
+    } catch (err) {
+      setStatus(`归夹失败：${err?.message || err}`, 'err');
+      showToast(`归夹失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+      renderAll();
+    }
+  }
+
+  async function executeUidAction() {
+    if (state.orgBusy) return;
+    const targets = state.orgUidCards.filter((c) => state.orgUidSelectedIds.has(c.id));
+    if (!targets.length) {
+      showToast('请先勾选要处理的角色卡', 'warn');
+      return;
+    }
+
+    let targetVal = state.orgUidTargetFolderId; // '' = 默认仅收藏不归夹
+    let folderId = targetVal;
+    let folderName = '';
+    let needCreate = false;
+
+    if (targetVal === '__new__') {
+      const input = W.prompt('请输入新收藏夹名称：', state.orgUidAuthorName || '新建夹');
+      if (input === null) return;
+      folderName = input.trim();
+      if (!folderName) {
+        showToast('收藏夹名称不能为空', 'warn');
+        return;
+      }
+      needCreate = true;
+    } else if (targetVal) {
+      const f = state.orgFolders.find((x) => String(x.id) === String(targetVal));
+      folderName = f ? f.name : `收藏夹 ${targetVal}`;
+    }
+
+    const needFollow = targets.filter((c) => !c.isFollowed);
+    const confirmMsg = folderId
+      ? `将处理选中的 ${targets.length} 张卡：\n① 仅收藏其中未收藏的 ${needFollow.length} 张（已收藏的直接跳过，绝不取消收藏）\n② 归入${needCreate ? `新建夹「${folderName}」` : `「${folderName}」`}（只追加尚未在夹内的卡，绝不移除夹内原有卡片）\n\n确认继续？`
+      : `仅收藏其中未收藏的 ${needFollow.length} 张卡（已收藏的直接跳过，默认不加入任何收藏夹）。\n\n确认继续？`;
+
+    if (!folderId && !needFollow.length) {
+      showToast('选中的卡都已收藏，且当前未选择目标收藏夹', 'warn');
+      return;
+    }
+    if (!W.confirm(confirmMsg)) return;
+
+    state.orgBusy = true;
+    renderAll();
+    try {
+      if (needCreate) {
+        setStatus(`正在新建收藏夹「${folderName}」...`);
+        const created = await createFavoriteFolder(folderName);
+        folderId = String(created.id);
+        state.orgFolders.unshift({ id: created.id, name: folderName, characterCnt: 0 });
+        state.orgUidTargetFolderId = folderId;
+      }
+
+      let followOk = 0;
+      let followFail = 0;
+      const readyForFolder = [];
+
+      for (let i = 0; i < targets.length; i++) {
+        const c = targets[i];
+        if (c.isFollowed) {
+          readyForFolder.push(c.id);
+          continue;
+        }
+        setStatus(`正在收藏 (${i + 1}/${targets.length})：${c.name}`);
+        setProgress('收藏角色', Math.round(((i + 1) / targets.length) * 100));
+        try {
+          await requestFollowCharacter(c.id, true);
+          c.isFollowed = true;
+          c.isFav = true;
+          c.favoriteKnown = true;
+          followOk++;
+          readyForFolder.push(c.id);
+        } catch (err) {
+          followFail++;
+          if (classifyDetailError(err) === 'ratelimit') {
+            setStatus('触发频控，冷却 6 秒后继续...', 'warn');
+            await sleep(6000);
+          }
+        }
+        await jitterSleep(700, 1100);
+      }
+
+      let folderSummary = '';
+      if (folderId && readyForFolder.length) {
+        setStatus(`正在归入「${folderName}」...`);
+        const res = await addCharsToFolderBatch(
+          folderId,
+          readyForFolder,
+          (done, total) => setProgress(`归夹 (${done}/${total})`, Math.round((done / total) * 100))
+        );
+        folderSummary = `；归入「${folderName}」${res.added} 张${res.skipped ? `（跳过已有 ${res.skipped} 张）` : ''}`;
+        await refreshOrgFolders(true);
+      }
+
+      const finalMsg = `执行完成：新收藏 ${followOk} 张${followFail ? `，失败 ${followFail} 张` : ''}${folderSummary || '（未加入收藏夹）'}`;
+      setStatus(finalMsg, followFail ? 'warn' : 'ok');
+      showToast(finalMsg, followFail ? 'warn' : 'ok');
+    } catch (err) {
+      setStatus(`执行失败：${err?.message || err}`, 'err');
+      showToast(`执行失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+      renderAll();
+    }
+  }
+
+  function jumpToAuthorUidLookup(authorId) {
+    if (!authorId) return;
+    state.view = 'organize';
+    state.orgSubTab = 'uid';
+    state.orgUidInput = authorId;
+    renderAll();
+    void lookupAuthorByUid(authorId);
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 11. 筛选与 Excel 导出
+  // ══════════════════════════════════════════════════════
+  function getStatusLabel(r) {
+    if (r.linkStatus === 'active') return '正常';
+    if (r.linkStatus === 'expired') return '分享已失效';
+    if (r.linkStatus === 'deleted') return '已删除/下架';
+    return '待确认';
+  }
+
+  function getRoleUrl(r) {
+    return `${ORIGIN}/chat?roleId=${encodeURIComponent(r.id)}`;
+  }
+
+  function getSessionUrl(r) {
+    const sid = realSessionId(r.lastSessionId);
+    return sid
+      ? `${ORIGIN}/chat?roleId=${encodeURIComponent(r.id)}&sessionId=${encodeURIComponent(sid)}`
+      : getRoleUrl(r);
+  }
+
+  function matchesSearch(role, rawQuery) {
+    const q = String(rawQuery || '').trim().toLocaleLowerCase('zh-CN');
+    if (!q) return true;
+    const tagsLower = (role.tags || []).map((t) => String(t).toLocaleLowerCase('zh-CN'));
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const mustTags = tokens.filter((t) => t.startsWith('#') && t.length > 1).map((t) => t.slice(1));
+    const banTags = tokens.filter((t) => t.startsWith('-#') && t.length > 2).map((t) => t.slice(2));
+
+    if (mustTags.some((mt) => !tagsLower.some((t) => t.includes(mt)))) return false;
+    if (banTags.some((bt) => tagsLower.some((t) => t.includes(bt)))) return false;
+
+    const textTerms = tokens.filter((t) => !t.startsWith('#') && !t.startsWith('-#'));
+    if (!textTerms.length) return true;
+
+    const hay = `${role.name} ${role.authorName} ${role.authorId} ${role.id} ${tagsLower.join(' ')} ${getStatusLabel(role)} ${role.visibility}`.toLocaleLowerCase('zh-CN');
+    return textTerms.every((term) => hay.includes(term));
+  }
+
+  function getFilteredRoles() {
+    return state.roles.filter((r) => {
+      switch (state.category) {
+        case 'public':
+          if (isRoleInvalid(r) || r.visibility !== '公开') return false;
+          break;
+        case 'unfav':
+          // 对齐参考逻辑：聊过但未收藏的角色包含正常、分享已失效和已删除/下架（保留历史记录的卡）
+          if (r.isFav || !r.hasChatHistory) return false;
+          break;
+        case 'fav-unchatted':
+          if (!r.isFav || isRoleInvalid(r) || r.hasChatHistory) return false;
+          if (state.folderFilterIds && !state.folderFilterIds.has(r.id)) return false;
+          break;
+        case 'link-only':
+          if (isRoleInvalid(r) || r.visibility !== '仅链接') return false;
+          break;
+        case 'invalid':
+          if (!isRoleInvalid(r)) return false;
+          if (state.invalidSubFilter === 'expired' && r.linkStatus !== 'expired') return false;
+          if (state.invalidSubFilter === 'deleted' && r.linkStatus !== 'deleted') return false;
+          break;
+        default:
+          break;
+      }
+      return matchesSearch(r, state.searchQuery);
+    });
+  }
+
+  function escHtml(v) {
+    return String(v ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[ch]));
+  }
+
+  function downloadBlobFile(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  // 1) 导出全部角色卡（Excel，保留原 12 个类目不变）
+  function exportRolesExcel() {
+    const rows = state.roles;
+    if (!rows.length) {
+      showToast('当前没有可导出的角色数据，请先扫描全部角色', 'warn');
+      return;
+    }
+
+    const headers = [
+      '序号', '角色名字', '作者名字', '作者UID', '卡片状态', '可见性',
+      '是否已收藏', '是否已聊过', '标签', '角色链接', '会话链接', '角色ID'
+    ];
+
+    const bodyRows = rows.map((r, idx) => {
+      const roleUrl = getRoleUrl(r);
+      const sessUrl = getSessionUrl(r);
+      const cells = [
+        idx + 1,
+        r.name || '未命名角色',
+        r.authorName || (r.authorId ? `作者(${r.authorId.slice(0, 8)})` : '未知作者'),
+        r.authorId || '',
+        getStatusLabel(r),
+        r.visibility || '未知',
+        r.isFav ? '是' : '否',
+        r.hasChatHistory ? '是' : '否',
+        (r.tags || []).join('、'),
+        `<a href="${escHtml(roleUrl)}">${escHtml(roleUrl)}</a>`,
+        `<a href="${escHtml(sessUrl)}">${escHtml(sessUrl)}</a>`,
+        r.id,
+      ];
+      return `<tr>${cells.map((c, ci) => {
+        if (ci === 9 || ci === 10) return `<td>${c}</td>`;
+        return `<td style="mso-number-format:'\\@';">${escHtml(c)}</td>`;
+      }).join('')}</tr>`;
+    }).join('');
+
+    const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+table{border-collapse:collapse;font-family:"Microsoft YaHei",sans-serif;font-size:12px;}
+th{background:#2563eb;color:#ffffff;font-weight:bold;padding:8px 10px;border:1px solid #bfdbfe;}
+td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
+tr:nth-child(even) td{background:#f8fbff;}
+</style></head><body>
+<table><thead><tr>${headers.map((h) => `<th>${escHtml(h)}</th>`).join('')}</tr></thead><tbody>${bodyRows}</tbody></table>
+</body></html>`;
+
+    const blob = new Blob(['\uFEFF', html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const dateStr = new Date().toISOString().slice(0, 10);
+    downloadBlobFile(`角色卡小助手ᗜ×ᗜ_全部角色_${dateStr}.xls`, blob);
+    showToast(`已导出 ${rows.length} 条全部角色卡（Excel）`, 'ok');
+  }
+
+  // 2) 按收藏夹分类导出（Excel）：以收藏夹为一级分类，夹内按作者排序，未入夹默认归为「未收藏」
+  async function exportByFoldersExcel(onStep) {
+    if (state.exportBusy) return;
+    scanStoredAuth();
+    if (!authToken) {
+      showToast('未检测到登录凭证，请先确认已登录', 'err');
+      return;
+    }
+    state.exportBusy = true;
+    try {
+      if (onStep) onStep('正在读取全部收藏夹列表...');
+      const folders = await requestFavoriteFolders();
+      state.orgFolders = folders;
+
+      const knownMap = new Map(state.roles.map((r) => [r.id, r]));
+      const inAnyFolder = new Set();
+      const folderGroups = [];
+
+      let cursor = 0;
+      let done = 0;
+      const total = folders.length;
+      const folderResults = new Array(total);
+
+      const worker = async () => {
+        while (cursor < total) {
+          const idx = cursor++;
+          const f = folders[idx];
+          const items = [];
+          try {
+            const rawList = await requestFolderCharacterItems(f.id);
+            for (const raw of rawList) {
+              const norm = normalizeRoleItem(raw, { forceFav: true });
+              if (!norm) continue;
+              const known = knownMap.get(norm.id);
+              const merged = known ? mergeRoleItem(known, norm) : norm;
+              inAnyFolder.add(merged.id);
+              items.push(merged);
+            }
+          } catch (_) {}
+          folderResults[idx] = { folderName: String(f.name || `收藏夹_${f.id}`), items };
+          done++;
+          if (onStep) onStep(`正在读取收藏夹 (${done}/${total})：${f.name || f.id}`);
+          await sleep(70);
+        }
+      };
+
+      if (total) await Promise.all([worker(), worker(), worker()]);
+      for (const fg of folderResults) {
+        if (fg && fg.items.length) folderGroups.push(fg);
+      }
+
+      // 未入任何收藏夹的角色统一归入「未收藏」
+      const unfoldered = state.roles.filter((r) => !inAnyFolder.has(r.id));
+      if (unfoldered.length) {
+        folderGroups.push({ folderName: '未收藏', items: unfoldered });
+      }
+
+      if (!folderGroups.length) {
+        showToast('没有可导出的收藏夹或角色数据，请先扫描全部角色', 'warn');
+        return;
+      }
+
+      const headers = ['收藏夹名字', '作者名字', '作者UID', '角色名字', '卡片状态', '角色链接', '会话链接'];
+      const trs = [];
+      let totalRows = 0;
+
+      for (const grp of folderGroups) {
+        const sortedItems = [...grp.items].sort((a, b) => {
+          const auA = a.authorName || a.authorId || 'zzz';
+          const auB = b.authorName || b.authorId || 'zzz';
+          const cmp = auA.localeCompare(auB, 'zh-CN');
+          if (cmp !== 0) return cmp;
+          return (a.name || '').localeCompare(b.name || '', 'zh-CN');
+        });
+
+        trs.push(`<tr><td colspan="7" style="background:#dbeafe;color:#1e3a8a;font-weight:bold;padding:8px 10px;">📂 ${escHtml(grp.folderName)}（${sortedItems.length} 张）</td></tr>`);
+        for (const r of sortedItems) {
+          totalRows++;
+          const roleUrl = getShareUrl(r) || getRoleUrl(r);
+          const sessUrl = getSessionUrl(r);
+          const authorDisp = r.authorName || (r.authorId ? `作者(${r.authorId.slice(0, 8)})` : '未知作者');
+          trs.push(`<tr>
+            <td style="mso-number-format:'\\@';">${escHtml(grp.folderName)}</td>
+            <td style="mso-number-format:'\\@';">${escHtml(authorDisp)}</td>
+            <td style="mso-number-format:'\\@';">${escHtml(r.authorId || '')}</td>
+            <td style="mso-number-format:'\\@';">${escHtml(r.name || '未命名角色')}</td>
+            <td style="mso-number-format:'\\@';">${escHtml(getStatusLabel(r))}</td>
+            <td><a href="${escHtml(roleUrl)}">${escHtml(roleUrl)}</a></td>
+            <td><a href="${escHtml(sessUrl)}">${escHtml(sessUrl)}</a></td>
+          </tr>`);
+        }
+      }
+
+      const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+table{border-collapse:collapse;font-family:"Microsoft YaHei",sans-serif;font-size:12px;}
+th{background:#2563eb;color:#ffffff;font-weight:bold;padding:8px 10px;border:1px solid #bfdbfe;}
+td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
+</style></head><body>
+<table><thead><tr>${headers.map((h) => `<th>${escHtml(h)}</th>`).join('')}</tr></thead><tbody>${trs.join('')}</tbody></table>
+</body></html>`;
+
+      const blob = new Blob(['\uFEFF', html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadBlobFile(`角色卡小助手ᗜ×ᗜ_按收藏夹导出_${dateStr}.xls`, blob);
+      setStatus(`按收藏夹导出完成：共 ${folderGroups.length} 个分类，${totalRows} 条记录`, 'ok');
+      showToast(`已导出 ${folderGroups.length} 个收藏夹分类（${totalRows} 条）`, 'ok');
+    } catch (err) {
+      setStatus(`按收藏夹导出失败：${err?.message || err}`, 'err');
+      showToast(`导出失败：${err?.message || err}`, 'err');
+    } finally {
+      state.exportBusy = false;
+    }
+  }
+
+  // 内置极简无压缩 ZIP 打包器（用于生成原生 Word .docx，零外链依赖）
+  const CMH_CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function calcCrc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CMH_CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function buildStoredZipBlob(files, mime) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    const d = new Date();
+    const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+
+    for (const f of files) {
+      const nameBytes = enc.encode(f.name);
+      const dataBytes = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+      const crc = calcCrc32(dataBytes);
+
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true);
+      lh.setUint16(4, 20, true);
+      lh.setUint16(6, 0x0800, true);
+      lh.setUint16(8, 0, true);
+      lh.setUint16(10, dosTime, true);
+      lh.setUint16(12, dosDate, true);
+      lh.setUint32(14, crc, true);
+      lh.setUint32(18, dataBytes.length, true);
+      lh.setUint32(22, dataBytes.length, true);
+      lh.setUint16(26, nameBytes.length, true);
+      lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), nameBytes, dataBytes);
+
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true);
+      ch.setUint16(4, 20, true);
+      ch.setUint16(6, 20, true);
+      ch.setUint16(8, 0x0800, true);
+      ch.setUint16(10, 0, true);
+      ch.setUint16(12, dosTime, true);
+      ch.setUint16(14, dosDate, true);
+      ch.setUint32(16, crc, true);
+      ch.setUint32(20, dataBytes.length, true);
+      ch.setUint32(24, dataBytes.length, true);
+      ch.setUint16(28, nameBytes.length, true);
+      ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), nameBytes);
+
+      offset += 30 + nameBytes.length + dataBytes.length;
+    }
+
+    const cdSize = central.reduce((sum, arr) => sum + arr.length, 0);
+    const eocd = new DataView(new ArrayBuffer(22));
+    eocd.setUint32(0, 0x06054b50, true);
+    eocd.setUint16(8, files.length, true);
+    eocd.setUint16(10, files.length, true);
+    eocd.setUint32(12, cdSize, true);
+    eocd.setUint32(16, offset, true);
+
+    return new Blob([...parts, ...central, new Uint8Array(eocd.buffer)], { type: mime });
+  }
+
+  function xmlEsc(v) {
+    return String(v ?? '')
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // 3) 导出清爽 Word 版本（.docx）：按作者（UID）分组列出角色名 + 分享链接，底部单独列出失效/已删除卡
+  async function exportCleanWordDocx(options = {}) {
+    if (state.exportBusy) return;
+    if (!state.roles.length) {
+      showToast('当前没有可导出的角色数据，请先扫描全部角色', 'warn');
+      return;
+    }
+
+    const { fetchMissingShareCodes = true, onStep, isSkipRequested } = options;
+    state.exportBusy = true;
+
+    try {
+      const validRoles = state.roles.filter((r) => !isRoleInvalid(r));
+      const expiredRoles = state.roles.filter((r) => r.linkStatus === 'expired');
+      const deletedRoles = state.roles.filter((r) => r.linkStatus === 'deleted');
+
+      // 如开启补全，自动并发查询尚未缓存分享码的有效角色
+      if (fetchMissingShareCodes) {
+        const missing = validRoles.filter((r) => !r.shareCode && !state.shareCodeCache.has(r.id));
+        if (missing.length) {
+          let cursor = 0;
+          let done = 0;
+          const total = missing.length;
+          let rateCoolUntil = 0;
+
+          const worker = async () => {
+            while (cursor < total) {
+              if (isSkipRequested && isSkipRequested()) return;
+              while (Date.now() < rateCoolUntil) {
+                if (isSkipRequested && isSkipRequested()) return;
+                await sleep(300);
+              }
+              const r = missing[cursor++];
+              try {
+                const sc = await requestShareCode(r.id);
+                if (sc) r.shareCode = sc;
+              } catch (err) {
+                if (Number(err?.status) === 429) {
+                  rateCoolUntil = Date.now() + 5000;
+                }
+              }
+              done++;
+              if (onStep) onStep(`正在获取分享链接 (${done}/${total})：${r.name}`);
+              await sleep(110);
+            }
+          };
+
+          await Promise.all([worker(), worker(), worker()]);
+          await saveCacheNow();
+        }
+      }
+
+      if (onStep) onStep('正在排版生成清爽 Word 文档 (.docx)...');
+
+      // 组装 Word XML 段落与可点击超链接关系
+      const bodyParas = [];
+      const rels = [];
+      let relSeq = 1;
+
+      const addHeading = (text, sizeHalfPt = 32, colorHex = '1E3A8A', spaceBefore = 240, spaceAfter = 120) => {
+        bodyParas.push(
+          `<w:p><w:pPr><w:spacing w:before="${spaceBefore}" w:after="${spaceAfter}"/></w:pPr>` +
+          `<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>` +
+          `<w:b/><w:color w:val="${colorHex}"/><w:sz w:val="${sizeHalfPt}"/><w:szCs w:val="${sizeHalfPt}"/></w:rPr>` +
+          `<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`
+        );
+      };
+
+      const addSubNote = (text, colorHex = '64748B') => {
+        bodyParas.push(
+          `<w:p><w:pPr><w:spacing w:before="40" w:after="140"/></w:pPr>` +
+          `<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>` +
+          `<w:color w:val="${colorHex}"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr>` +
+          `<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`
+        );
+      };
+
+      const addAuthorTitle = (text) => {
+        bodyParas.push(
+          `<w:p><w:pPr><w:spacing w:before="200" w:after="60"/>` +
+          `<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="3" w:color="BFDBFE"/></w:pBdr></w:pPr>` +
+          `<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>` +
+          `<w:b/><w:color w:val="1D4ED8"/><w:sz w:val="23"/><w:szCs w:val="23"/></w:rPr>` +
+          `<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`
+        );
+      };
+
+      const addRoleLinkLine = (labelText, url, suffixNote = '') => {
+        const rid = `rIdLink${relSeq++}`;
+        rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xmlEsc(url)}" TargetMode="External"/>`);
+        bodyParas.push(
+          `<w:p><w:pPr><w:spacing w:before="30" w:after="30"/><w:ind w:left="160"/></w:pPr>` +
+          `<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>` +
+          `<w:color w:val="0F172A"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>` +
+          `<w:t xml:space="preserve">${xmlEsc(labelText)}</w:t></w:r>` +
+          `<w:hyperlink r:id="${rid}" w:history="1"><w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:eastAsia="Microsoft YaHei"/>` +
+          `<w:color w:val="2563EB"/><w:u w:val="single"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr>` +
+          `<w:t xml:space="preserve">${xmlEsc(url)}</w:t></w:r></w:hyperlink>` +
+          (suffixNote ? `<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/><w:color w:val="94A3B8"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t xml:space="preserve">${xmlEsc(suffixNote)}</w:t></w:r>` : '') +
+          `</w:p>`
+        );
+      };
+
+      const nowStr = new Date().toLocaleString('zh-CN');
+      addHeading('角色卡分享链接目录', 34, '1E3A8A', 0, 80);
+      addSubNote(`导出时间：${nowStr}  ·  有效角色 ${validRoles.length} 张  ·  分享已失效 ${expiredRoles.length} 张  ·  已删除/下架 ${deletedRoles.length} 张`);
+
+      // 按作者 UID 分组有效角色
+      const authorMap = new Map();
+      for (const r of validRoles) {
+        const key = r.authorId ? `uid:${r.authorId}` : (r.authorName ? `name:${r.authorName}` : 'unknown');
+        if (!authorMap.has(key)) {
+          authorMap.set(key, {
+            authorName: r.authorName || '未知作者',
+            authorId: r.authorId || '',
+            rows: [],
+          });
+        }
+        const g = authorMap.get(key);
+        if (r.authorName && g.authorName === '未知作者') g.authorName = r.authorName;
+        g.rows.push(r);
+      }
+
+      const sortedAuthors = [...authorMap.values()].sort((a, b) => b.rows.length - a.rows.length || a.authorName.localeCompare(b.authorName, 'zh-CN'));
+
+      let shareCodeHitCount = 0;
+      for (const g of sortedAuthors) {
+        const headerText = g.authorId
+          ? `作者名：${g.authorName}（UID: ${g.authorId}）`
+          : `作者名：${g.authorName}`;
+        addAuthorTitle(headerText);
+        g.rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-CN'));
+        for (const r of g.rows) {
+          const shareUrl = getShareUrl(r);
+          if (shareUrl) {
+            shareCodeHitCount++;
+            addRoleLinkLine(`${r.name || '未命名角色'}：`, shareUrl);
+          } else {
+            addRoleLinkLine(`${r.name || '未命名角色'}：`, getRoleUrl(r), '（无分享码，附角色链接）');
+          }
+        }
+      }
+
+      // 失效与已删除部分单独清晰列出
+      if (expiredRoles.length || deletedRoles.length) {
+        addHeading('已失效 / 已删除角色', 28, 'B91C1C', 320, 80);
+        addSubNote('以下卡片目前无法直接访问，保留原记录以便后续关注是否恢复：');
+
+        if (expiredRoles.length) {
+          addAuthorTitle(`分享已失效（${expiredRoles.length} 张 · 卡可能仍在平台）`);
+          for (const r of expiredRoles) {
+            const authorPart = r.authorName ? ` [作者：${r.authorName}${r.authorId ? ` / ${r.authorId.slice(0, 8)}` : ''}]` : '';
+            const link = getShareUrl(r) || getRoleUrl(r);
+            addRoleLinkLine(`${r.name || '未命名角色'}${authorPart}：`, link);
+          }
+        }
+
+        if (deletedRoles.length) {
+          addAuthorTitle(`角色已删除 / 下架（${deletedRoles.length} 张）`);
+          for (const r of deletedRoles) {
+            const authorPart = r.authorName ? ` [作者：${r.authorName}${r.authorId ? ` / ${r.authorId.slice(0, 8)}` : ''}]` : '';
+            addRoleLinkLine(`${r.name || '未命名角色'}${authorPart}：`, getRoleUrl(r));
+          }
+        }
+      }
+
+      const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <w:body>
+    ${bodyParas.join('\n    ')}
+    <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>
+  </w:body>
+</w:document>`;
+
+      const zipFiles = [
+        {
+          name: '[Content_Types].xml',
+          data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+        },
+        {
+          name: '_rels/.rels',
+          data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+        },
+        {
+          name: 'word/document.xml',
+          data: documentXml,
+        },
+        {
+          name: 'word/_rels/document.xml.rels',
+          data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`,
+        },
+      ];
+
+      const docxBlob = buildStoredZipBlob(zipFiles, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadBlobFile(`角色卡小助手ᗜ×ᗜ_分享链接目录_${dateStr}.docx`, docxBlob);
+      const msg = `已导出 Word 文档：有效 ${validRoles.length} 张（含分享链接 ${shareCodeHitCount} 条），失效/删除 ${expiredRoles.length + deletedRoles.length} 张`;
+      setStatus(msg, 'ok');
+      showToast(msg, 'ok');
+    } catch (err) {
+      setStatus(`Word 导出失败：${err?.message || err}`, 'err');
+      showToast(`Word 导出失败：${err?.message || err}`, 'err');
+    } finally {
+      state.exportBusy = false;
+    }
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 11.5 云端自动检测更新（适配桌面端与手机端浏览器）
+  // ══════════════════════════════════════════════════════
+  function compareSemver(a, b) {
+    const pa = String(a || '').replace(/^v/i, '').split(/[^\d]+/).filter(Boolean).map(Number);
+    const pb = String(b || '').replace(/^v/i, '').split(/[^\d]+/).filter(Boolean).map(Number);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const na = pa[i] || 0;
+      const nb = pb[i] || 0;
+      if (na !== nb) return na > nb ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function fetchRemoteUpdateText(url) {
+    return new Promise((resolve, reject) => {
+      const gmXhr = (typeof GM !== 'undefined' && typeof GM.xmlHttpRequest === 'function')
+        ? GM.xmlHttpRequest
+        : (typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : null);
+
+      if (gmXhr) {
+        try {
+          gmXhr({
+            method: 'GET',
+            url,
+            nocache: true,
+            timeout: 15000,
+            headers: { Accept: 'text/plain, */*' },
+            onload: (res) => {
+              if (res.status >= 200 && res.status < 300) resolve(String(res.responseText || ''));
+              else reject(new Error(`HTTP ${res.status}`));
+            },
+            onerror: () => reject(new Error('网络连接失败（可能需要检查网络或代理）')),
+            ontimeout: () => reject(new Error('连接 GitHub 超时')),
+          });
+          return;
+        } catch (_) {}
+      }
+
+      rawFetch(url, { method: 'GET', cache: 'no-store', credentials: 'omit' })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.text();
+        })
+        .then(resolve)
+        .catch((err) => reject(err));
+    });
+  }
+
+  async function checkForScriptUpdate(manual = false) {
+    if (state.updateChecking) return false;
+
+    if (!manual) {
+      try {
+        const cached = JSON.parse(W.localStorage.getItem(UPDATE_CHECK_KEY) || 'null');
+        if (cached && cached.checkedAt && Date.now() - Number(cached.checkedAt) < UPDATE_CHECK_INTERVAL_MS) {
+          state.latestVersion = String(cached.latestVersion || '');
+          state.updateCheckedAt = Number(cached.checkedAt || 0);
+          state.updateInstallUrl = `${CLOUD_UPDATE_URL}?t=${cached.checkedAt}`;
+          state.updateAvailable = compareSemver(state.latestVersion, SCRIPT_VERSION) > 0;
+          renderUpdateUI();
+          return state.updateAvailable;
+        }
+      } catch (_) {}
+    }
+
+    state.updateChecking = true;
+    state.updateError = '';
+    if (manual) {
+      state.updateDismissed = false;
+      showToast('正在连接云端检查更新...', 'ok');
+    }
+    renderUpdateUI();
+
+    try {
+      const now = Date.now();
+      const checkUrl = `${CLOUD_UPDATE_URL}?t=${now}`;
+      const text = await fetchRemoteUpdateText(checkUrl);
+      const header = text.slice(0, 3500);
+      const match = header.match(/^\/\/\s*@version\s+([^\s]+)\s*$/mi);
+      const latest = match ? String(match[1]).trim() : '';
+      if (!latest) throw new Error('云端文件未识别到 @version 版本号');
+
+      state.latestVersion = latest;
+      state.updateCheckedAt = now;
+      state.updateInstallUrl = checkUrl;
+      state.updateAvailable = compareSemver(latest, SCRIPT_VERSION) > 0;
+      if (state.updateAvailable) state.updateDismissed = false;
+
+      try {
+        W.localStorage.setItem(UPDATE_CHECK_KEY, JSON.stringify({
+          checkedAt: now,
+          latestVersion: latest,
+        }));
+      } catch (_) {}
+
+      if (state.updateAvailable) {
+        showToast(`发现新版本 v${latest}（当前 v${SCRIPT_VERSION}），可点击顶部横幅一键更新`, 'ok');
+      } else if (manual) {
+        showToast(`当前已是最新版本 (v${SCRIPT_VERSION})`, 'ok');
+      }
+      return state.updateAvailable;
+    } catch (err) {
+      const msg = String(err?.message || err);
+      state.updateError = msg;
+      if (manual) {
+        showToast(`检查更新失败：${msg}`, 'warn');
+      }
+      return false;
+    } finally {
+      state.updateChecking = false;
+      renderUpdateUI();
+    }
+  }
+
+  function openScriptUpdateInstall() {
+    const url = state.updateInstallUrl || `${CLOUD_UPDATE_URL}?t=${Date.now()}`;
+    W.open(url, '_blank', 'noopener');
+    showToast('已打开新版安装页，在油猴弹窗点「更新/重新安装」后刷新本页即可', 'ok');
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 12. 蓝白磨砂 UI（主页面点击进入 + 4 个功能页）
+  // ══════════════════════════════════════════════════════
+  const STYLE_CSS = `
+    :host {
+      --bg-glass: rgba(244, 249, 255, 0.88);
+      --bg-card: rgba(255, 255, 255, 0.84);
+      --bg-card-hover: rgba(255, 255, 255, 0.97);
+      --border: rgba(147, 197, 253, 0.55);
+      --primary: #2563eb;
+      --primary-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+      --sky-grad: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%);
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+      --shadow-lg: 0 20px 50px rgba(30, 64, 175, 0.16), 0 4px 16px rgba(15, 23, 42, 0.06);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      color: var(--text-main);
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    button, input, select { font-family: inherit; }
+
+    #cmh-fab {
+      position: fixed; z-index: 2147483645;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(244, 249, 255, 0.88);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      border: 1.5px solid rgba(96, 165, 250, 0.72);
+      color: #1d4ed8; font-weight: 800;
+      box-shadow: 0 6px 20px rgba(37, 99, 235, 0.22), inset 0 1px 0 rgba(255,255,255,0.95);
+      cursor: pointer; user-select: none; touch-action: none;
+      opacity: 0.86;
+      transition: width .18s ease, height .18s ease, border-radius .18s ease, opacity .18s ease, background .18s ease;
+    }
+    #cmh-fab:hover {
+      opacity: 1;
+      background: rgba(255, 255, 255, 0.98);
+      box-shadow: 0 10px 26px rgba(37, 99, 235, 0.30);
+    }
+    #cmh-fab.is-ball {
+      width: 46px; height: 46px; border-radius: 50%;
+      font-size: 18px;
+    }
+    #cmh-fab.is-bar {
+      width: 36px; height: 98px; border-radius: 18px;
+      font-size: 20px;
+    }
+    #cmh-fab .cmh-fab-icon {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 4px; pointer-events: none;
+    }
+    #cmh-fab.is-left-bar .cmh-fab-icon { transform: translateX(7px); }
+    #cmh-fab.is-right-bar .cmh-fab-icon { transform: translateX(-7px); }
+    #cmh-fab .cmh-fab-dot {
+      width: 4px; height: 4px; border-radius: 50%;
+      background: #2563eb;
+      box-shadow: 0 0 4px rgba(37, 99, 235, 0.45);
+    }
+
+    #cmh-panel {
+      position: fixed; right: 18px; top: 7vh; z-index: 2147483646;
+      width: min(468px, calc(100vw - 24px));
+      height: min(760px, 85vh);
+      min-width: 310px; min-height: 400px;
+      display: flex; flex-direction: column; overflow: hidden;
+      border-radius: 22px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(26px) saturate(190%);
+      -webkit-backdrop-filter: blur(26px) saturate(190%);
+      border: 1.5px solid rgba(255, 255, 255, 0.88);
+      box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255,255,255,0.96);
+      color: var(--text-main);
+    }
+    #cmh-panel[hidden] { display: none !important; }
+
+    /* 顶栏 */
+    .cmh-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 12px 14px 10px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.82) 0%, rgba(235,245,255,0.48) 100%);
+      border-bottom: 1px solid var(--border);
+      cursor: move; user-select: none; touch-action: none;
+    }
+    .cmh-title-box { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .cmh-logo {
+      width: 26px; height: 26px; border-radius: 9px; flex: 0 0 auto;
+      background: var(--sky-grad); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; box-shadow: 0 4px 10px rgba(37, 99, 235, 0.28);
+    }
+    .cmh-back-btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.9);
+      color: #1d4ed8; border-radius: 10px; padding: 4px 9px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; gap: 3px;
+      transition: all .15s;
+    }
+    .cmh-back-btn:hover { background: #eff6ff; border-color: #60a5fa; }
+    .cmh-title { font-size: 15px; font-weight: 800; color: #1e3a8a; letter-spacing: 0.2px; white-space: nowrap; }
+    .cmh-ver {
+      font-size: 10px; font-weight: 700; color: #2563eb;
+      background: rgba(219, 234, 254, 0.9); border: 1px solid rgba(147, 197, 253, 0.7);
+      padding: 1px 6px; border-radius: 999px;
+    }
+    .cmh-head-actions { display: flex; align-items: center; gap: 6px; }
+    .cmh-icon-btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.88);
+      color: #1e40af; border-radius: 9px; padding: 5px 9px;
+      font-size: 11px; font-weight: 650; cursor: pointer;
+      transition: all .15s ease;
+    }
+    .cmh-icon-btn:hover { background: #eff6ff; border-color: #60a5fa; }
+    .cmh-close {
+      width: 28px; height: 28px; padding: 0; font-size: 15px; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 50%; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.88); color: #475569; cursor: pointer;
+    }
+    .cmh-close:hover { background: #fee2e2; color: #dc2626; border-color: #fca5a5; }
+
+    /* 状态与进度条 */
+    .cmh-status-wrap {
+      padding: 7px 13px 6px;
+      background: rgba(255, 255, 255, 0.55);
+      border-bottom: 1px solid rgba(191, 219, 254, 0.5);
+    }
+    .cmh-status-line {
+      font-size: 11px; font-weight: 600; color: #334155;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cmh-status-line.ok { color: #15803d; }
+    .cmh-status-line.warn { color: #b45309; }
+    .cmh-status-line.err { color: #dc2626; }
+    .cmh-progress-track {
+      margin-top: 5px; height: 5px; border-radius: 999px;
+      background: rgba(191, 219, 254, 0.55); overflow: hidden;
+    }
+    .cmh-progress-fill {
+      height: 100%; width: 0%; border-radius: inherit;
+      background: linear-gradient(90deg, #38bdf8, #2563eb);
+      transition: width .2s ease;
+    }
+
+    /* 主页面（点击再打开的卡片菜单） */
+    .cmh-home-wrap {
+      padding: 12px 13px 16px;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .cmh-home-summary {
+      padding: 12px 14px; border-radius: 16px;
+      background: linear-gradient(135deg, rgba(219, 234, 254, 0.72), rgba(240, 249, 255, 0.88));
+      border: 1px solid rgba(147, 197, 253, 0.65);
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center;
+    }
+    .cmh-sum-num { font-size: 17px; font-weight: 800; color: #1e3a8a; line-height: 1.2; }
+    .cmh-sum-lbl { font-size: 10px; color: #475569; margin-top: 2px; }
+    .cmh-menu-list { display: flex; flex-direction: column; gap: 9px; }
+    .cmh-menu-card {
+      width: 100%; text-align: left;
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 14px; border-radius: 16px;
+      background: rgba(255, 255, 255, 0.84);
+      border: 1.2px solid rgba(191, 219, 254, 0.82);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.06);
+      cursor: pointer; transition: all .18s ease;
+    }
+    .cmh-menu-card:hover {
+      background: #ffffff; border-color: #60a5fa;
+      transform: translateY(-1.5px);
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.13);
+    }
+    .cmh-menu-icon {
+      width: 42px; height: 42px; border-radius: 13px; flex: 0 0 42px;
+      background: linear-gradient(135deg, #e0f2fe, #dbeafe);
+      border: 1px solid rgba(147, 197, 253, 0.55);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+    }
+    .cmh-menu-info { flex: 1; min-width: 0; }
+    .cmh-menu-title { font-size: 14px; font-weight: 800; color: #1e3a8a; display: flex; align-items: center; gap: 6px; }
+    .cmh-menu-desc { font-size: 11px; color: #64748b; margin-top: 3px; line-height: 1.45; }
+    .cmh-menu-right { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+    .cmh-menu-badge {
+      font-size: 11px; font-weight: 700; color: #2563eb;
+      background: rgba(219, 234, 254, 0.9); border-radius: 999px;
+      padding: 2px 8px;
+    }
+    .cmh-menu-arrow { font-size: 18px; color: #93c5fd; font-weight: 700; }
+    .cmh-home-note {
+      padding: 9px 12px; border-radius: 12px;
+      background: rgba(239, 246, 255, 0.72);
+      border: 1px dashed rgba(147, 197, 253, 0.8);
+      font-size: 11px; color: #3b82f6; line-height: 1.5;
+    }
+
+    /* 控制区 */
+    .cmh-controls {
+      padding: 8px 12px; display: flex; flex-direction: column; gap: 7px;
+      background: rgba(248, 251, 255, 0.55);
+      border-bottom: 1px solid rgba(191, 219, 254, 0.55);
+    }
+    .cmh-controls:empty { display: none; }
+    .cmh-btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .cmh-btn {
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 10px; font-size: 12px; font-weight: 650;
+      background: rgba(255, 255, 255, 0.9); color: #1e40af;
+      cursor: pointer; transition: all .15s ease; white-space: nowrap;
+    }
+    .cmh-btn:hover:not(:disabled) { background: #eff6ff; border-color: #60a5fa; transform: translateY(-0.5px); }
+    .cmh-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .cmh-btn.primary {
+      background: var(--primary-grad); color: #fff; border-color: transparent;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+    }
+    .cmh-btn.primary:hover:not(:disabled) { background: var(--primary-grad); color: #fff; border-color: transparent; filter: brightness(1.06); }
+    .cmh-btn.sky { background: linear-gradient(135deg, #0ea5e9, #0284c7); color: #fff; border-color: transparent; }
+    .cmh-btn.sky:hover:not(:disabled) { background: linear-gradient(135deg, #0ea5e9, #0284c7); color: #fff; border-color: transparent; filter: brightness(1.06); }
+    .cmh-btn.warn { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; border-color: transparent; }
+    .cmh-btn.warn:hover:not(:disabled) { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; border-color: transparent; filter: brightness(1.06); }
+    .cmh-btn.danger { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border-color: transparent; }
+    .cmh-btn.danger:hover:not(:disabled) { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border-color: transparent; filter: brightness(1.06); }
+    .cmh-btn.flex1 { flex: 1; }
+
+    /* 6 分类统计网格（3x2） */
+    .cmh-cat-grid-6 {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+    }
+    .cmh-btn.active-toggle {
+      background: rgba(219, 234, 254, 0.96); border-color: #2563eb; color: #1d4ed8;
+      box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35);
+    }
+    .cmh-cat-chip {
+      border: 1px solid rgba(191, 219, 254, 0.85); border-radius: 10px;
+      background: rgba(255, 255, 255, 0.82); padding: 5px 2px;
+      cursor: pointer; text-align: center; transition: all .15s ease;
+    }
+    .cmh-cat-chip:hover { background: #ffffff; border-color: #60a5fa; }
+    .cmh-cat-chip.active {
+      background: rgba(219, 234, 254, 0.96); border-color: #2563eb;
+      box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35);
+    }
+    .cmh-cat-num { display: block; font-size: 13px; font-weight: 800; color: #1e3a8a; line-height: 1.2; }
+    .cmh-cat-lbl { display: block; font-size: 10px; color: #64748b; margin-top: 1px; white-space: nowrap; }
+    .cmh-cat-chip.active .cmh-cat-lbl { color: #1d4ed8; font-weight: 700; }
+
+    /* 搜索栏与下拉 */
+    .cmh-search-row { display: flex; gap: 6px; align-items: center; }
+    .cmh-input {
+      flex: 1; min-width: 0; padding: 7px 10px; font-size: 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.94); color: var(--text-main);
+      outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    .cmh-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14); }
+    .cmh-input::placeholder { color: #94a3b8; }
+    .cmh-select {
+      padding: 6px 8px; font-size: 12px; font-weight: 600;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.94); color: #1e3a8a; outline: none;
+    }
+
+    /* 收藏整理顶部导航（与其他页面保持统一的蓝白磨砂圆角卡片风） */
+    .cmh-org-nav {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
+    }
+    .cmh-org-tab {
+      grid-column: span 2;
+      border: 1px solid rgba(191, 219, 254, 0.85); border-radius: 11px;
+      background: rgba(255, 255, 255, 0.84); color: #334155;
+      padding: 7px 6px; font-size: 12px; font-weight: 700;
+      cursor: pointer; transition: all .15s ease;
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.05);
+      white-space: nowrap;
+    }
+    .cmh-org-tab.wide { grid-column: span 3; }
+    .cmh-org-tab:hover { background: #ffffff; border-color: #60a5fa; color: #1d4ed8; transform: translateY(-0.5px); }
+    .cmh-org-tab.active {
+      background: var(--primary-grad); color: #ffffff; border-color: transparent;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+    .cmh-sub-pills {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+    }
+    .cmh-sub-pill {
+      border: 1px solid rgba(191, 219, 254, 0.85); border-radius: 9px;
+      background: rgba(255, 255, 255, 0.85); color: #475569;
+      padding: 5px 4px; font-size: 11px; font-weight: 700;
+      cursor: pointer; text-align: center; transition: all .14s;
+    }
+    .cmh-sub-pill:hover { background: #ffffff; border-color: #60a5fa; color: #1d4ed8; }
+    .cmh-sub-pill.active {
+      background: rgba(219, 234, 254, 0.96); border-color: #2563eb; color: #1d4ed8;
+      box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35);
+    }
+
+    /* 静默扣1 & 整理提示卡 */
+    .cmh-soft-box {
+      padding: 8px 10px; border-radius: 12px;
+      background: linear-gradient(135deg, rgba(224, 242, 254, 0.72), rgba(239, 246, 255, 0.88));
+      border: 1px solid rgba(125, 211, 252, 0.75);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .cmh-tip-text { font-size: 11px; color: #0369a1; line-height: 1.45; }
+    .cmh-inline-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .cmh-num-input {
+      width: 52px; padding: 5px 6px; font-size: 11px; text-align: center;
+      border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text-main);
+    }
+    .cmh-chk-label {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11px; font-weight: 600; color: #334155; cursor: pointer; user-select: none;
+    }
+
+    /* 列表区域 */
+    .cmh-list {
+      flex: 1 1 0; min-height: 0; overflow-y: auto;
+      padding: 8px 12px 14px; display: flex; flex-direction: column; gap: 7px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .cmh-list > * { flex-shrink: 0; }
+    .cmh-list::-webkit-scrollbar { width: 5px; }
+    .cmh-list::-webkit-scrollbar-thumb { background: rgba(147, 197, 253, 0.7); border-radius: 999px; }
+
+    .cmh-card {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 9px 10px; border-radius: 13px;
+      background: var(--bg-card);
+      border: 1px solid rgba(191, 219, 254, 0.8);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.05);
+      transition: all .15s ease;
+    }
+    .cmh-card:hover { background: var(--bg-card-hover); border-color: #93c5fd; }
+    .cmh-card.checked {
+      background: rgba(239, 246, 255, 0.98);
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.25);
+    }
+    .cmh-chk {
+      width: 17px; height: 17px; margin: 2px 0 0; flex: 0 0 auto;
+      accent-color: #2563eb; cursor: pointer;
+    }
+    .cmh-avatar {
+      width: 40px; height: 40px; border-radius: 10px; flex: 0 0 40px;
+      object-fit: cover; background: #e0f2fe; border: 1px solid rgba(147,197,253,0.5);
+    }
+    .cmh-avatar-ph {
+      width: 40px; height: 40px; border-radius: 10px; flex: 0 0 40px;
+      background: linear-gradient(135deg, #dbeafe, #e0f2fe);
+      color: #2563eb; font-weight: 800; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cmh-card-body { flex: 1; min-width: 0; }
+    .cmh-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .cmh-name {
+      font-size: 13px; font-weight: 700; color: #0f172a;
+      text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .cmh-name:hover { color: #2563eb; text-decoration: underline; }
+    .cmh-star {
+      border: 0; background: transparent; padding: 0 2px;
+      font-size: 17px; line-height: 1; cursor: pointer; color: #cbd5e1; flex: 0 0 auto;
+    }
+    .cmh-star.fav { color: #f59e0b; }
+    .cmh-meta {
+      margin-top: 3px; font-size: 11px; color: #64748b;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+    }
+    .cmh-uid-btn {
+      border: 1px solid rgba(147, 197, 253, 0.7); background: rgba(239, 246, 255, 0.9);
+      color: #2563eb; border-radius: 5px; padding: 0 5px;
+      font-size: 10px; font-family: ui-monospace, SFMono-Regular, monospace;
+      cursor: pointer; line-height: 1.5;
+    }
+    .cmh-uid-btn:hover { background: #dbeafe; }
+
+    .cmh-pill {
+      display: inline-block; padding: 1px 6px; border-radius: 6px;
+      font-size: 10px; font-weight: 700; line-height: 1.5;
+    }
+    .cmh-pill.active { background: #dcfce7; color: #15803d; }
+    .cmh-pill.expired { background: #fef3c7; color: #b45309; }
+    .cmh-pill.deleted { background: #fee2e2; color: #b91c1c; }
+    .cmh-pill.unknown { background: #f1f5f9; color: #475569; }
+    .cmh-pill.vis-public { background: #e0f2fe; color: #0369a1; }
+    .cmh-pill.vis-link { background: #e0e7ff; color: #4338ca; }
+    .cmh-pill.vis-private { background: #f3e8ff; color: #7e22ce; }
+    .cmh-pill.chatted { background: #eff6ff; color: #2563eb; }
+    .cmh-pill.unchatted { background: #fff7ed; color: #c2410c; }
+
+    .cmh-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .cmh-tag {
+      border: 1px solid rgba(147, 197, 253, 0.65); background: rgba(239, 246, 255, 0.85);
+      color: #1d4ed8; border-radius: 999px; padding: 1px 7px; font-size: 10px;
+      cursor: pointer;
+    }
+    .cmh-tag:hover { background: #dbeafe; }
+
+
+    .cmh-card-footer {
+      margin-top: 6px; padding-top: 6px;
+      border-top: 1px dashed rgba(191, 219, 254, 0.72);
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .cmh-jump-link {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 2px 8px; border-radius: 999px;
+      background: rgba(219, 234, 254, 0.82); border: 1px solid rgba(147, 197, 253, 0.75);
+      color: #1d4ed8; font-size: 10px; font-weight: 700;
+      text-decoration: none; cursor: pointer; transition: all .14s;
+    }
+    .cmh-jump-link:hover { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+    .cmh-jump-link.secondary {
+      background: rgba(255, 255, 255, 0.88); color: #334155; border-color: rgba(191, 219, 254, 0.85);
+    }
+    .cmh-jump-link.secondary:hover { background: #eff6ff; color: #1d4ed8; border-color: #60a5fa; }
+
+    .cmh-author-box {
+      flex-shrink: 0;
+      border: 1px solid rgba(147, 197, 253, 0.75); border-radius: 13px;
+      background: rgba(255, 255, 255, 0.78); overflow: hidden;
+    }
+    .cmh-author-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 10px; background: rgba(239, 246, 255, 0.82); cursor: pointer;
+    }
+    .cmh-author-bar:hover { background: rgba(219, 234, 254, 0.75); }
+    .cmh-author-title { font-size: 12px; font-weight: 800; color: #1e3a8a; display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
+    .cmh-author-name-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cmh-author-body { padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+
+    .cmh-org-card {
+      padding: 10px 12px; border-radius: 13px;
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(191, 219, 254, 0.85);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .cmh-org-label { font-size: 11px; font-weight: 700; color: #1e3a8a; }
+
+
+    .cmh-fm-row {
+      border: 1px solid rgba(191, 219, 254, 0.85); border-radius: 12px;
+      background: rgba(255, 255, 255, 0.88); overflow: hidden;
+    }
+    .cmh-fm-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; background: rgba(239, 246, 255, 0.72);
+    }
+    .cmh-fm-title-btn {
+      flex: 1; min-width: 0; border: 0; background: transparent; padding: 0;
+      text-align: left; cursor: pointer; display: flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 750; color: #1e3a8a;
+    }
+    .cmh-fm-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cmh-fm-cards {
+      padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;
+      border-top: 1px dashed rgba(191, 219, 254, 0.8);
+      max-height: 180px; overflow-y: auto;
+    }
+    .cmh-fm-card-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 4px 6px; border-radius: 7px; background: #f8fbff; font-size: 11px;
+    }
+    .cmh-fm-mark { background: #bfdbfe; color: #1e3a8a; border-radius: 3px; padding: 0 2px; }
+    .cmh-author-credit {
+      text-align: center; font-size: 10px; color: #64748b;
+      padding: 4px 8px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.62); border: 1px solid rgba(191, 219, 254, 0.55);
+    }
+    .cmh-author-credit b { color: #1d4ed8; }
+
+
+    #cmh-fab .cmh-fab-badge {
+      position: absolute; top: 8px; right: 8px;
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #ef4444; border: 1.5px solid #ffffff;
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.75);
+      display: none; pointer-events: none;
+    }
+    #cmh-fab.has-update .cmh-fab-badge { display: block; }
+    #cmh-fab.is-left-bar .cmh-fab-badge { right: 5px; top: 10px; }
+    #cmh-fab.is-right-bar .cmh-fab-badge { left: 5px; right: auto; top: 10px; }
+
+    .cmh-update-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 12px;
+      background: linear-gradient(135deg, rgba(254, 243, 199, 0.94), rgba(219, 234, 254, 0.94));
+      border-bottom: 1px solid rgba(96, 165, 250, 0.6);
+      font-size: 11px; font-weight: 700; color: #1e3a8a;
+    }
+    .cmh-update-banner[hidden] { display: none !important; }
+    .cmh-update-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+
+    .cmh-ver-btn {
+      font-size: 10px; font-weight: 700; color: #2563eb;
+      background: rgba(219, 234, 254, 0.9); border: 1px solid rgba(147, 197, 253, 0.7);
+      padding: 1px 7px; border-radius: 999px; cursor: pointer;
+      transition: all .15s;
+    }
+    .cmh-ver-btn:hover { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+    .cmh-ver-btn.has-new {
+      background: linear-gradient(135deg, #f59e0b, #ea580c); color: #ffffff; border-color: transparent;
+    }
+
+    .cmh-home-update-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 11px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(191, 219, 254, 0.75);
+      font-size: 11px; color: #334155;
+    }
+
+    .cmh-empty {
+      text-align: center; padding: 34px 16px; color: #64748b;
+      font-size: 12px; line-height: 1.7;
+    }
+
+    /* Toast */
+    #cmh-toast {
+      position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 25;
+      padding: 9px 12px; border-radius: 12px;
+      background: rgba(30, 58, 138, 0.92); color: #ffffff;
+      backdrop-filter: blur(10px);
+      font-size: 12px; font-weight: 600; text-align: center;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+      opacity: 0; pointer-events: none; transform: translateY(8px);
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    #cmh-toast.show { opacity: 1; transform: translateY(0); }
+    #cmh-toast.err { background: rgba(185, 28, 28, 0.94); }
+    #cmh-toast.warn { background: rgba(180, 83, 9, 0.94); }
+
+    /* 弹窗 */
+    .cmh-modal-mask {
+      position: absolute; inset: 0; z-index: 30;
+      background: rgba(15, 23, 42, 0.32); backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center; padding: 14px;
+    }
+    .cmh-modal {
+      width: 100%; max-height: 82%; display: flex; flex-direction: column; gap: 10px;
+      padding: 14px; border-radius: 16px;
+      background: rgba(248, 251, 255, 0.97);
+      border: 1.5px solid rgba(147, 197, 253, 0.8);
+      box-shadow: 0 18px 40px rgba(30, 58, 138, 0.22);
+    }
+    .cmh-modal-head { display: flex; justify-content: space-between; align-items: center; font-weight: 800; color: #1e3a8a; font-size: 14px; }
+    .cmh-modal-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; max-height: 45vh; }
+    .cmh-folder-row {
+      display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+      border-radius: 10px; background: #fff; border: 1px solid var(--border); font-size: 12px; cursor: pointer;
+    }
+
+    .cmh-resize {
+      position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px;
+      cursor: se-resize; z-index: 10; opacity: 0.45;
+      background: linear-gradient(135deg, transparent 50%, #3b82f6 50%, #3b82f6 62%, transparent 62%, transparent 74%, #3b82f6 74%);
+    }
+
+    @media (max-width: 640px) {
+      #cmh-panel {
+        left: 8px !important; right: 8px !important; top: 5vh !important;
+        width: calc(100vw - 16px) !important; height: 88vh !important;
+        border-radius: 18px;
+      }
+      .cmh-input { font-size: 15px; }
+      .cmh-select { font-size: 14px; }
+      #cmh-fab.is-ball { width: 44px; height: 44px; }
+    }
+  `;
+
+  let host, shadow, fab, panel, headerTitleBoxEl, updateBannerEl, listEl, controlsEl, statusEl, progressFillEl, toastEl;
+  let toastTimer = 0;
+
+  function showToast(msg, tone = 'ok') {
+    if (!toastEl) return;
+    toastEl.textContent = String(msg || '');
+    toastEl.className = `show ${tone === 'err' ? 'err' : tone === 'warn' ? 'warn' : ''}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.classList.remove('show'); }, 3600);
+  }
+
+  function setStatus(text, tone = 'info') {
+    state.statusText = text;
+    state.statusTone = tone;
+    if (statusEl) {
+      statusEl.textContent = text;
+      statusEl.className = `cmh-status-line ${tone}`;
+    }
+  }
+
+  function setProgress(phaseText, pct) {
+    state.phaseText = phaseText;
+    state.progressPct = Math.max(0, Math.min(100, Number(pct) || 0));
+    if (progressFillEl) progressFillEl.style.width = `${state.progressPct}%`;
+  }
+
+  function navigateTo(viewName) {
+    state.view = viewName;
+    if (viewName === 'organize' && !state.orgFolders.length) {
+      void refreshOrgFolders(true).then(() => renderAll());
+    }
+    renderAll();
+  }
+
+  function openExportModal() {
+    const old = panel.querySelector('.cmh-modal-mask');
+    if (old) old.remove();
+    const allN = state.roles.length;
+    const validN = state.roles.filter((r) => !isRoleInvalid(r)).length;
+    const missingShareN = state.roles.filter((r) => !isRoleInvalid(r) && !r.shareCode && !state.shareCodeCache.has(r.id)).length;
+
+    const mask = document.createElement('div');
+    mask.className = 'cmh-modal-mask';
+    mask.innerHTML = `
+      <div class="cmh-modal">
+        <div class="cmh-modal-head">
+          <span>📤 选择导出方式</span>
+          <button type="button" class="cmh-close" data-close>✕</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:9px;">
+          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:12px;font-weight:750;color:#1e3a8a;">1. 全部角色卡明细（Excel）</div>
+            <div style="font-size:11px;color:#64748b;line-height:1.5;">导出全部 12 项完整信息（角色名、作者/UID、状态、可见性、标签、角色与会话链接等）。</div>
+            <button type="button" class="cmh-btn primary" data-exp="all" ${!allN ? 'disabled' : ''}>📊 导出全部角色卡（${allN} 张）</button>
+          </div>
+
+          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:12px;font-weight:750;color:#1e3a8a;">2. 按收藏夹分类导出（Excel）</div>
+            <div style="font-size:11px;color:#64748b;line-height:1.5;">优先按当前收藏夹分组（收藏夹名 → 作者 → 角色名与链接），未入任何收藏夹的归为「未收藏」。</div>
+            <button type="button" class="cmh-btn sky" data-exp="folders">📂 按收藏夹分类导出</button>
+          </div>
+
+          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:12px;font-weight:750;color:#1e3a8a;">3. 清爽分享链接目录（Word .docx）</div>
+            <div style="font-size:11px;color:#64748b;line-height:1.5;">按「作者名（UID）→ 角色名：分享链接」清爽排版，失效/已删除角色在文末单独列出。${missingShareN ? `<br><span style="color:#2563eb;">提示：有 ${missingShareN} 张有效卡待查询分享码，导出时会自动补全并缓存。</span>` : ''}</div>
+            <button type="button" class="cmh-btn" style="border-color:#60a5fa;color:#1d4ed8;" data-exp="word" ${!allN ? 'disabled' : ''}>📝 导出 Word 目录（${validN} 有效 / ${allN - validN} 失效）</button>
+          </div>
+
+          <div id="exp-progress-box" style="display:none;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;font-size:11px;color:#1e40af;line-height:1.5;">
+            <div id="exp-progress-text">正在准备导出...</div>
+            <button type="button" class="cmh-btn" id="exp-skip-sc" style="display:none;margin-top:6px;padding:3px 8px;font-size:11px;">⏭ 跳过剩余分享码查询，立即生成 Word</button>
+          </div>
+        </div>
+      </div>
+    `;
+    panel.appendChild(mask);
+
+    const disableAllBtns = (flag) => {
+      mask.querySelectorAll('[data-exp]').forEach((b) => { b.disabled = flag; });
+    };
+    const progressBox = mask.querySelector('#exp-progress-box');
+    const progressText = mask.querySelector('#exp-progress-text');
+    const skipBtn = mask.querySelector('#exp-skip-sc');
+
+    mask.addEventListener('click', (e) => { if (e.target === mask && !state.exportBusy) mask.remove(); });
+    mask.querySelector('[data-close]').onclick = () => { if (!state.exportBusy) mask.remove(); };
+
+    mask.querySelector('[data-exp="all"]').onclick = () => {
+      mask.remove();
+      exportRolesExcel();
+    };
+
+    mask.querySelector('[data-exp="folders"]').onclick = async () => {
+      disableAllBtns(true);
+      progressBox.style.display = 'block';
+      progressText.textContent = '正在读取收藏夹与夹内角色...';
+      await exportByFoldersExcel((msg) => { progressText.textContent = msg; });
+      mask.remove();
+    };
+
+    mask.querySelector('[data-exp="word"]').onclick = async () => {
+      disableAllBtns(true);
+      progressBox.style.display = 'block';
+      let skipFlag = false;
+      if (missingShareN > 0) {
+        skipBtn.style.display = 'inline-block';
+        skipBtn.onclick = () => { skipFlag = true; skipBtn.disabled = true; skipBtn.textContent = '正在生成 Word...'; };
+      }
+      await exportCleanWordDocx({
+        fetchMissingShareCodes: true,
+        onStep: (msg) => { progressText.textContent = msg; },
+        isSkipRequested: () => skipFlag,
+      });
+      mask.remove();
+    };
+  }
+
+  function openGuideModal() {
+    const old = panel.querySelector('.cmh-modal-mask');
+    if (old) old.remove();
+
+    const guides = {
+      home: {
+        title: '主页 · 功能总览',
+        items: [
+          ['侧边悬浮条', '拖动图标到屏幕左右边缘松手 → 自动贴边收起；点击即可展开/收起面板'],
+          ['角色总览×一键say hi', '点击进入 → 扫描账号全部角色、检测链接状态、筛选分类、批量静默打招呼、一键归档有效/失效卡'],
+          ['当前页收藏', '点击进入 → 浏览发现页/搜索页/作者主页时自动捕获角色，支持只看未收藏、按作者一键收藏'],
+          ['收藏整理', '点击进入 → 按作者 UID 区分同名归夹、按 UID 查公开卡、单卡搜索加夹、排查未归夹散卡与管理收藏夹'],
+          ['📤 导出', '点击顶栏「导出」→ 支持全部角色 Excel、按收藏夹分类 Excel、清爽分享链接 Word（.docx）'],
+          ['🔄 云端自动更新', '后台每 30 分钟自动检测新版；有新版时侧边条会亮红点并弹出更新横幅，也可在主页点「检查更新」手动核对'],
+          ['安全原则', '所有新增收藏默认不建夹不加夹；已收藏卡绝不误点成取消；失效/下架卡绝不自动取消收藏'],
+        ],
+      },
+      roles: {
+        title: '角色总览×一键say hi · 操作说明',
+        items: [
+          ['🔍 扫描全部角色', '点击 → 拉取全部聊过+收藏角色，逐张检测链接状态、可见性、标签与作者（支持暂停/继续）'],
+          ['↻ 增量更新', '点击 → 保留已扫过的旧结果，只检测新增的角色卡，速度更快'],
+          ['补扫(N)', '出现时点击 → 只重扫上次因网络或限流未确认的待确认卡片'],
+          ['上排：全部 / 公开卡片 / 仅链接', '点击切换视图；在「全部」下点「✅ 一键收藏到『有效卡』」→ 自动新建或复用「有效卡」夹并去重归入'],
+          ['聊过未收藏', '点击 → 查看聊过但没点星标的角色（包含已删除/失效但保留了记录的卡）'],
+          ['收藏未聊', '仅显示有效链接卡 → 点「🔄 复查未聊」排除已聊存档 → 可点「📁 按夹筛选」→ 点「☑ 全选」→ 改好文案（默认 hi）和间隔 → 点「💬 一键静默打招呼」后台用 MUMU-1.5 发送'],
+          ['已经失效', '点击后可细分「🔗 分享已失效」和「🗑️ 已删除/下架」→ 点「🔄 复查是否恢复」重测链接是否重新可打开；点「🚫 分享失效入夹」把分享失效卡归入「链接已失效」夹'],
+          ['搜索框与卡片按钮', '输入角色名/作者/UID/`#标签`/`-#排除标签`即时筛选；卡片底部点「🔗 打开原卡 ↗」直达原卡，点「📂 加入指定收藏夹」单独加夹，点蓝色 UID 跳转按 UID 查该作者全部公开卡'],
+        ],
+      },
+      page: {
+        title: '当前页收藏 · 操作说明',
+        items: [
+          ['📡 扫描当前页角色', '点击 → 抓取当前浏览页（发现页/搜索页/榜单/作者主页）的角色卡；向下滚动页面也会自动补充捕获'],
+          ['🔎 核对收藏状态', '点击 → 逐张查详情刷新真实已收藏/未收藏状态（在作者主页建议先点一次再筛选）'],
+          ['👁 只看未收藏 + ✍️ 按作者查看', '这两个按钮可以同时开启！同时打开 → 按作者分组显示，且每位作者下只列出还没收藏的卡'],
+          ['☑ 全选 → ⭐ 一键收藏', '点「全选」勾选当前列表可见卡 → 点「一键收藏」批量收藏（默认仅收藏，不创建也不加入收藏夹，已收藏的自动跳过）'],
+          ['⭐ 收藏作者（按作者查看时）', '开启「按作者查看」后点击作者右侧「收藏作者」→ 一键收藏该作者在当前页里所有未收藏的卡（不建夹）'],
+        ],
+      },
+      organize: {
+        title: '收藏整理 · 操作说明',
+        items: [
+          ['✍️ 手选作者', '点「扫描作者列表」按 UID 严格分组（同名作者会标出「同名·UID」）→ 搜索并选作者 → 勾选卡片 → 选目标夹或新建夹 → 点「归入目标收藏夹」'],
+          ['🔎 按UID查卡', '粘贴作者 UID 点「查找」（或在总览点卡片蓝色 UID 跳转）→ 拉取全部公开卡且默认全选 → 目标夹默认「不归夹（仅收藏）」，选夹后只追加未入夹的卡，不删夹内原卡'],
+          ['📌 单卡搜索', '输入角色名/作者/`#标签`筛选（或粘贴角色链接/UUID 点「查单卡」）→ 勾选目标卡 → 选目标收藏夹加入'],
+          ['📥 未归夹卡片', '点「扫描不在任何收藏夹的卡」排查全部收藏夹 → 筛出所有未入夹的已收藏散卡 → 勾选后批量归入指定夹'],
+          ['📁 收藏夹整理', '顶部输夹名点「新增」快速建夹；搜索框可同时搜夹名和夹内角色名；点「只看空夹」快速筛空夹；点「🗑 删除」只删收藏夹分组本身，绝不取消角色收藏'],
+        ],
+      },
+    };
+
+    const g = guides[state.view] || guides.home;
+    const mask = document.createElement('div');
+    mask.className = 'cmh-modal-mask';
+    mask.innerHTML = `
+      <div class="cmh-modal" style="max-height:86%;">
+        <div class="cmh-modal-head">
+          <span>📖 ${escHtml(g.title)}</span>
+          <button type="button" class="cmh-close" data-close>✕</button>
+        </div>
+        <div class="cmh-modal-list" style="max-height:60vh;gap:7px;">
+          ${g.items.map(([action, result]) => `
+            <div style="padding:8px 10px;border-radius:10px;background:#fff;border:1px solid var(--border);font-size:12px;line-height:1.55;">
+              <div style="font-weight:800;color:#1d4ed8;margin-bottom:2px;">${escHtml(action)}</div>
+              <div style="color:#334155;">${escHtml(result)}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="cmh-btn-row" style="justify-content:flex-end;">
+          <button type="button" class="cmh-btn primary" data-close>我知道了</button>
+        </div>
+      </div>
+    `;
+    panel.appendChild(mask);
+    mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
+    mask.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => mask.remove(); });
+  }
+
+  async function openFolderFilterModal() {
+    const old = panel.querySelector('.cmh-modal-mask');
+    if (old) old.remove();
+    const mask = document.createElement('div');
+    mask.className = 'cmh-modal-mask';
+    mask.innerHTML = `
+      <div class="cmh-modal">
+        <div class="cmh-modal-head">
+          <span>按收藏夹筛选「收藏未聊」</span>
+          <button type="button" class="cmh-close" data-close>✕</button>
+        </div>
+        <div style="font-size:11px;color:#64748b;">正在读取收藏夹列表...</div>
+      </div>
+    `;
+    panel.appendChild(mask);
+    mask.querySelector('[data-close]').onclick = () => mask.remove();
+    mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
+
+    try {
+      const folders = await requestFavoriteFolders();
+      const memberMap = new Map();
+      for (const f of folders) {
+        try {
+          const items = await requestFolderCharacterItems(f.id);
+          memberMap.set(String(f.id), new Set(items.map((x) => String(x?.characterId ?? x?.id ?? '')).filter(Boolean)));
+        } catch (_) {
+          memberMap.set(String(f.id), new Set());
+        }
+      }
+
+      const modal = mask.querySelector('.cmh-modal');
+      modal.innerHTML = `
+        <div class="cmh-modal-head">
+          <span>选择要筛选的收藏夹（${folders.length}）</span>
+          <button type="button" class="cmh-close" data-close>✕</button>
+        </div>
+        <div class="cmh-btn-row">
+          <button type="button" class="cmh-btn" data-all>全选</button>
+          <button type="button" class="cmh-btn" data-none>清空</button>
+          <button type="button" class="cmh-btn" data-reset>恢复全部</button>
+        </div>
+        <div class="cmh-modal-list">
+          ${folders.map((f) => `
+            <label class="cmh-folder-row">
+              <input type="checkbox" class="cmh-chk" data-fid="${escHtml(f.id)}" checked>
+              <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(f.name || '未命名收藏夹')}</span>
+              <span style="color:#64748b;font-size:11px;">${memberMap.get(String(f.id))?.size || 0} 张</span>
+            </label>
+          `).join('') || '<div class="cmh-empty">暂无收藏夹</div>'}
+        </div>
+        <div class="cmh-btn-row" style="justify-content:flex-end;">
+          <button type="button" class="cmh-btn primary" data-apply>应用筛选并勾选</button>
+        </div>
+      `;
+      modal.querySelector('[data-close]').onclick = () => mask.remove();
+      const boxes = [...modal.querySelectorAll('[data-fid]')];
+      modal.querySelector('[data-all]').onclick = () => boxes.forEach((b) => { b.checked = true; });
+      modal.querySelector('[data-none]').onclick = () => boxes.forEach((b) => { b.checked = false; });
+      modal.querySelector('[data-reset]').onclick = () => {
+        state.folderFilterIds = null;
+        state.folderFilterCount = 0;
+        mask.remove();
+        renderAll();
+        showToast('已恢复显示全部收藏夹', 'ok');
+      };
+      modal.querySelector('[data-apply]').onclick = () => {
+        const pickedFids = boxes.filter((b) => b.checked).map((b) => b.dataset.fid);
+        const charIds = new Set();
+        pickedFids.forEach((fid) => {
+          (memberMap.get(fid) || []).forEach((cid) => charIds.add(cid));
+        });
+        state.folderFilterIds = charIds;
+        state.folderFilterCount = pickedFids.length;
+        state.selectedRoleIds.clear();
+        getFavUnchattedList().forEach((r) => state.selectedRoleIds.add(r.id));
+        mask.remove();
+        renderAll();
+        showToast(`已筛选 ${pickedFids.length} 个收藏夹，匹配 ${state.selectedRoleIds.size} 张未聊卡`, 'ok');
+      };
+    } catch (err) {
+      mask.remove();
+      showToast(`读取收藏夹失败：${err?.message || err}`, 'err');
+    }
+  }
+
+
+  async function openQuickAddToFolderModal(role) {
+    if (!role || !role.id) return;
+    const old = panel.querySelector('.cmh-modal-mask');
+    if (old) old.remove();
+    const mask = document.createElement('div');
+    mask.className = 'cmh-modal-mask';
+    mask.innerHTML = `
+      <div class="cmh-modal">
+        <div class="cmh-modal-head">
+          <span>加入指定收藏夹 · ${escHtml(role.name)}</span>
+          <button type="button" class="cmh-close" data-close>✕</button>
+        </div>
+        <div style="font-size:11px;color:#64748b;">正在读取收藏夹列表...</div>
+      </div>
+    `;
+    panel.appendChild(mask);
+    mask.querySelector('[data-close]').onclick = () => mask.remove();
+    mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
+
+    try {
+      const folders = await requestFavoriteFolders();
+      state.orgFolders = folders;
+      const modal = mask.querySelector('.cmh-modal');
+      let searchKw = '';
+      let selectedFid = '';
+
+      modal.innerHTML = `
+        <div class="cmh-modal-head">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">加入指定收藏夹 · ${escHtml(role.name)}</span>
+          <button type="button" class="cmh-close" data-close>✕</button>
+        </div>
+        <div class="cmh-tip-text">只把本卡追加进目标夹，不会影响夹内已有卡片，也不会取消原收藏。</div>
+        <input type="text" class="cmh-input" id="qa-folder-search" autocomplete="off" placeholder="搜索收藏夹名称...">
+        <select class="cmh-select" id="qa-folder-select" style="width:100%;"></select>
+        <div class="cmh-btn-row" style="justify-content:flex-end;">
+          <button type="button" class="cmh-btn" data-close>取消</button>
+          <button type="button" class="cmh-btn primary" id="qa-submit" disabled>确认加入</button>
+        </div>
+      `;
+      modal.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => mask.remove(); });
+      const sInput = modal.querySelector('#qa-folder-search');
+      const selEl = modal.querySelector('#qa-folder-select');
+      const submitEl = modal.querySelector('#qa-submit');
+
+      const updateSelectOptions = () => {
+        const kw = searchKw.trim().toLocaleLowerCase('zh-CN');
+        const list = folders.filter((f) => !kw || String(f.name || '').toLocaleLowerCase('zh-CN').includes(kw));
+        selEl.innerHTML = `
+          <option value="" ${!selectedFid ? 'selected' : ''}>-- 请选择目标收藏夹（匹配 ${list.length} 个）--</option>
+          <option value="__new__" ${selectedFid === '__new__' ? 'selected' : ''}>➕ 新建收藏夹...</option>
+          ${list.map((f) => `<option value="${escHtml(f.id)}" ${String(selectedFid) === String(f.id) ? 'selected' : ''}>${escHtml(f.name || '未命名')}（${f.characterCnt || 0} 张）</option>`).join('')}
+        `;
+        submitEl.disabled = !selectedFid;
+      };
+      updateSelectOptions();
+
+      let qaComposing = false;
+      sInput.addEventListener('compositionstart', () => { qaComposing = true; });
+      sInput.addEventListener('compositionend', () => { qaComposing = false; searchKw = sInput.value || ''; updateSelectOptions(); });
+      sInput.addEventListener('input', () => { if (qaComposing) return; searchKw = sInput.value || ''; updateSelectOptions(); });
+      selEl.onchange = (e) => { selectedFid = e.target.value; submitEl.disabled = !selectedFid; };
+
+      submitEl.onclick = async () => {
+          if (!selectedFid) return;
+          let fid = selectedFid;
+          let fname = '';
+          if (selectedFid === '__new__') {
+            const input = W.prompt('请输入新收藏夹名称：', role.authorName || '新建夹');
+            if (input === null) return;
+            fname = input.trim();
+            if (!fname) { showToast('收藏夹名称不能为空', 'warn'); return; }
+          } else {
+            const found = folders.find((x) => String(x.id) === String(fid));
+            fname = found ? found.name : `收藏夹 ${fid}`;
+          }
+          const btn = modal.querySelector('#qa-submit');
+          btn.disabled = true;
+          btn.textContent = '处理中...';
+          try {
+            if (!(role.favoriteKnown && role.isFav)) {
+              await requestFollowCharacter(role.id, true);
+              role.isFav = true;
+              role.favoriteKnown = true;
+            }
+            if (selectedFid === '__new__') {
+              const created = await createFavoriteFolder(fname);
+              fid = String(created.id);
+              state.orgFolders.unshift({ id: created.id, name: fname, characterCnt: 0 });
+            }
+            const res = await addCharsToFolderBatch(fid, [role.id]);
+            await saveCacheNow();
+            mask.remove();
+            const msg = res.skipped
+              ? `「${role.name}」已在「${fname}」中`
+              : `已将「${role.name}」加入「${fname}」`;
+            setStatus(msg, 'ok');
+            showToast(msg, 'ok');
+            renderAll();
+          } catch (err) {
+            showToast(`加入失败：${err?.message || err}`, 'err');
+            btn.disabled = false;
+            btn.textContent = '确认加入';
+          }
+        };
+    } catch (err) {
+      mask.remove();
+      showToast(`读取收藏夹失败：${err?.message || err}`, 'err');
+    }
+  }
+
+
+  function renderUpdateUI() {
+    if (!uiReady) return;
+    if (fab) fab.classList.toggle('has-update', Boolean(state.updateAvailable));
+
+    if (updateBannerEl) {
+      if (state.updateAvailable && !state.updateDismissed) {
+        updateBannerEl.hidden = false;
+        updateBannerEl.innerHTML = `
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎉 发现新版本 <b>v${escHtml(state.latestVersion)}</b>（当前 v${escHtml(SCRIPT_VERSION)}）</span>
+          <div class="cmh-update-actions">
+            <button type="button" class="cmh-btn primary" id="cmh-banner-update" style="padding:3px 9px;font-size:11px;">⬆️ 立即更新</button>
+            <button type="button" class="cmh-btn" id="cmh-banner-later" style="padding:3px 7px;font-size:11px;">稍后</button>
+          </div>
+        `;
+        updateBannerEl.querySelector('#cmh-banner-update').onclick = openScriptUpdateInstall;
+        updateBannerEl.querySelector('#cmh-banner-later').onclick = () => {
+          state.updateDismissed = true;
+          renderUpdateUI();
+        };
+      } else {
+        updateBannerEl.hidden = true;
+      }
+    }
+
+    if (state.view === 'home') {
+      renderHeader();
+      renderHomeView();
+    }
+  }
+
+  function renderHeader() {
+    if (!headerTitleBoxEl) return;
+    const viewTitles = {
+      home: '角色卡小助手ᗜ×ᗜ',
+      roles: '角色总览×一键say hi',
+      page: '当前页收藏',
+      organize: '收藏整理',
+    };
+    if (state.view === 'home') {
+      headerTitleBoxEl.innerHTML = `
+        <div class="cmh-logo">✦</div>
+        <span class="cmh-title">角色卡小助手ᗜ×ᗜ</span>
+        <button type="button" class="cmh-ver-btn ${state.updateAvailable ? 'has-new' : ''}" id="cmh-ver-check" title="点击检查云端更新">
+          ${state.updateAvailable ? `v${escHtml(SCRIPT_VERSION)} → 新版` : `v${escHtml(SCRIPT_VERSION)}`}
+        </button>
+      `;
+      headerTitleBoxEl.querySelector('#cmh-ver-check').onclick = () => {
+        if (state.updateAvailable) openScriptUpdateInstall();
+        else void checkForScriptUpdate(true);
+      };
+    } else {
+      headerTitleBoxEl.innerHTML = `
+        <button type="button" class="cmh-back-btn" id="cmh-btn-back">← 主页</button>
+        <span class="cmh-title">${escHtml(viewTitles[state.view] || '角色卡小助手ᗜ×ᗜ')}</span>
+      `;
+      headerTitleBoxEl.querySelector('#cmh-btn-back').onclick = () => navigateTo('home');
+    }
+  }
+
+  function renderStats() {
+    if (state.view !== 'roles' || !controlsEl) return;
+    const roles = state.roles;
+    const counts = {
+      all: roles.length,
+      public: roles.filter((r) => !isRoleInvalid(r) && r.visibility === '公开').length,
+      unfav: roles.filter((r) => !r.isFav && r.hasChatHistory).length,
+      'fav-unchatted': roles.filter((r) => r.isFav && !isRoleInvalid(r) && !r.hasChatHistory).length,
+      'link-only': roles.filter((r) => !isRoleInvalid(r) && r.visibility === '仅链接').length,
+      invalid: roles.filter(isRoleInvalid).length,
+    };
+    controlsEl.querySelectorAll('[data-cat]').forEach((chip) => {
+      const key = chip.dataset.cat;
+      const numEl = chip.querySelector('.cmh-cat-num');
+      if (numEl && key in counts) numEl.textContent = String(counts[key]);
+      chip.classList.toggle('active', state.category === key);
+    });
+
+    const activeN = roles.filter((r) => r.linkStatus === 'active').length;
+    const expiredN = roles.filter((r) => r.linkStatus === 'expired').length;
+    const deletedN = roles.filter((r) => r.linkStatus === 'deleted').length;
+    const qaActiveBtn = controlsEl.querySelector('#btn-quick-active');
+    if (qaActiveBtn) qaActiveBtn.textContent = `✅ 一键收藏到「有效卡」(${activeN} 张)`;
+    const qaInvalidBtn = controlsEl.querySelector('#btn-quick-invalid');
+    if (qaInvalidBtn) qaInvalidBtn.textContent = `🚫 分享失效入夹 (${expiredN})`;
+    const subAll = controlsEl.querySelector('[data-inv-sub="all"]');
+    if (subAll) subAll.textContent = `全部失效 (${counts.invalid})`;
+    const subExp = controlsEl.querySelector('[data-inv-sub="expired"]');
+    if (subExp) subExp.textContent = `🔗 分享已失效 (${expiredN})`;
+    const subDel = controlsEl.querySelector('[data-inv-sub="deleted"]');
+    if (subDel) subDel.textContent = `🗑️ 已删除/下架 (${deletedN})`;
+  }
+
+  function renderControls() {
+    if (!controlsEl) return;
+
+    if (state.view === 'home') {
+      controlsEl.innerHTML = '';
+      return;
+    }
+
+    if (state.view === 'roles') {
+      const pendingN = state.roles.filter((r) => !r.detailScanned || r.linkStatus === 'unknown').length;
+      const activeN = state.roles.filter((r) => r.linkStatus === 'active').length;
+      const invalidN = state.roles.filter(isRoleInvalid).length;
+      const filteredNow = getFilteredRoles();
+      const unchattedSelN = state.category === 'fav-unchatted'
+        ? filteredNow.filter((r) => state.selectedRoleIds.has(r.id)).length
+        : 0;
+
+      controlsEl.innerHTML = `
+        <div class="cmh-btn-row">
+          ${state.scanning ? `
+            <button type="button" class="cmh-btn warn flex1" id="btn-pause">${state.paused ? '▶ 继续扫描' : '⏸ 暂停扫描'}</button>
+            <button type="button" class="cmh-btn danger" id="btn-stop">停止</button>
+          ` : `
+            <button type="button" class="cmh-btn primary flex1" id="btn-scan-full">🔍 扫描全部角色</button>
+            <button type="button" class="cmh-btn sky" id="btn-scan-update" ${state.roles.length ? '' : 'disabled'}>↻ 增量更新</button>
+            ${pendingN ? `<button type="button" class="cmh-btn warn" id="btn-scan-pending">补扫(${pendingN})</button>` : ''}
+          `}
+        </div>
+        <div class="cmh-cat-grid-6">
+          <button type="button" class="cmh-cat-chip ${state.category === 'all' ? 'active' : ''}" data-cat="all"><span class="cmh-cat-num">0</span><span class="cmh-cat-lbl">全部</span></button>
+          <button type="button" class="cmh-cat-chip ${state.category === 'public' ? 'active' : ''}" data-cat="public"><span class="cmh-cat-num">0</span><span class="cmh-cat-lbl">公开卡片</span></button>
+          <button type="button" class="cmh-cat-chip ${state.category === 'link-only' ? 'active' : ''}" data-cat="link-only"><span class="cmh-cat-num">0</span><span class="cmh-cat-lbl">仅链接</span></button>
+          <button type="button" class="cmh-cat-chip ${state.category === 'unfav' ? 'active' : ''}" data-cat="unfav"><span class="cmh-cat-num">0</span><span class="cmh-cat-lbl">聊过未收藏</span></button>
+          <button type="button" class="cmh-cat-chip ${state.category === 'fav-unchatted' ? 'active' : ''}" data-cat="fav-unchatted"><span class="cmh-cat-num">0</span><span class="cmh-cat-lbl">收藏未聊</span></button>
+          <button type="button" class="cmh-cat-chip ${state.category === 'invalid' ? 'active' : ''}" data-cat="invalid"><span class="cmh-cat-num">0</span><span class="cmh-cat-lbl">已经失效</span></button>
+        </div>
+        ${state.category === 'all' ? `
+          <div class="cmh-btn-row">
+            <button type="button" class="cmh-btn sky flex1" id="btn-quick-active" ${state.quickArchiveBusy || state.scanning || !activeN ? 'disabled' : ''}>
+              ✅ 一键收藏到「有效卡」(${activeN} 张)
+            </button>
+          </div>
+        ` : ''}
+        ${state.category === 'invalid' ? (() => {
+          const expiredN = state.roles.filter((r) => r.linkStatus === 'expired').length;
+          const deletedN = state.roles.filter((r) => r.linkStatus === 'deleted').length;
+          return `
+            <div class="cmh-soft-box">
+              <div class="cmh-sub-pills">
+                <button type="button" class="cmh-sub-pill ${state.invalidSubFilter === 'all' ? 'active' : ''}" data-inv-sub="all">全部失效 (${invalidN})</button>
+                <button type="button" class="cmh-sub-pill ${state.invalidSubFilter === 'expired' ? 'active' : ''}" data-inv-sub="expired">🔗 分享已失效 (${expiredN})</button>
+                <button type="button" class="cmh-sub-pill ${state.invalidSubFilter === 'deleted' ? 'active' : ''}" data-inv-sub="deleted">🗑️ 已删除/下架 (${deletedN})</button>
+              </div>
+              <div class="cmh-tip-text">
+                ${state.invalidSubFilter === 'deleted'
+                  ? '🗑️ <b>角色已删除/下架</b>：作者删卡或下架但平台保留了聊天记录；不会自动取消收藏。'
+                  : '🔗 <b>分享已失效</b>：卡可能还在，只是链接暂时打不开（503/分享失效），未来规则恢复后可点击「复查恢复」。'}
+              </div>
+              <div class="cmh-btn-row">
+                <button type="button" class="cmh-btn primary flex1" id="btn-recheck-invalid" ${state.recheckingInvalid || state.scanning || !invalidN ? 'disabled' : ''}>
+                  ${state.recheckingInvalid ? '⏳ 正在复查...' : '🔄 复查是否恢复'}
+                </button>
+                <button type="button" class="cmh-btn warn flex1" id="btn-quick-invalid" ${state.quickArchiveBusy || state.scanning || !expiredN ? 'disabled' : ''} title="将分享已失效的卡归入「链接已失效」收藏夹（彻底删除的卡无法写入收藏夹）">
+                  🚫 分享失效入夹 (${expiredN})
+                </button>
+              </div>
+            </div>
+          `;
+        })() : ''}
+        ${state.category === 'fav-unchatted' ? `
+          <div class="cmh-soft-box">
+            <div class="cmh-tip-text">ℹ️ <b>此处只显示有效的链接卡</b>（固定使用 <b>${MUMU_MODEL.name}</b> 模型，静默打招呼不跳页）。</div>
+            <div class="cmh-btn-row">
+              ${state.recheckingUnchatted ? `
+                <button type="button" class="cmh-btn danger flex1" id="roles-recheck-stop">⏹ 停止复查</button>
+              ` : `
+                <button type="button" class="cmh-btn primary flex1" id="roles-recheck" ${state.silentRunning || state.scanning ? 'disabled' : ''}>🔄 复查未聊</button>
+              `}
+              <button type="button" class="cmh-btn" id="roles-folder-filter" ${state.recheckingUnchatted || state.silentRunning ? 'disabled' : ''}>
+                📁 ${state.folderFilterIds ? `已选 ${state.folderFilterCount} 夹` : '按夹筛选'}
+              </button>
+              <button type="button" class="cmh-btn" id="roles-unchatted-all">
+                ${filteredNow.length && unchattedSelN === filteredNow.length ? '☐ 取消全选' : `☑ 全选 (${filteredNow.length})`}
+              </button>
+            </div>
+            <div class="cmh-inline-row">
+              <input type="text" class="cmh-input" id="roles-greet-msg" placeholder="默认发送 hi" value="${escHtml(state.silentMessage)}" style="flex:1;min-width:100px;">
+              <span style="font-size:11px;color:#475569;">间隔(秒)</span>
+              <input type="number" class="cmh-num-input" id="roles-delay-min" min="0.5" max="60" step="0.5" value="${state.silentDelayMin}">
+              <span style="font-size:11px;color:#475569;">~</span>
+              <input type="number" class="cmh-num-input" id="roles-delay-max" min="0.5" max="120" step="0.5" value="${state.silentDelayMax}">
+            </div>
+            <div class="cmh-btn-row">
+              ${state.silentRunning ? `
+                <button type="button" class="cmh-btn danger flex1" id="roles-greet-stop">⏹ 停止静默打招呼</button>
+              ` : `
+                <button type="button" class="cmh-btn sky flex1" id="roles-greet-run" ${!unchattedSelN || state.scanning || state.recheckingUnchatted ? 'disabled' : ''}>
+                  💬 一键静默打招呼 (${unchattedSelN} 张)
+                </button>
+              `}
+            </div>
+          </div>
+        ` : ''}
+        <div class="cmh-search-row">
+          <input type="search" class="cmh-input" id="cmh-search" placeholder="搜索角色、作者、UID、#标签 或 -#排除标签..." value="${escHtml(state.searchQuery)}">
+        </div>
+      `;
+
+      renderStats();
+      controlsEl.querySelector('#btn-scan-full')?.addEventListener('click', () => startRoleScan('full'));
+      controlsEl.querySelector('#btn-scan-update')?.addEventListener('click', () => startRoleScan('update'));
+      controlsEl.querySelector('#btn-scan-pending')?.addEventListener('click', () => startRoleScan('pending'));
+      controlsEl.querySelector('#btn-quick-active')?.addEventListener('click', () => quickArchiveByStatus('active'));
+      controlsEl.querySelector('#btn-quick-invalid')?.addEventListener('click', () => quickArchiveByStatus('invalid'));
+      controlsEl.querySelector('#btn-recheck-invalid')?.addEventListener('click', recheckInvalidCards);
+      controlsEl.querySelectorAll('[data-inv-sub]').forEach((btn) => {
+        btn.onclick = () => {
+          state.invalidSubFilter = btn.dataset.invSub;
+          renderControls();
+          renderMainList();
+        };
+      });
+      controlsEl.querySelector('#btn-pause')?.addEventListener('click', () => {
+        state.paused = !state.paused;
+        if (!state.paused) resumePausedWaiters();
+        renderControls();
+      });
+      controlsEl.querySelector('#btn-stop')?.addEventListener('click', () => {
+        state.stopRequested = true;
+        state.paused = false;
+        resumePausedWaiters();
+        setStatus('正在停止扫描...', 'warn');
+      });
+      controlsEl.querySelectorAll('[data-cat]').forEach((chip) => {
+        chip.onclick = () => {
+          state.category = chip.dataset.cat;
+          renderControls();
+          renderMainList();
+        };
+      });
+      controlsEl.querySelector('#roles-recheck')?.addEventListener('click', recheckFavUnchatted);
+      controlsEl.querySelector('#roles-recheck-stop')?.addEventListener('click', () => {
+        state.recheckStopRequested = true;
+        setStatus('正在停止复查...', 'warn');
+      });
+      controlsEl.querySelector('#roles-folder-filter')?.addEventListener('click', openFolderFilterModal);
+      controlsEl.querySelector('#roles-greet-msg')?.addEventListener('input', (e) => {
+        state.silentMessage = e.target.value;
+      });
+      controlsEl.querySelector('#roles-delay-min')?.addEventListener('change', (e) => {
+        state.silentDelayMin = Math.max(0.5, Number(e.target.value) || 1.2);
+      });
+      controlsEl.querySelector('#roles-delay-max')?.addEventListener('change', (e) => {
+        state.silentDelayMax = Math.max(state.silentDelayMin, Number(e.target.value) || 2.5);
+      });
+      controlsEl.querySelector('#roles-unchatted-all')?.addEventListener('click', () => {
+        const curVisible = getFilteredRoles();
+        const allChecked = curVisible.length > 0 && curVisible.every((r) => state.selectedRoleIds.has(r.id));
+        if (allChecked) curVisible.forEach((r) => state.selectedRoleIds.delete(r.id));
+        else curVisible.forEach((r) => state.selectedRoleIds.add(r.id));
+        renderControls();
+        renderMainList();
+      });
+      controlsEl.querySelector('#roles-greet-run')?.addEventListener('click', runSilentKnockBatch);
+      controlsEl.querySelector('#roles-greet-stop')?.addEventListener('click', () => {
+        state.silentStopRequested = true;
+        setStatus('正在停止静默打招呼...', 'warn');
+      });
+      const rolesSearchInput = controlsEl.querySelector('#cmh-search');
+      let rolesComposing = false;
+      rolesSearchInput.addEventListener('compositionstart', () => { rolesComposing = true; });
+      rolesSearchInput.addEventListener('compositionend', () => { rolesComposing = false; state.searchQuery = rolesSearchInput.value || ''; renderMainList(); });
+      rolesSearchInput.addEventListener('input', () => { if (rolesComposing) return; state.searchQuery = rolesSearchInput.value || ''; renderMainList(); });
+      return;
+    }
+
+    if (state.view === 'page') {
+      const visiblePageItems = getVisiblePageRoles();
+      const unfavSelected = visiblePageItems.filter((r) => state.selectedPageIds.has(r.id) && !(r.favoriteKnown && r.isFav)).length;
+      const allVisibleSelected = visiblePageItems.length > 0 && visiblePageItems.every((r) => state.selectedPageIds.has(r.id));
+      controlsEl.innerHTML = `
+        <div class="cmh-tip-text" style="background:rgba(239,246,255,0.85);padding:5px 9px;border-radius:8px;border:1px solid rgba(191,219,254,0.7);">
+          💡 新增收藏默认<b>仅收藏，不自动创建或加入收藏夹</b>；已收藏的卡不会重复操作。
+        </div>
+        <div class="cmh-btn-row">
+          <button type="button" class="cmh-btn primary flex1" id="btn-page-scan" ${state.pageBusy ? 'disabled' : ''}>📡 扫描当前页角色</button>
+          <button type="button" class="cmh-btn flex1" id="btn-page-verify" ${state.pageBusy || !state.pageRoles.length ? 'disabled' : ''}>🔎 核对收藏状态</button>
+        </div>
+        <div class="cmh-btn-row">
+          <button type="button" class="cmh-btn flex1 ${state.pageOnlyUnfav ? 'active-toggle' : ''}" id="btn-page-only-unfav" ${!state.pageRoles.length ? 'disabled' : ''}>
+            ${state.pageOnlyUnfav ? '👁 只看未收藏 ✓' : '👁 只看未收藏'}
+          </button>
+          <button type="button" class="cmh-btn flex1 ${state.pageGroupByAuthor ? 'active-toggle' : ''}" id="btn-page-by-author" ${!state.pageRoles.length ? 'disabled' : ''}>
+            ${state.pageGroupByAuthor ? '✍️ 按作者查看 ✓' : '✍️ 按作者查看'}
+          </button>
+          <button type="button" class="cmh-btn flex1" id="btn-page-sel-all" ${!visiblePageItems.length ? 'disabled' : ''}>
+            ${allVisibleSelected ? '☐ 取消全选' : `☑ 全选 (${visiblePageItems.length})`}
+          </button>
+        </div>
+        <div class="cmh-btn-row">
+          <button type="button" class="cmh-btn sky flex1" id="btn-page-fav" ${state.pageBusy || !unfavSelected ? 'disabled' : ''}>⭐ 一键收藏 (${unfavSelected})</button>
+        </div>
+        <div class="cmh-search-row">
+          <input type="search" class="cmh-input" id="cmh-page-search" placeholder="在当前页捕获的角色中搜索..." value="${escHtml(state.pageSearchQuery)}">
+        </div>
+      `;
+
+      controlsEl.querySelector('#btn-page-scan').onclick = scanCurrentPageActive;
+      controlsEl.querySelector('#btn-page-verify').onclick = verifyCurrentPageFavStatus;
+      controlsEl.querySelector('#btn-page-only-unfav').onclick = () => {
+        state.pageOnlyUnfav = !state.pageOnlyUnfav;
+        renderControls();
+        renderMainList();
+      };
+      controlsEl.querySelector('#btn-page-by-author').onclick = () => {
+        state.pageGroupByAuthor = !state.pageGroupByAuthor;
+        renderControls();
+        renderMainList();
+      };
+      controlsEl.querySelector('#btn-page-sel-all').onclick = () => {
+        const cur = getVisiblePageRoles();
+        if (cur.length && cur.every((r) => state.selectedPageIds.has(r.id))) {
+          cur.forEach((r) => state.selectedPageIds.delete(r.id));
+        } else {
+          cur.forEach((r) => state.selectedPageIds.add(r.id));
+        }
+        renderControls();
+        renderMainList();
+      };
+      controlsEl.querySelector('#btn-page-fav').onclick = batchFavoritePageRoles;
+      const pageSearchInput = controlsEl.querySelector('#cmh-page-search');
+      let pageComposing = false;
+      const syncPageSearch = () => {
+        state.pageSearchQuery = pageSearchInput.value || '';
+        const vis = getVisiblePageRoles();
+        const unfavSel = vis.filter((r) => state.selectedPageIds.has(r.id) && !(r.favoriteKnown && r.isFav)).length;
+        const allSel = vis.length > 0 && vis.every((r) => state.selectedPageIds.has(r.id));
+        const selAllBtn = controlsEl.querySelector('#btn-page-sel-all');
+        if (selAllBtn) {
+          selAllBtn.textContent = allSel ? '☐ 取消全选' : `☑ 全选 (${vis.length})`;
+          selAllBtn.disabled = !vis.length;
+        }
+        const favBtn = controlsEl.querySelector('#btn-page-fav');
+        if (favBtn) {
+          favBtn.textContent = `⭐ 一键收藏 (${unfavSel})`;
+          favBtn.disabled = state.pageBusy || !unfavSel;
+        }
+        renderMainList();
+      };
+      pageSearchInput.addEventListener('compositionstart', () => { pageComposing = true; });
+      pageSearchInput.addEventListener('compositionend', () => { pageComposing = false; syncPageSearch(); });
+      pageSearchInput.addEventListener('input', () => { if (pageComposing) return; syncPageSearch(); });
+      return;
+    }
+
+    if (state.view === 'organize') {
+      const orphanBadge = state.orphanScannedOnce ? ` (${state.orphanRoles.length})` : '';
+      controlsEl.innerHTML = `
+        <div class="cmh-org-nav">
+          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'pick' ? 'active' : ''}" data-org-sub="pick">✍️ 手选作者</button>
+          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'uid' ? 'active' : ''}" data-org-sub="uid">🔎 按UID查卡</button>
+          <button type="button" class="cmh-org-tab ${state.orgSubTab === 'single' ? 'active' : ''}" data-org-sub="single">📌 单卡搜索</button>
+          <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'orphan' ? 'active' : ''}" data-org-sub="orphan">📥 未归夹卡片${orphanBadge}</button>
+          <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'folders' ? 'active' : ''}" data-org-sub="folders">📁 收藏夹整理</button>
+        </div>
+      `;
+      controlsEl.querySelectorAll('[data-org-sub]').forEach((btn) => {
+        btn.onclick = () => {
+          state.orgSubTab = btn.dataset.orgSub;
+          renderControls();
+          renderMainList();
+          if (state.orgSubTab === 'folders' && !state.folderMgrLoadedOnce && !state.folderMgrLoading) {
+            void loadFolderManagerData();
+          }
+        };
+      });
+    }
+  }
+
+  function renderHomeView() {
+    const total = state.roles.length;
+    const linkOnlyN = state.roles.filter((r) => !isRoleInvalid(r) && r.visibility === '仅链接').length;
+    const invalidN = state.roles.filter(isRoleInvalid).length;
+
+    listEl.innerHTML = `
+      <div class="cmh-home-wrap">
+        <div class="cmh-home-summary">
+          <div><div class="cmh-sum-num">${total}</div><div class="cmh-sum-lbl">角色卡数量</div></div>
+          <div><div class="cmh-sum-num" style="color:#4338ca;">${linkOnlyN}</div><div class="cmh-sum-lbl">仅链接数量</div></div>
+          <div><div class="cmh-sum-num" style="color:${invalidN ? '#dc2626' : '#1e3a8a'};">${invalidN}</div><div class="cmh-sum-lbl">已失效数量</div></div>
+        </div>
+
+        <div class="cmh-menu-list">
+          <button type="button" class="cmh-menu-card" data-go="roles">
+            <div class="cmh-menu-icon">📋</div>
+            <div class="cmh-menu-info">
+              <div class="cmh-menu-title">角色总览×一键say hi</div>
+              <div class="cmh-menu-desc">扫描检测链接、标签搜索、收藏未聊复查与 MUMU-1.5 静默打招呼、有效/失效归档</div>
+            </div>
+            <div class="cmh-menu-right">
+              <span class="cmh-menu-badge">${total}</span>
+              <span class="cmh-menu-arrow">›</span>
+            </div>
+          </button>
+
+          <button type="button" class="cmh-menu-card" data-go="page">
+            <div class="cmh-menu-icon">📡</div>
+            <div class="cmh-menu-info">
+              <div class="cmh-menu-title">当前页收藏</div>
+              <div class="cmh-menu-desc">捕获当前页角色、只看未收藏/按作者查看、按作者或批量一键收藏（不加夹）</div>
+            </div>
+            <div class="cmh-menu-right">
+              <span class="cmh-menu-badge">${state.pageRoles.length}</span>
+              <span class="cmh-menu-arrow">›</span>
+            </div>
+          </button>
+
+          <button type="button" class="cmh-menu-card" data-go="organize">
+            <div class="cmh-menu-icon">🗂️</div>
+            <div class="cmh-menu-info">
+              <div class="cmh-menu-title">收藏整理</div>
+              <div class="cmh-menu-desc">手选作者/UID/单卡归夹、快速新增与删除收藏夹、搜索夹内角色</div>
+            </div>
+            <div class="cmh-menu-right">
+              <span class="cmh-menu-badge">${state.orgFolders.length || '整理'}</span>
+              <span class="cmh-menu-arrow">›</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="cmh-home-update-row">
+          <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            ${state.updateChecking
+              ? '⏳ 正在连接 GitHub 检查新版本...'
+              : state.updateAvailable
+                ? `🎉 检测到新版本 <b style="color:#d97706;">v${escHtml(state.latestVersion)}</b>（当前 v${escHtml(SCRIPT_VERSION)}）`
+                : state.latestVersion
+                  ? `✅ 已是最新 <b>v${escHtml(SCRIPT_VERSION)}</b>`
+                  : `☁️ 云端版本：当前 <b>v${escHtml(SCRIPT_VERSION)}</b>`
+            }
+          </div>
+          <div style="display:flex;gap:5px;flex:0 0 auto;">
+            ${state.updateAvailable ? `<button type="button" class="cmh-btn warn" id="cmh-home-install-update" style="padding:4px 9px;font-size:11px;">⬆️ 立即更新</button>` : ''}
+            <button type="button" class="cmh-btn" id="cmh-home-check-update" style="padding:4px 9px;font-size:11px;" ${state.updateChecking ? 'disabled' : ''}>🔄 检查更新</button>
+          </div>
+        </div>
+
+        <div class="cmh-home-note">
+          ✨ <b>贴心提示</b>：所有新增收藏<b>默认不创建/不加入收藏夹</b>；已收藏的卡不会重复操作变取消；每张卡片底部均支持一键打开原卡或加入指定收藏夹。
+        </div>
+        <div class="cmh-author-credit">
+          角色卡小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · <b>禁止二传二改，仅限交流学习使用</b>
+        </div>
+      </div>
+    `;
+
+    listEl.querySelectorAll('[data-go]').forEach((btn) => {
+      btn.onclick = () => navigateTo(btn.dataset.go);
+    });
+    listEl.querySelector('#cmh-home-check-update')?.addEventListener('click', () => void checkForScriptUpdate(true));
+    listEl.querySelector('#cmh-home-install-update')?.addEventListener('click', openScriptUpdateInstall);
+  }
+
+  function renderFolderMgrListOnly() {
+    if (state.view !== 'organize' || state.orgSubTab !== 'folders' || !listEl) return;
+    const statusBox = listEl.querySelector('#fm-status');
+    const listBox = listEl.querySelector('#fm-list');
+    const refreshBtn = listEl.querySelector('#fm-refresh-btn');
+    if (!listBox) return;
+
+    const q = String(state.folderMgrQuery || '').trim().toLocaleLowerCase('zh-CN');
+    const folders = state.orgFolders || [];
+    const pendingN = folders.filter((f) => !state.folderMgrMembers.has(String(f.id))).length;
+
+    const hl = (text) => {
+      const s = String(text || '');
+      if (!q) return escHtml(s);
+      const idx = s.toLocaleLowerCase('zh-CN').indexOf(q);
+      if (idx < 0) return escHtml(s);
+      return `${escHtml(s.slice(0, idx))}<mark class="cmh-fm-mark">${escHtml(s.slice(idx, idx + q.length))}</mark>${escHtml(s.slice(idx + q.length))}`;
+    };
+
+    const rows = [];
+    for (const f of folders) {
+      const fid = String(f.id);
+      const members = state.folderMgrMembers.get(fid);
+      const allCards = Array.isArray(members) ? members : [];
+      const count = Array.isArray(members) ? members.length : (typeof f.characterCnt === 'number' ? f.characterCnt : null);
+
+      if (state.folderMgrOnlyEmpty && count !== 0) continue;
+
+      const nameHit = !q || String(f.name || '').toLocaleLowerCase('zh-CN').includes(q);
+      const cardHits = q ? allCards.filter((c) => c.name.toLocaleLowerCase('zh-CN').includes(q) || c.id === q) : [];
+      if (!nameHit && !cardHits.length) continue;
+      rows.push({ f, fid, members, allCards, count, nameHit, cardHits });
+    }
+
+    if (refreshBtn) {
+      refreshBtn.disabled = state.folderMgrLoading;
+      refreshBtn.textContent = state.folderMgrLoading ? '读取中...' : '🔄 刷新全部';
+    }
+    if (statusBox) {
+      statusBox.textContent = `共 ${folders.length} 个收藏夹${pendingN && state.folderMgrLoading ? `（正在读取夹内角色，剩余 ${pendingN} 个）` : ''}${q || state.folderMgrOnlyEmpty ? ` · 当前匹配 ${rows.length} 个` : ''}`;
+    }
+
+    if (!rows.length) {
+      listBox.innerHTML = `<div class="cmh-empty" style="padding:18px;">${folders.length ? '没有符合条件的收藏夹' : (state.folderMgrLoading ? '正在读取收藏夹...' : '暂无收藏夹，可在上方直接新建')}</div>`;
+      return;
+    }
+
+    listBox.innerHTML = rows.map(({ f, fid, members, allCards, count, nameHit, cardHits }) => {
+      const isOpen = state.folderMgrExpanded.has(fid) || Boolean(q && cardHits.length > 0);
+      const shown = (q && !nameHit) ? cardHits : allCards;
+      const countBadge = count === null ? '读取中' : `${count} 张`;
+      return `
+        <div class="cmh-fm-row">
+          <div class="cmh-fm-head">
+            <button type="button" class="cmh-fm-title-btn" data-fm-toggle="${escHtml(fid)}">
+              <span>${isOpen ? '▾' : '▸'}</span>
+              <span class="cmh-fm-name" title="${escHtml(f.name || '未命名')}">${hl(f.name || '未命名收藏夹')}</span>
+              <span class="cmh-pill ${count === 0 ? 'unchatted' : 'vis-public'}" style="flex:0 0 auto;">${countBadge}</span>
+            </button>
+            <button type="button" class="cmh-btn danger" style="padding:3px 8px;font-size:11px;" data-fm-del="${escHtml(fid)}">🗑 删除</button>
+          </div>
+          ${isOpen ? `
+            <div class="cmh-fm-cards">
+              ${members && members.error
+                ? `<div style="font-size:11px;color:#dc2626;padding:4px;">读取失败：${escHtml(members.error)}</div>`
+                : !Array.isArray(members)
+                  ? `<div style="font-size:11px;color:#64748b;padding:4px;">正在读取夹内角色...</div>`
+                  : shown.length
+                    ? shown.map((c) => `
+                        <div class="cmh-fm-card-item">
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;" title="${escHtml(c.name)}">${hl(c.name)}</span>
+                          <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
+                        </div>
+                      `).join('')
+                    : `<div style="font-size:11px;color:#64748b;padding:4px;">空收藏夹</div>`
+              }
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderOrganizeView() {
+    if (state.orgSubTab === 'pick') {
+      const selectedGroup = state.orgAuthorGroups.find((g) => g.key === state.orgSelectedAuthorKey) || null;
+      const pickedCount = selectedGroup
+        ? selectedGroup.chars.filter((c) => state.orgPickSelectedCardIds.has(c.id)).length
+        : 0;
+
+      listEl.innerHTML = `
+        <div class="cmh-org-card">
+          <div class="cmh-tip-text">按作者 <b>UID</b> 严格分组，同名作者绝不混杂；已收藏的卡绝不会重复取消收藏，失效/下架卡也不会被取消收藏。</div>
+          <label class="cmh-chk-label">
+            <input type="checkbox" class="cmh-chk" id="org-only-orphan" style="margin:0;" ${state.orgOnlyOrphan ? 'checked' : ''} ${state.orgBusy ? 'disabled' : ''}>
+            <span>只显示不在任何收藏夹的卡（遍历所有收藏夹，稍慢）</span>
+          </label>
+          <div class="cmh-btn-row">
+            <button type="button" class="cmh-btn primary flex1" id="org-scan-authors" ${state.orgBusy ? 'disabled' : ''}>
+              ${state.orgBusy ? '⏳ 处理中...' : '🔄 扫描作者列表'}
+            </button>
+            <button type="button" class="cmh-btn" id="org-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新夹</button>
+          </div>
+        </div>
+
+        <div class="cmh-org-card">
+          <div class="cmh-org-label">① 筛选并选择作者（共 ${state.orgAuthorGroups.length} 位）</div>
+          <input type="text" class="cmh-input" id="org-author-search" autocomplete="off" placeholder="输入作者名或 UID 快速筛选..." value="${escHtml(state.orgAuthorSearch)}">
+          <select class="cmh-select" id="org-author-select" style="width:100%;"></select>
+
+          ${selectedGroup ? `
+            <div class="cmh-soft-box" style="padding:7px 9px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:12px;font-weight:700;color:#1e3a8a;">${escHtml(selectedGroup.authorName)}</span>
+                <div style="display:flex;gap:4px;">
+                  ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-copy-uid" title="复制完整 UID">UID:${escHtml(selectedGroup.authorId.slice(0, 8))} 📋</button>` : ''}
+                  ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-go-uid">查全部公开卡 ↗</button>` : ''}
+                </div>
+              </div>
+              <div class="cmh-btn-row">
+                <button type="button" class="cmh-btn" id="org-pick-all" style="padding:3px 8px;font-size:11px;">☑ 全选</button>
+                <button type="button" class="cmh-btn" id="org-pick-none" style="padding:3px 8px;font-size:11px;">☐ 全不选</button>
+                <span style="font-size:11px;color:#475569;margin-left:auto;">已选 ${pickedCount}/${selectedGroup.chars.length} 张</span>
+              </div>
+              <div style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,0.75);padding:6px;border-radius:8px;border:1px solid var(--border);">
+                ${selectedGroup.chars.map((c) => `
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+                    <input type="checkbox" class="cmh-chk" style="margin:0;" data-org-card="${escHtml(c.id)}" ${state.orgPickSelectedCardIds.has(c.id) ? 'checked' : ''}>
+                    <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(c.name)}">${escHtml(c.name)}</span>
+                    <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="cmh-org-card">
+          <div class="cmh-org-label">② 选择目标收藏夹</div>
+          <input type="text" class="cmh-input" id="org-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orgPickFolderSearch)}">
+          <select class="cmh-select" id="org-folder-select" style="width:100%;"></select>
+          <button type="button" class="cmh-btn sky" id="org-do-pick" ${state.orgBusy || !pickedCount || !state.orgPickTargetFolderId ? 'disabled' : ''}>
+            📂 归入目标收藏夹（${pickedCount} 张）
+          </button>
+        </div>
+      `;
+
+      const authorSelectEl = listEl.querySelector('#org-author-select');
+      const folderSelectEl = listEl.querySelector('#org-folder-select');
+
+      const updateAuthorOptions = () => {
+        const q = String(state.orgAuthorSearch || '').trim().toLocaleLowerCase('zh-CN');
+        const filteredGroups = state.orgAuthorGroups.filter((g) =>
+          !q || `${g.authorName} ${g.authorId}`.toLocaleLowerCase('zh-CN').includes(q)
+        );
+        authorSelectEl.innerHTML = `
+          <option value="">${state.orgAuthorGroups.length ? `-- 请选择作者（匹配 ${filteredGroups.length} 位）--` : '（请先点击上方扫描作者列表）'}</option>
+          ${filteredGroups.map((g) => {
+            const uidTag = g.authorId ? (g.isDupName ? `同名·UID:${g.authorId.slice(0, 8)}` : `UID:${g.authorId.slice(0, 8)}`) : '无UID';
+            return `<option value="${escHtml(g.key)}" ${g.key === state.orgSelectedAuthorKey ? 'selected' : ''}>${escHtml(g.authorName)} [${uidTag}]（${g.chars.length} 张）</option>`;
+          }).join('')}
+        `;
+      };
+
+      const updateFolderOptions = () => {
+        const fq = String(state.orgPickFolderSearch || '').trim().toLocaleLowerCase('zh-CN');
+        const filteredFolders = state.orgFolders.filter((f) =>
+          !fq || String(f.name || '').toLocaleLowerCase('zh-CN').includes(fq)
+        );
+        folderSelectEl.innerHTML = `
+          <option value="" ${!state.orgPickTargetFolderId ? 'selected' : ''}>-- 请选择目标收藏夹（匹配 ${filteredFolders.length} 个）--</option>
+          <option value="__new__" ${state.orgPickTargetFolderId === '__new__' ? 'selected' : ''}>➕ 新建收藏夹...</option>
+          ${filteredFolders.map((f) => `
+            <option value="${escHtml(f.id)}" ${String(state.orgPickTargetFolderId) === String(f.id) ? 'selected' : ''}>${escHtml(f.name || '未命名')}（${f.characterCnt || 0} 张）</option>
+          `).join('')}
+        `;
+      };
+
+      updateAuthorOptions();
+      updateFolderOptions();
+
+      listEl.querySelector('#org-only-orphan').onchange = (e) => {
+        state.orgOnlyOrphan = e.target.checked;
+        showToast('范围已切换，请重新点击「扫描作者列表」生效', 'ok');
+      };
+      listEl.querySelector('#org-scan-authors').onclick = scanAuthorsForOrganize;
+      listEl.querySelector('#org-refresh-folders').onclick = async () => {
+        await refreshOrgFolders(false);
+        updateFolderOptions();
+      };
+
+      const authorSearchEl = listEl.querySelector('#org-author-search');
+      let aComp = false;
+      authorSearchEl.addEventListener('compositionstart', () => { aComp = true; });
+      authorSearchEl.addEventListener('compositionend', () => { aComp = false; state.orgAuthorSearch = authorSearchEl.value || ''; updateAuthorOptions(); });
+      authorSearchEl.addEventListener('input', () => { if (aComp) return; state.orgAuthorSearch = authorSearchEl.value || ''; updateAuthorOptions(); });
+
+      authorSelectEl.onchange = (e) => {
+        state.orgSelectedAuthorKey = e.target.value;
+        const g = state.orgAuthorGroups.find((x) => x.key === state.orgSelectedAuthorKey);
+        state.orgPickSelectedCardIds = new Set((g?.chars || []).map((c) => c.id));
+        renderMainList();
+      };
+
+      listEl.querySelector('#org-copy-uid')?.addEventListener('click', async () => {
+        if (!selectedGroup?.authorId) return;
+        const ok = await copyToClipboard(selectedGroup.authorId);
+        showToast(ok ? `已复制 UID：${selectedGroup.authorId}` : '复制失败', ok ? 'ok' : 'err');
+      });
+      listEl.querySelector('#org-go-uid')?.addEventListener('click', () => {
+        if (selectedGroup?.authorId) jumpToAuthorUidLookup(selectedGroup.authorId);
+      });
+      listEl.querySelector('#org-pick-all')?.addEventListener('click', () => {
+        if (!selectedGroup) return;
+        selectedGroup.chars.forEach((c) => state.orgPickSelectedCardIds.add(c.id));
+        renderMainList();
+      });
+      listEl.querySelector('#org-pick-none')?.addEventListener('click', () => {
+        state.orgPickSelectedCardIds.clear();
+        renderMainList();
+      });
+      listEl.querySelectorAll('[data-org-card]').forEach((cb) => {
+        cb.onchange = () => {
+          const cid = cb.dataset.orgCard;
+          if (cb.checked) state.orgPickSelectedCardIds.add(cid);
+          else state.orgPickSelectedCardIds.delete(cid);
+          renderMainList();
+        };
+      });
+
+      const folderSearchEl = listEl.querySelector('#org-folder-search');
+      let fComp = false;
+      folderSearchEl.addEventListener('compositionstart', () => { fComp = true; });
+      folderSearchEl.addEventListener('compositionend', () => { fComp = false; state.orgPickFolderSearch = folderSearchEl.value || ''; updateFolderOptions(); });
+      folderSearchEl.addEventListener('input', () => { if (fComp) return; state.orgPickFolderSearch = folderSearchEl.value || ''; updateFolderOptions(); });
+
+      folderSelectEl.onchange = (e) => {
+        state.orgPickTargetFolderId = e.target.value;
+        const btn = listEl.querySelector('#org-do-pick');
+        if (btn) btn.disabled = state.orgBusy || !pickedCount || !state.orgPickTargetFolderId;
+      };
+      listEl.querySelector('#org-do-pick').onclick = executePickAuthorAddToFolder;
+      return;
+    }
+
+    if (state.orgSubTab === 'uid') {
+      const visibleUidCards = getVisibleUidCards();
+      const selUidCount = visibleUidCards.filter((c) => state.orgUidSelectedIds.has(c.id)).length;
+      const favN = state.orgUidCards.filter((c) => c.isFollowed).length;
+      const chatN = state.orgUidCards.filter((c) => c.isChatted && !c.isFollowed).length;
+      const noneN = state.orgUidCards.length - favN - chatN;
+
+      listEl.innerHTML = `
+        <div class="cmh-org-card">
+          <div class="cmh-org-label">粘贴作者 UID（creatorId）精确查找其名下公开卡</div>
+          <div class="cmh-search-row">
+            <input type="text" class="cmh-input" id="uid-input" autocomplete="off" placeholder="例如：8f3a2c1d-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${escHtml(state.orgUidInput)}">
+            <button type="button" class="cmh-btn primary" id="uid-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>🔍 查找</button>
+          </div>
+          <div class="cmh-tip-text">💡 默认全选，只追加未收藏/未入夹的卡，<b>绝不会取消已有收藏或丢失夹内原卡</b>。</div>
+        </div>
+
+        ${state.orgUidCards.length ? `
+          <div class="cmh-org-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:13px;font-weight:800;color:#1e3a8a;">✍️ ${escHtml(state.orgUidAuthorName)}</span>
+              <span style="font-size:11px;color:#475569;">共 ${state.orgUidCards.length} 张 · 已藏 ${favN} · 聊过 ${chatN} · 未碰 ${noneN}</span>
+            </div>
+
+            <div class="cmh-inline-row">
+              <span style="font-size:11px;color:#475569;">已勾选 <b>${selUidCount}</b> / ${visibleUidCards.length} 张</span>
+              <button type="button" class="cmh-btn" id="uid-sel-all" style="padding:3px 9px;font-size:11px;margin-left:auto;">☑ 全选</button>
+              <button type="button" class="cmh-btn" id="uid-sel-none" style="padding:3px 9px;font-size:11px;">☐ 取消全选</button>
+            </div>
+
+            <div style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(248,251,255,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);">
+              ${visibleUidCards.map((c) => {
+                const tagHtml = c.isFollowed
+                  ? `<span class="cmh-pill active">已收藏</span>`
+                  : c.isChatted
+                    ? `<span class="cmh-pill chatted">聊过</span>`
+                    : `<span class="cmh-pill unknown">没碰过</span>`;
+                return `
+                  <div style="display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 6px;border-radius:8px;background:#fff;border:1px solid rgba(219,234,254,0.85);">
+                    <input type="checkbox" class="cmh-chk" style="margin:0;" data-uid-card="${escHtml(c.id)}" ${state.orgUidSelectedIds.has(c.id) ? 'checked' : ''}>
+                    <span class="cmh-name" style="flex:1;font-size:12px;cursor:pointer;" data-uid-toggle-row="${escHtml(c.id)}" title="${escHtml(c.name)}">${escHtml(c.name)}</span>
+                    ${tagHtml}
+                    <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener" title="打开原卡">原卡 ↗</a>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="cmh-inline-row">
+              <span style="font-size:12px;font-weight:700;color:#1e3a8a;">目标夹：</span>
+              <select class="cmh-select" id="uid-folder-select" style="flex:1;">
+                <option value="" ${!state.orgUidTargetFolderId ? 'selected' : ''}>不归夹（仅收藏）</option>
+                <option value="__new__" ${state.orgUidTargetFolderId === '__new__' ? 'selected' : ''}>➕ 新建收藏夹...</option>
+                ${state.orgFolders.map((f) => `
+                  <option value="${escHtml(f.id)}" ${String(state.orgUidTargetFolderId) === String(f.id) ? 'selected' : ''}>${escHtml(f.name || '未命名')}（${f.characterCnt || 0} 张）</option>
+                `).join('')}
+              </select>
+            </div>
+
+            <button type="button" class="cmh-btn sky" id="uid-do-btn" ${state.orgBusy || !selUidCount ? 'disabled' : ''}>
+              ${state.orgUidTargetFolderId ? `📂 增量归入目标夹（选中 ${selUidCount} 张）` : `⭐ 收藏未收藏项（不归夹 · 选中 ${selUidCount} 张）`}
+            </button>
+          </div>
+        ` : `<div class="cmh-empty">输入作者 UID 并点击「查找」，或在角色总览里直接点击任意作者的蓝色 <b>UID</b> 标签跳转。</div>`}
+      `;
+
+      const uidInput = listEl.querySelector('#uid-input');
+      uidInput.addEventListener('input', (e) => { state.orgUidInput = e.target.value; });
+      uidInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') void lookupAuthorByUid(); });
+      listEl.querySelector('#uid-lookup-btn').onclick = () => void lookupAuthorByUid();
+
+      if (state.orgUidCards.length) {
+        listEl.querySelector('#uid-sel-all').onclick = () => {
+          visibleUidCards.forEach((c) => state.orgUidSelectedIds.add(c.id));
+          renderMainList();
+        };
+        listEl.querySelector('#uid-sel-none').onclick = () => {
+          state.orgUidSelectedIds.clear();
+          renderMainList();
+        };
+        listEl.querySelectorAll('[data-uid-card]').forEach((cb) => {
+          cb.onchange = () => {
+            const cid = cb.dataset.uidCard;
+            if (cb.checked) state.orgUidSelectedIds.add(cid);
+            else state.orgUidSelectedIds.delete(cid);
+            renderMainList();
+          };
+        });
+        listEl.querySelectorAll('[data-uid-toggle-row]').forEach((sp) => {
+          sp.onclick = () => {
+            const cid = sp.dataset.uidToggleRow;
+            if (state.orgUidSelectedIds.has(cid)) state.orgUidSelectedIds.delete(cid);
+            else state.orgUidSelectedIds.add(cid);
+            renderMainList();
+          };
+        });
+        listEl.querySelector('#uid-folder-select').onchange = (e) => {
+          state.orgUidTargetFolderId = e.target.value;
+          renderMainList();
+        };
+        listEl.querySelector('#uid-do-btn').onclick = executeUidAction;
+      }
+      return;
+    }
+
+    if (state.orgSubTab === 'single') {
+      listEl.innerHTML = `
+        <div class="cmh-org-card">
+          <div class="cmh-org-label">① 搜索角色卡（支持角色名、作者、#标签，或粘贴链接/ID 查单卡）</div>
+          <div class="cmh-search-row">
+            <input type="text" class="cmh-input" id="single-search-input" autocomplete="off" placeholder="输入关键词搜索，或粘贴角色链接/ID..." value="${escHtml(state.orgSingleQuery)}">
+            <button type="button" class="cmh-btn primary" id="single-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>查单卡</button>
+          </div>
+          <div class="cmh-inline-row">
+            <span style="font-size:11px;color:#475569;" id="single-stats-line"></span>
+            <button type="button" class="cmh-btn" id="single-sel-all" style="padding:3px 8px;font-size:11px;margin-left:auto;">☑ 全选</button>
+            <button type="button" class="cmh-btn" id="single-sel-none" style="padding:3px 8px;font-size:11px;">☐ 清空</button>
+          </div>
+          <div id="single-results-box" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(248,251,255,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);"></div>
+        </div>
+
+        <div class="cmh-org-card">
+          <div class="cmh-org-label">② 选择目标收藏夹</div>
+          <div class="cmh-search-row">
+            <input type="text" class="cmh-input" id="single-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orgSingleFolderSearch)}">
+            <button type="button" class="cmh-btn" id="single-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新夹</button>
+          </div>
+          <select class="cmh-select" id="single-folder-select" style="width:100%;"></select>
+          <button type="button" class="cmh-btn sky" id="single-do-btn" disabled></button>
+        </div>
+      `;
+
+      const resBox = listEl.querySelector('#single-results-box');
+      const statsLine = listEl.querySelector('#single-stats-line');
+      const folderSel = listEl.querySelector('#single-folder-select');
+      const doBtn = listEl.querySelector('#single-do-btn');
+
+      const updateSingleResults = () => {
+        const matches = getSingleSearchMatches();
+        const selCount = matches.filter((c) => state.orgSingleSelectedIds.has(c.id)).length;
+        statsLine.innerHTML = `匹配 ${matches.length} 张 · 已选 <b>${selCount}</b> 张`;
+        doBtn.textContent = `📂 将选中的 ${selCount} 张加入指定收藏夹`;
+        doBtn.disabled = state.orgBusy || !selCount || !state.orgSingleTargetFolderId;
+
+        resBox.innerHTML = matches.length ? matches.slice(0, 80).map((c) => {
+          const tags = (c.tags || []).slice(0, 8);
+          const more = (c.tags || []).length > 8 ? `<span class="cmh-pill unknown">+${c.tags.length - 8}</span>` : '';
+          return `
+            <div style="flex-shrink:0;display:flex;flex-direction:column;gap:5px;font-size:12px;padding:7px 8px;border-radius:10px;background:#fff;border:1px solid rgba(219,234,254,0.9);">
+              <div style="display:flex;align-items:center;gap:7px;">
+                <input type="checkbox" class="cmh-chk" style="margin:0;" data-single-card="${escHtml(c.id)}" ${state.orgSingleSelectedIds.has(c.id) ? 'checked' : ''}>
+                <div style="flex:1;min-width:0;cursor:pointer;" data-single-toggle="${escHtml(c.id)}">
+                  <div style="font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
+                  <div style="font-size:10px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✍️ ${escHtml(c.authorName || '未知作者')}</div>
+                </div>
+                ${c.isFav ? '<span class="cmh-pill active">已藏</span>' : '<span class="cmh-pill unchatted">未藏</span>'}
+                <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
+              </div>
+              ${tags.length ? `
+                <div class="cmh-tags" style="margin-top:0;padding-left:24px;">
+                  ${tags.map((t) => `<button type="button" class="cmh-tag" data-single-tag="${escHtml(t)}" title="按标签搜索">#${escHtml(t)}</button>`).join('')}${more}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('') : '<div class="cmh-empty" style="padding:16px;">未找到匹配的角色卡，可换个关键词或粘贴角色链接点「查单卡」。</div>';
+
+        resBox.querySelectorAll('[data-single-card]').forEach((cb) => {
+          cb.onchange = () => {
+            const cid = cb.dataset.singleCard;
+            if (cb.checked) state.orgSingleSelectedIds.add(cid);
+            else state.orgSingleSelectedIds.delete(cid);
+            updateSingleResults();
+          };
+        });
+        resBox.querySelectorAll('[data-single-toggle]').forEach((div) => {
+          div.onclick = () => {
+            const cid = div.dataset.singleToggle;
+            if (state.orgSingleSelectedIds.has(cid)) state.orgSingleSelectedIds.delete(cid);
+            else state.orgSingleSelectedIds.add(cid);
+            updateSingleResults();
+          };
+        });
+        resBox.querySelectorAll('[data-single-tag]').forEach((tb) => {
+          tb.onclick = (e) => {
+            e.stopPropagation();
+            const tk = `#${tb.dataset.singleTag}`;
+            state.orgSingleQuery = state.orgSingleQuery.trim() === tk ? '' : tk;
+            const inp = listEl.querySelector('#single-search-input');
+            if (inp) inp.value = state.orgSingleQuery;
+            updateSingleResults();
+          };
+        });
+      };
+
+      const updateSingleFolders = () => {
+        const fq = String(state.orgSingleFolderSearch || '').trim().toLocaleLowerCase('zh-CN');
+        const filteredFolders = state.orgFolders.filter((f) => !fq || String(f.name || '').toLocaleLowerCase('zh-CN').includes(fq));
+        folderSel.innerHTML = `
+          <option value="" ${!state.orgSingleTargetFolderId ? 'selected' : ''}>-- 请选择目标收藏夹（匹配 ${filteredFolders.length} 个）--</option>
+          <option value="__new__" ${state.orgSingleTargetFolderId === '__new__' ? 'selected' : ''}>➕ 新建收藏夹...</option>
+          ${filteredFolders.map((f) => `
+            <option value="${escHtml(f.id)}" ${String(state.orgSingleTargetFolderId) === String(f.id) ? 'selected' : ''}>${escHtml(f.name || '未命名')}（${f.characterCnt || 0} 张）</option>
+          `).join('')}
+        `;
+      };
+
+      updateSingleFolders();
+      updateSingleResults();
+
+      const sInput = listEl.querySelector('#single-search-input');
+      let sComp = false;
+      sInput.addEventListener('compositionstart', () => { sComp = true; });
+      sInput.addEventListener('compositionend', () => { sComp = false; state.orgSingleQuery = sInput.value || ''; updateSingleResults(); });
+      sInput.addEventListener('input', () => { if (sComp) return; state.orgSingleQuery = sInput.value || ''; updateSingleResults(); });
+      sInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') void lookupSingleCardByIdOrUrl(); });
+
+      listEl.querySelector('#single-lookup-btn').onclick = () => void lookupSingleCardByIdOrUrl();
+      listEl.querySelector('#single-sel-all').onclick = () => {
+        getSingleSearchMatches().slice(0, 80).forEach((c) => state.orgSingleSelectedIds.add(c.id));
+        updateSingleResults();
+      };
+      listEl.querySelector('#single-sel-none').onclick = () => {
+        state.orgSingleSelectedIds.clear();
+        updateSingleResults();
+      };
+
+      const sfInput = listEl.querySelector('#single-folder-search');
+      let sfComp = false;
+      sfInput.addEventListener('compositionstart', () => { sfComp = true; });
+      sfInput.addEventListener('compositionend', () => { sfComp = false; state.orgSingleFolderSearch = sfInput.value || ''; updateSingleFolders(); });
+      sfInput.addEventListener('input', () => { if (sfComp) return; state.orgSingleFolderSearch = sfInput.value || ''; updateSingleFolders(); });
+
+      listEl.querySelector('#single-refresh-folders').onclick = async () => {
+        await refreshOrgFolders(false);
+        updateSingleFolders();
+      };
+      folderSel.onchange = (e) => {
+        state.orgSingleTargetFolderId = e.target.value;
+        updateSingleResults();
+      };
+      doBtn.onclick = executeSingleCardsAddToFolder;
+      return;
+    }
+
+    if (state.orgSubTab === 'orphan') {
+      listEl.innerHTML = `
+        <div class="cmh-org-card">
+          <div class="cmh-tip-text">扫描你全部已收藏的角色卡，并与所有收藏夹比对，筛出<b>不在任何收藏夹里</b>的散卡，支持批量归夹。</div>
+          <div class="cmh-btn-row">
+            <button type="button" class="cmh-btn primary flex1" id="orphan-scan-btn" ${state.orphanScanning || state.orgBusy ? 'disabled' : ''}>
+              ${state.orphanScanning ? '⏳ 正在扫描收藏夹...' : '🔍 扫描不在任何收藏夹的卡'}
+            </button>
+          </div>
+        </div>
+
+        ${state.orphanScannedOnce ? `
+          <div class="cmh-org-card">
+            <div class="cmh-search-row">
+              <input type="text" class="cmh-input" id="orphan-search-input" autocomplete="off" placeholder="筛选未归夹角色、作者或 #标签..." value="${escHtml(state.orphanQuery)}">
+              <button type="button" class="cmh-btn" id="orphan-sel-all" style="padding:5px 8px;font-size:11px;">☑ 全选</button>
+              <button type="button" class="cmh-btn" id="orphan-sel-none" style="padding:5px 8px;font-size:11px;">☐ 清空</button>
+            </div>
+            <div id="orphan-stats-line" style="font-size:11px;color:#475569;"></div>
+            <div id="orphan-list-box" style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;background:rgba(248,251,255,0.85);padding:6px;border-radius:10px;border:1px solid var(--border);"></div>
+          </div>
+
+          <div class="cmh-org-card">
+            <div class="cmh-org-label">选择目标收藏夹</div>
+            <div class="cmh-search-row">
+              <input type="text" class="cmh-input" id="orphan-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orphanFolderSearch)}">
+              <button type="button" class="cmh-btn" id="orphan-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新夹</button>
+            </div>
+            <select class="cmh-select" id="orphan-folder-select" style="width:100%;"></select>
+            <button type="button" class="cmh-btn sky" id="orphan-do-btn" disabled></button>
+          </div>
+        ` : `<div class="cmh-empty">点击上方「🔍 扫描不在任何收藏夹的卡」即可一键排查散卡。</div>`}
+      `;
+
+      listEl.querySelector('#orphan-scan-btn').onclick = scanOrphanRoles;
+
+      if (state.orphanScannedOnce) {
+        const listBox = listEl.querySelector('#orphan-list-box');
+        const statsLine = listEl.querySelector('#orphan-stats-line');
+        const folderSel = listEl.querySelector('#orphan-folder-select');
+        const doBtn = listEl.querySelector('#orphan-do-btn');
+
+        const getFilteredOrphans = () => state.orphanRoles.filter((r) => matchesSearch(r, state.orphanQuery));
+
+        const updateOrphanList = () => {
+          const items = getFilteredOrphans();
+          const selCount = items.filter((c) => state.orphanSelectedIds.has(c.id)).length;
+          statsLine.innerHTML = `未归夹共 ${state.orphanRoles.length} 张 · 当前显示 ${items.length} 张 · 已勾选 <b>${selCount}</b> 张`;
+          doBtn.textContent = `📂 将选中的 ${selCount} 张归入指定收藏夹`;
+          doBtn.disabled = state.orgBusy || state.orphanScanning || !selCount || !state.orphanTargetFolderId;
+
+          listBox.innerHTML = items.length ? items.slice(0, 120).map((c) => {
+            const tags = (c.tags || []).slice(0, 6);
+            return `
+              <div style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;font-size:12px;padding:7px 8px;border-radius:9px;background:#fff;border:1px solid rgba(219,234,254,0.9);">
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <input type="checkbox" class="cmh-chk" style="margin:0;" data-orphan-chk="${escHtml(c.id)}" ${state.orphanSelectedIds.has(c.id) ? 'checked' : ''}>
+                  <div style="flex:1;min-width:0;cursor:pointer;" data-orphan-toggle="${escHtml(c.id)}">
+                    <div style="font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.name)}</div>
+                    <div style="font-size:10px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✍️ ${escHtml(c.authorName || '未知作者')}${c.authorId ? ` · UID:${escHtml(c.authorId.slice(0, 6))}` : ''}</div>
+                  </div>
+                  <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
+                </div>
+                ${tags.length ? `
+                  <div class="cmh-tags" style="margin-top:0;padding-left:24px;">
+                    ${tags.map((t) => `<span class="cmh-tag" style="cursor:default;">#${escHtml(t)}</span>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('') : '<div class="cmh-empty" style="padding:16px;">没有符合条件的未归夹角色卡</div>';
+
+          listBox.querySelectorAll('[data-orphan-chk]').forEach((cb) => {
+            cb.onchange = () => {
+              const cid = cb.dataset.orphanChk;
+              if (cb.checked) state.orphanSelectedIds.add(cid);
+              else state.orphanSelectedIds.delete(cid);
+              updateOrphanList();
+            };
+          });
+          listBox.querySelectorAll('[data-orphan-toggle]').forEach((div) => {
+            div.onclick = () => {
+              const cid = div.dataset.orphanToggle;
+              if (state.orphanSelectedIds.has(cid)) state.orphanSelectedIds.delete(cid);
+              else state.orphanSelectedIds.add(cid);
+              updateOrphanList();
+            };
+          });
+        };
+
+        const updateOrphanFolders = () => {
+          const fq = String(state.orphanFolderSearch || '').trim().toLocaleLowerCase('zh-CN');
+          const filteredFolders = state.orgFolders.filter((f) => !fq || String(f.name || '').toLocaleLowerCase('zh-CN').includes(fq));
+          folderSel.innerHTML = `
+            <option value="" ${!state.orphanTargetFolderId ? 'selected' : ''}>-- 请选择目标收藏夹（匹配 ${filteredFolders.length} 个）--</option>
+            <option value="__new__" ${state.orphanTargetFolderId === '__new__' ? 'selected' : ''}>➕ 新建收藏夹...</option>
+            ${filteredFolders.map((f) => `
+              <option value="${escHtml(f.id)}" ${String(state.orphanTargetFolderId) === String(f.id) ? 'selected' : ''}>${escHtml(f.name || '未命名')}（${f.characterCnt || 0} 张）</option>
+            `).join('')}
+          `;
+        };
+
+        updateOrphanFolders();
+        updateOrphanList();
+
+        const oSearch = listEl.querySelector('#orphan-search-input');
+        let oComp = false;
+        oSearch.addEventListener('compositionstart', () => { oComp = true; });
+        oSearch.addEventListener('compositionend', () => { oComp = false; state.orphanQuery = oSearch.value || ''; updateOrphanList(); });
+        oSearch.addEventListener('input', () => { if (oComp) return; state.orphanQuery = oSearch.value || ''; updateOrphanList(); });
+
+        listEl.querySelector('#orphan-sel-all').onclick = () => {
+          getFilteredOrphans().slice(0, 120).forEach((c) => state.orphanSelectedIds.add(c.id));
+          updateOrphanList();
+        };
+        listEl.querySelector('#orphan-sel-none').onclick = () => {
+          state.orphanSelectedIds.clear();
+          updateOrphanList();
+        };
+
+        const ofSearch = listEl.querySelector('#orphan-folder-search');
+        let ofComp = false;
+        ofSearch.addEventListener('compositionstart', () => { ofComp = true; });
+        ofSearch.addEventListener('compositionend', () => { ofComp = false; state.orphanFolderSearch = ofSearch.value || ''; updateOrphanFolders(); });
+        ofSearch.addEventListener('input', () => { if (ofComp) return; state.orphanFolderSearch = ofSearch.value || ''; updateOrphanFolders(); });
+
+        listEl.querySelector('#orphan-refresh-folders').onclick = async () => {
+          await refreshOrgFolders(false);
+          updateOrphanFolders();
+        };
+        folderSel.onchange = (e) => {
+          state.orphanTargetFolderId = e.target.value;
+          updateOrphanList();
+        };
+        doBtn.onclick = executeOrphanAddToFolder;
+      }
+      return;
+    }
+
+    // 子页 4：收藏夹整理（快速新增、搜索夹与夹内角色、快速删除）
+    listEl.innerHTML = `
+      <div class="cmh-org-card">
+        <div class="cmh-org-label">➕ 快速新增收藏夹</div>
+        <div class="cmh-search-row">
+          <input type="text" class="cmh-input" id="fm-new-name" autocomplete="off" maxlength="60" placeholder="输入新收藏夹名称..." value="${escHtml(state.folderMgrNewName)}">
+          <button type="button" class="cmh-btn primary" id="fm-create-btn">新增</button>
+        </div>
+        <div class="cmh-tip-text">💡 删除收藏夹<b>只删分组本身，绝不取消其中任何角色卡的收藏</b>。</div>
+      </div>
+
+      <div class="cmh-org-card">
+        <div class="cmh-search-row">
+          <input type="text" class="cmh-input" id="fm-search-input" autocomplete="off" placeholder="搜索收藏夹名或夹内角色名..." value="${escHtml(state.folderMgrQuery)}">
+          <button type="button" class="cmh-btn ${state.folderMgrOnlyEmpty ? 'active-toggle' : ''}" id="fm-only-empty">只看空夹</button>
+          <button type="button" class="cmh-btn" id="fm-refresh-btn">🔄 刷新全部</button>
+        </div>
+        <div id="fm-status" style="font-size:11px;color:#475569;"></div>
+        <div id="fm-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    `;
+
+    const newNameInput = listEl.querySelector('#fm-new-name');
+    newNameInput.addEventListener('input', () => { state.folderMgrNewName = newNameInput.value || ''; });
+    newNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') void createFolderFromManager(); });
+    listEl.querySelector('#fm-create-btn').onclick = () => void createFolderFromManager();
+
+    const fmSearch = listEl.querySelector('#fm-search-input');
+    let fmComp = false;
+    fmSearch.addEventListener('compositionstart', () => { fmComp = true; });
+    fmSearch.addEventListener('compositionend', () => { fmComp = false; state.folderMgrQuery = fmSearch.value || ''; renderFolderMgrListOnly(); });
+    fmSearch.addEventListener('input', () => { if (fmComp) return; state.folderMgrQuery = fmSearch.value || ''; renderFolderMgrListOnly(); });
+
+    const onlyEmptyBtn = listEl.querySelector('#fm-only-empty');
+    onlyEmptyBtn.onclick = () => {
+      state.folderMgrOnlyEmpty = !state.folderMgrOnlyEmpty;
+      onlyEmptyBtn.classList.toggle('active-toggle', state.folderMgrOnlyEmpty);
+      renderFolderMgrListOnly();
+    };
+    listEl.querySelector('#fm-refresh-btn').onclick = () => void loadFolderManagerData();
+
+    const fmListBox = listEl.querySelector('#fm-list');
+    fmListBox.addEventListener('click', (e) => {
+      const toggleBtn = e.target.closest('[data-fm-toggle]');
+      if (toggleBtn) {
+        const fid = toggleBtn.dataset.fmToggle;
+        if (state.folderMgrExpanded.has(fid)) state.folderMgrExpanded.delete(fid);
+        else state.folderMgrExpanded.add(fid);
+        renderFolderMgrListOnly();
+        return;
+      }
+      const delBtn = e.target.closest('[data-fm-del]');
+      if (delBtn) {
+        const fid = delBtn.dataset.fmDel;
+        const folder = state.orgFolders.find((x) => String(x.id) === fid);
+        if (folder) void deleteFolderFromManager(folder);
+      }
+    });
+
+    renderFolderMgrListOnly();
+  }
+
+  function renderCardHtml(r, opts = {}) {
+    const { showCheck = false, checked = false, isPageItem = false } = opts;
+    const statusCls = r.linkStatus === 'active' ? 'active' : r.linkStatus === 'expired' ? 'expired' : r.linkStatus === 'deleted' ? 'deleted' : 'unknown';
+    const visCls = r.visibility === '公开' ? 'vis-public' : r.visibility === '仅链接' ? 'vis-link' : r.visibility === '私密' ? 'vis-private' : '';
+    const avatarHtml = r.avatarUrl
+      ? `<img class="cmh-avatar" src="${escHtml(r.avatarUrl)}" loading="lazy" alt="">`
+      : `<div class="cmh-avatar-ph">${escHtml((r.name || '?').slice(0, 1))}</div>`;
+    const tags = (r.tags || []).slice(0, 8);
+    const moreTags = (r.tags || []).length > 8 ? `<span class="cmh-pill unknown">+${r.tags.length - 8}</span>` : '';
+
+    return `
+      <div class="cmh-card ${checked ? 'checked' : ''}" data-card-id="${escHtml(r.id)}">
+        ${showCheck ? `<input type="checkbox" class="cmh-chk" data-chk-id="${escHtml(r.id)}" ${checked ? 'checked' : ''}>` : ''}
+        ${avatarHtml}
+        <div class="cmh-card-body">
+          <div class="cmh-card-top">
+            <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(r.name)}">${escHtml(r.name)}</a>
+            <button type="button" class="cmh-star ${r.isFav ? 'fav' : ''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav ? '取消收藏' : '收藏（不加夹）'}">${r.isFav ? '★' : '☆'}</button>
+          </div>
+          <div class="cmh-meta">
+            <span>✍️ ${escHtml(r.authorName || (r.authorId ? '未命名作者' : '未知作者'))}</span>
+            ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击按此作者 UID 查卡与归夹：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
+            ${!isPageItem ? `<span class="cmh-pill ${statusCls}">${escHtml(getStatusLabel(r))}</span>` : ''}
+            ${r.visibility && r.visibility !== '未知' ? `<span class="cmh-pill ${visCls}">${escHtml(r.visibility)}</span>` : ''}
+            ${isPageItem
+              ? `<span class="cmh-pill ${r.favoriteKnown ? (r.isFav ? 'active' : 'unchatted') : 'unknown'}">${r.favoriteKnown ? (r.isFav ? '已收藏' : '未收藏') : '状态待核对'}</span>`
+              : `<span class="cmh-pill ${r.hasChatHistory ? 'chatted' : 'unchatted'}">${r.hasChatHistory ? '已聊' : '未聊'}</span>`
+            }
+          </div>
+          ${r.detailError && r.linkStatus === 'unknown' ? `<div style="margin-top:3px;font-size:10px;color:#b45309;">原因：${escHtml(r.detailError)}</div>` : ''}
+          ${tags.length ? `
+            <div class="cmh-tags">
+              ${tags.map((t) => `<button type="button" class="cmh-tag" data-click-tag="${escHtml(t)}" title="点击搜索标签 #${escHtml(t)}">#${escHtml(t)}</button>`).join('')}${moreTags}
+            </div>
+          ` : ''}
+          <div class="cmh-card-footer">
+            <a class="cmh-jump-link" href="${escHtml(getRoleUrl(r))}" target="_blank" rel="noopener">🔗 打开原卡 ↗</a>
+            <button type="button" class="cmh-jump-link secondary" data-quick-folder="${escHtml(r.id)}" style="margin-left:auto;">📂 加入指定收藏夹</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function getVisiblePageRoles() {
+    const q = String(state.pageSearchQuery || '').trim().toLocaleLowerCase('zh-CN');
+    return state.pageRoles.filter((r) => {
+      if (state.pageOnlyUnfav && r.favoriteKnown && r.isFav) return false;
+      if (!q) return true;
+      return `${r.name} ${r.authorName} ${r.authorId} ${(r.tags || []).join(' ')}`.toLocaleLowerCase('zh-CN').includes(q);
+    });
+  }
+
+  function renderMainList() {
+    if (!listEl) return;
+
+    if (state.view === 'home') {
+      renderHomeView();
+      return;
+    }
+
+    if (state.view === 'organize') {
+      renderOrganizeView();
+      return;
+    }
+
+    if (state.view === 'page') {
+      const items = getVisiblePageRoles();
+      if (!items.length) {
+        listEl.innerHTML = state.pageRoles.length && state.pageOnlyUnfav
+          ? `<div class="cmh-empty">当前页捕获的 ${state.pageRoles.length} 张角色卡均已收藏。<br>关闭「只看未收藏」可查看全部。</div>`
+          : `<div class="cmh-empty">当前页面尚未捕获到角色卡。<br>在发现页、搜索页或作者主页浏览/滚动时会自动捕获，<br>也可点击上方「📡 扫描当前页角色」主动获取。</div>`;
+        return;
+      }
+
+      if (state.pageGroupByAuthor) {
+        const groups = new Map();
+        for (const r of items) {
+          const key = pageAuthorKey(r);
+          if (!groups.has(key)) {
+            groups.set(key, {
+              key,
+              authorId: r.authorId || '',
+              authorName: r.authorName || (r.authorId ? '未命名作者' : '未知作者'),
+              rows: [],
+            });
+          }
+          const g = groups.get(key);
+          if (r.authorName && (g.authorName === '未命名作者' || g.authorName === '未知作者')) {
+            g.authorName = r.authorName;
+          }
+          g.rows.push(r);
+        }
+        const sorted = [...groups.values()].sort((a, b) => b.rows.length - a.rows.length);
+        const autoOpenAll = sorted.length <= 3;
+
+        listEl.innerHTML = sorted.map((g) => {
+          const isOpen = autoOpenAll || state.pageOpenAuthors.has(g.key);
+          const unfavN = g.rows.filter((r) => !(r.favoriteKnown && r.isFav)).length;
+          return `
+            <div class="cmh-author-box">
+              <div class="cmh-author-bar" data-page-author-toggle="${escHtml(g.key)}">
+                <div class="cmh-author-title">
+                  <span>${isOpen ? '▾' : '▸'}</span>
+                  <span class="cmh-author-name-txt" title="${escHtml(g.authorName)}">${escHtml(g.authorName)}</span>
+                  ${g.authorId ? `<span class="cmh-uid-btn" style="pointer-events:none;">UID:${escHtml(g.authorId.slice(0, 6))}</span>` : ''}
+                  <span style="font-size:10px;color:#64748b;font-weight:600;">(${g.rows.length}张)</span>
+                </div>
+                <button type="button" class="cmh-btn sky" style="padding:4px 9px;font-size:11px;"
+                  data-page-author-fav="${escHtml(g.key)}" data-page-author-name="${escHtml(g.authorName)}"
+                  ${state.pageBusy || !unfavN ? 'disabled' : ''}>
+                  ${unfavN ? `⭐ 收藏作者 (${unfavN})` : '已全部收藏'}
+                </button>
+              </div>
+              ${isOpen ? `
+                <div class="cmh-author-body">
+                  ${g.rows.map((r) => renderCardHtml(r, {
+                    showCheck: true,
+                    checked: state.selectedPageIds.has(r.id),
+                    isPageItem: true,
+                  })).join('')}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('[data-page-author-toggle]').forEach((bar) => {
+          bar.onclick = (e) => {
+            if (e.target.closest('[data-page-author-fav]')) return;
+            const k = bar.dataset.pageAuthorToggle;
+            if (state.pageOpenAuthors.has(k)) state.pageOpenAuthors.delete(k);
+            else state.pageOpenAuthors.add(k);
+            renderMainList();
+          };
+        });
+        listEl.querySelectorAll('[data-page-author-fav]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            void batchFavoritePageAuthorGroup(btn.dataset.pageAuthorFav, btn.dataset.pageAuthorName);
+          };
+        });
+        bindListEvents(true);
+        return;
+      }
+
+      listEl.innerHTML = items.map((r) => renderCardHtml(r, {
+        showCheck: true,
+        checked: state.selectedPageIds.has(r.id),
+        isPageItem: true,
+      })).join('');
+      bindListEvents(true);
+      return;
+    }
+
+    const filtered = getFilteredRoles();
+    if (!filtered.length) {
+      listEl.innerHTML = state.roles.length
+        ? `<div class="cmh-empty">当前筛选条件下没有匹配的角色卡。</div>`
+        : `<div class="cmh-empty">还没有扫描数据。<br>点击上方「🔍 扫描全部角色」开始检测链接状态与加载标签。</div>`;
+      return;
+    }
+
+    const showCheck = state.view === 'roles' && state.category === 'fav-unchatted';
+    const maxRender = 200;
+    const sliced = filtered.slice(0, maxRender);
+    listEl.innerHTML = sliced.map((r) => renderCardHtml(r, {
+      showCheck,
+      checked: state.selectedRoleIds.has(r.id),
+      isPageItem: false,
+    })).join('') + (filtered.length > maxRender
+      ? `<div class="cmh-empty" style="padding:12px;">仅展示前 ${maxRender} 条（共 ${filtered.length} 条），请输入关键词或 #标签 精准搜索。</div>`
+      : '');
+
+    bindListEvents(false);
+  }
+
+  function bindListEvents(isPageTab) {
+    listEl.querySelectorAll('[data-chk-id]').forEach((cb) => {
+      cb.onchange = () => {
+        const id = cb.dataset.chkId;
+        const set = isPageTab ? state.selectedPageIds : state.selectedRoleIds;
+        if (cb.checked) set.add(id);
+        else set.delete(id);
+        cb.closest('.cmh-card')?.classList.toggle('checked', cb.checked);
+        renderControls();
+      };
+    });
+
+    listEl.querySelectorAll('[data-toggle-fav]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.dataset.toggleFav;
+        const list = isPageTab ? state.pageRoles : state.roles;
+        const role = list.find((r) => r.id === id);
+        if (!role) return;
+        const nextFav = !role.isFav;
+        if (!nextFav && isRoleInvalid(role)) {
+          if (!W.confirm(`「${role.name}」目前处于失效/下架状态，取消收藏后若以后恢复可能难以找回。\n\n确定要取消收藏吗？`)) {
+            return;
+          }
+        }
+        btn.disabled = true;
+        try {
+          await requestFollowCharacter(id, nextFav);
+          role.isFav = nextFav;
+          role.favoriteKnown = true;
+          const mirror = (isPageTab ? state.roles : state.pageRoles).find((r) => r.id === id);
+          if (mirror) {
+            mirror.isFav = nextFav;
+            mirror.favoriteKnown = true;
+          }
+          scheduleSaveCache();
+          showToast(nextFav ? `已收藏「${role.name}」（未加入收藏夹）` : `已取消收藏「${role.name}」`, 'ok');
+          renderStats();
+          renderMainList();
+        } catch (err) {
+          showToast(`操作失败：${err?.message || err}`, 'err');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    });
+
+    listEl.querySelectorAll('[data-jump-uid]').forEach((uidBtn) => {
+      uidBtn.onclick = (e) => {
+        e.stopPropagation();
+        jumpToAuthorUidLookup(uidBtn.dataset.jumpUid);
+      };
+    });
+
+    listEl.querySelectorAll('[data-click-tag]').forEach((tagBtn) => {
+      tagBtn.onclick = () => {
+        const tag = tagBtn.dataset.clickTag;
+        if (state.view === 'page') {
+          state.pageSearchQuery = state.pageSearchQuery === tag ? '' : tag;
+        } else {
+          const token = `#${tag}`;
+          state.searchQuery = state.searchQuery.trim() === token ? '' : token;
+        }
+        renderControls();
+        renderMainList();
+      };
+    });
+
+    listEl.querySelectorAll('[data-quick-folder]').forEach((fBtn) => {
+      fBtn.onclick = (e) => {
+        e.stopPropagation();
+        const id = fBtn.dataset.quickFolder;
+        const list = isPageTab ? state.pageRoles : state.roles;
+        const role = list.find((r) => r.id === id);
+        if (role) void openQuickAddToFolderModal(role);
+      };
+    });
+  }
+
+  function renderAll() {
+    if (!uiReady) return;
+    renderHeader();
+    renderControls();
+    renderMainList();
+    setStatus(state.statusText, state.statusTone);
+    setProgress(state.phaseText, state.progressPct);
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 13. 拖拽、缩放与初始化挂载
+  // ══════════════════════════════════════════════════════
+  function bindDraggable(el, handle, onClickIfNotMoved) {
+    let dragging = false, moved = false;
+    let sx = 0, sy = 0, initL = 0, initT = 0;
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button') && handle !== el) return;
+      dragging = true;
+      moved = false;
+      sx = e.clientX;
+      sy = e.clientY;
+      const rect = el.getBoundingClientRect();
+      initL = rect.left;
+      initT = rect.top;
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (!moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+      moved = true;
+      const maxL = Math.max(0, W.innerWidth - el.offsetWidth);
+      const maxT = Math.max(0, W.innerHeight - Math.min(el.offsetHeight, 60));
+      const nl = Math.max(0, Math.min(maxL, initL + dx));
+      const nt = Math.max(0, Math.min(maxT, initT + dy));
+      el.style.left = nl + 'px';
+      el.style.top = nt + 'px';
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+    });
+
+    const end = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      try { handle.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (!moved && typeof onClickIfNotMoved === 'function') onClickIfNotMoved();
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  }
+
+  function bindResize(panelEl, gripEl) {
+    let resizing = false, sx = 0, sy = 0, iw = 0, ih = 0;
+    gripEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      resizing = true;
+      sx = e.clientX;
+      sy = e.clientY;
+      const r = panelEl.getBoundingClientRect();
+      iw = r.width;
+      ih = r.height;
+      try { gripEl.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    gripEl.addEventListener('pointermove', (e) => {
+      if (!resizing) return;
+      panelEl.style.width = Math.max(310, Math.min(W.innerWidth - 16, iw + (e.clientX - sx))) + 'px';
+      panelEl.style.height = Math.max(400, Math.min(W.innerHeight - 20, ih + (e.clientY - sy))) + 'px';
+    });
+    const stop = (e) => {
+      resizing = false;
+      try { gripEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    gripEl.addEventListener('pointerup', stop);
+    gripEl.addEventListener('pointercancel', stop);
+  }
+
+  function mountUI() {
+    if (document.getElementById('cmh-host')) return;
+    host = document.createElement('div');
+    host.id = 'cmh-host';
+    host.style.cssText = 'all:initial;position:fixed;z-index:2147483640;top:0;left:0;width:0;height:0;';
+    document.documentElement.appendChild(host);
+
+    shadow = host.attachShadow({ mode: 'open' });
+    const styleEl = document.createElement('style');
+    styleEl.textContent = STYLE_CSS;
+    shadow.appendChild(styleEl);
+
+    fab = document.createElement('div');
+    fab.id = 'cmh-fab';
+    fab.title = '角色卡小助手ᗜ×ᗜ（可拖动，靠边自动吸附）';
+    fab.innerHTML = `<span class="cmh-fab-icon"><span class="cmh-fab-dot"></span><span class="cmh-fab-dot"></span><span class="cmh-fab-dot"></span></span>`;
+    shadow.appendChild(fab);
+
+    panel = document.createElement('div');
+    panel.id = 'cmh-panel';
+    panel.hidden = true;
+    panel.innerHTML = `
+      <div class="cmh-header" id="cmh-drag-bar">
+        <div class="cmh-title-box" id="cmh-header-title"></div>
+        <div class="cmh-head-actions">
+          <button type="button" class="cmh-icon-btn" id="cmh-btn-guide" title="查看当前页面操作说明">📖 说明</button>
+          <button type="button" class="cmh-icon-btn" id="cmh-btn-export" title="导出 Excel / Word">📤 导出</button>
+          <button type="button" class="cmh-close" id="cmh-btn-close" aria-label="关闭">✕</button>
+        </div>
+      </div>
+
+      <div class="cmh-status-wrap">
+        <div class="cmh-status-line" id="cmh-status">准备就绪</div>
+        <div class="cmh-progress-track"><div class="cmh-progress-fill" id="cmh-progress"></div></div>
+      </div>
+
+      <div class="cmh-update-banner" id="cmh-update-banner" hidden></div>
+
+      <div class="cmh-controls" id="cmh-controls"></div>
+      <div class="cmh-list" id="cmh-list"></div>
+      <div id="cmh-toast"></div>
+      <div class="cmh-resize" id="cmh-resize"></div>
+    `;
+    shadow.appendChild(panel);
+
+    headerTitleBoxEl = panel.querySelector('#cmh-header-title');
+    updateBannerEl = panel.querySelector('#cmh-update-banner');
+    controlsEl = panel.querySelector('#cmh-controls');
+    listEl = panel.querySelector('#cmh-list');
+    statusEl = panel.querySelector('#cmh-status');
+    progressFillEl = panel.querySelector('#cmh-progress');
+    toastEl = panel.querySelector('#cmh-toast');
+
+    // 防止宿主网页拦截面板内的键盘输入（彻底保证电脑端所有输入框可流畅打字）
+    ['keydown', 'keyup', 'keypress'].forEach((evName) => {
+      panel.addEventListener(evName, (e) => { e.stopPropagation(); }, false);
+    });
+
+    const FAB_POS_KEY = 'cmh_fab_dock_pos_v1';
+    const setFabVisual = (mode, side) => {
+      fab.classList.remove('is-ball', 'is-bar', 'is-left-bar', 'is-right-bar');
+      if (mode === 'bar') {
+        fab.classList.add('is-bar', side === 'left' ? 'is-left-bar' : 'is-right-bar');
+        fab.style.borderRadius = side === 'left' ? '0 18px 18px 0' : '18px 0 0 18px';
+        fab.innerHTML = `<span class="cmh-fab-icon"><span class="cmh-fab-dot"></span><span class="cmh-fab-dot"></span><span class="cmh-fab-dot"></span></span><span class="cmh-fab-badge"></span>`;
+      } else {
+        fab.classList.add('is-ball');
+        fab.style.borderRadius = '50%';
+        fab.innerHTML = `<span class="cmh-fab-icon">✦</span><span class="cmh-fab-badge"></span>`;
+      }
+    };
+    const saveFabPos = () => {
+      try {
+        const r = fab.getBoundingClientRect();
+        const isBar = fab.classList.contains('is-bar');
+        const side = r.left + r.width / 2 < W.innerWidth / 2 ? 'left' : 'right';
+        W.localStorage.setItem(FAB_POS_KEY, JSON.stringify({
+          mode: isBar ? 'bar' : 'ball',
+          side,
+          top: Math.round(r.top),
+          left: Math.round(r.left),
+        }));
+      } catch (_) {}
+    };
+    const snapFabToEdge = (side, topPx, persist = true) => {
+      setFabVisual('bar', side);
+      const clampedTop = Math.max(12, Math.min(W.innerHeight - 110, Number(topPx) || Math.round(W.innerHeight * 0.42)));
+      fab.style.top = `${clampedTop}px`;
+      fab.style.bottom = 'auto';
+      if (side === 'left') {
+        fab.style.left = '-16px';
+        fab.style.right = 'auto';
+      } else {
+        fab.style.left = 'auto';
+        fab.style.right = '-16px';
+      }
+      if (persist) saveFabPos();
+    };
+    const restoreFabPos = () => {
+      let saved = null;
+      try { saved = JSON.parse(W.localStorage.getItem(FAB_POS_KEY) || 'null'); } catch (_) {}
+      if (!saved || saved.mode !== 'ball') {
+        snapFabToEdge(saved?.side === 'left' ? 'left' : 'right', saved?.top ?? Math.round(W.innerHeight * 0.42), false);
+      } else {
+        setFabVisual('ball', 'right');
+        fab.style.left = `${Math.max(6, Math.min(W.innerWidth - 52, Number(saved.left) || W.innerWidth - 60))}px`;
+        fab.style.top = `${Math.max(12, Math.min(W.innerHeight - 58, Number(saved.top) || Math.round(W.innerHeight * 0.42)))}px`;
+        fab.style.right = 'auto';
+        fab.style.bottom = 'auto';
+      }
+    };
+    restoreFabPos();
+
+    // 侧边吸附拖动逻辑
+    (() => {
+      let dragging = false, moved = false, sx = 0, sy = 0, initL = 0, initT = 0;
+      fab.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        dragging = true; moved = false;
+        sx = e.clientX; sy = e.clientY;
+        const r = fab.getBoundingClientRect();
+        initL = r.left; initT = r.top;
+        try { fab.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      fab.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if (!moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+        if (!moved) setFabVisual('ball', 'right');
+        moved = true;
+        const nl = Math.max(0, Math.min(W.innerWidth - 46, initL + dx));
+        const nt = Math.max(8, Math.min(W.innerHeight - 54, initT + dy));
+        fab.style.left = `${nl}px`; fab.style.top = `${nt}px`;
+        fab.style.right = 'auto'; fab.style.bottom = 'auto';
+      });
+      const finish = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        try { fab.releasePointerCapture(e.pointerId); } catch (_) {}
+        if (!moved) {
+          panel.hidden = !panel.hidden;
+          if (!panel.hidden) {
+            const r = fab.getBoundingClientRect();
+            const onLeft = r.left + r.width / 2 < W.innerWidth / 2;
+            if (W.innerWidth > 640) {
+              panel.style.left = onLeft ? '26px' : 'auto';
+              panel.style.right = onLeft ? 'auto' : '26px';
+            }
+            scanStoredAuth();
+            renderAll();
+            void checkForScriptUpdate(false);
+          }
+          return;
+        }
+        const r = fab.getBoundingClientRect();
+        if (r.left < 46) snapFabToEdge('left', r.top, true);
+        else if (W.innerWidth - r.right < 46) snapFabToEdge('right', r.top, true);
+        else {
+          setFabVisual('ball', 'right');
+          saveFabPos();
+        }
+      };
+      fab.addEventListener('pointerup', finish);
+      fab.addEventListener('pointercancel', finish);
+      W.addEventListener('resize', () => {
+        const r = fab.getBoundingClientRect();
+        if (fab.classList.contains('is-bar')) {
+          snapFabToEdge(r.left + r.width / 2 < W.innerWidth / 2 ? 'left' : 'right', r.top, false);
+        }
+      });
+    })();
+
+    bindDraggable(panel, panel.querySelector('#cmh-drag-bar'));
+    bindResize(panel, panel.querySelector('#cmh-resize'));
+
+    panel.querySelector('#cmh-btn-close').onclick = () => { panel.hidden = true; };
+    panel.querySelector('#cmh-btn-guide').onclick = openGuideModal;
+    panel.querySelector('#cmh-btn-export').onclick = openExportModal;
+
+    let lastHref = W.location.href;
+    setInterval(() => {
+      if (W.location.href !== lastHref) {
+        lastHref = W.location.href;
+        if (syncPageCaptureScope() && (state.view === 'page' || state.view === 'home')) renderAll();
+      }
+    }, 800);
+
+    uiReady = true;
+    pageCaptureScopeKey = getPageScopeKey();
+    if (pendingPageCaptures.length) {
+      pendingPageCaptures.splice(0).forEach((item) => onCapturedPageRows(item.rows, item.scope));
+    }
+
+    scanStoredAuth();
+    void loadCachedDataForAccount();
+    renderAll();
+    setTimeout(() => { void checkForScriptUpdate(false); }, 3000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountUI, { once: true });
+  } else {
+    mountUI();
+  }
+})();
