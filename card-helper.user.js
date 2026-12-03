@@ -4,8 +4,8 @@
 // @version      1.6.1
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、手选作者/UID/单卡归夹与收藏夹整理、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
-// @updateURL    https://raw.githubusercontent.com/QiaoRin/mufy-card-helper/main/card-helper.user.js
-// @downloadURL  https://raw.githubusercontent.com/QiaoRin/mufy-card-helper/main/card-helper.user.js
+// @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
 // @match        https://chat.mufy.ai/*
 // @grant        unsafeWindow
 // @grant        GM_info
@@ -34,7 +34,7 @@
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
     : '1.6.1';
-  const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufy-card-helper/main/card-helper.user.js';
+  const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
