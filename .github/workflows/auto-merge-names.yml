@@ -1,0 +1,154 @@
+name: 自动合入共享原名库
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: '批量补录范围（closed=已关闭的21条，approved=带approved标签的）'
+        required: true
+        default: 'approved'
+        type: choice
+        options:
+          - approved
+          - closed
+
+permissions:
+  contents: write
+  issues: write
+
+# 批量打标签时按顺序排队执行，避免同时推送冲突
+concurrency:
+  group: sync-known-names
+  cancel-in-progress: false
+
+jobs:
+  merge-names:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'approved'
+    steps:
+      - name: 拉取仓库代码
+        uses: actions/checkout@v4
+
+      - name: 解析 Issue 并更新 known-names.json
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const FILE = 'known-names.json';
+
+            let db = { authors: {}, characters: {}, updatedAt: '' };
+            if (fs.existsSync(FILE)) {
+              try {
+                const parsed = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+                db.authors = parsed.authors || {};
+                db.characters = parsed.characters || {};
+              } catch (e) {}
+            }
+
+            // 兼容解析 JSON 代码块或文本键值对格式的 Issue 正文
+            function parseIssue(issue) {
+              const title = String(issue.title || '');
+              const body = String(issue.body || '');
+
+              let type = '';
+              let id = '';
+              let originalName = '';
+
+              // 1) 优先尝试解析正文中的 JSON 块
+              const jsonMatch = body.match(/```(?:json)?\s*([\s\S]*?)```/i) || body.match(/(\{[\s\S]*?"id"[\s\S]*?\})/);
+              if (jsonMatch) {
+                try {
+                  const obj = JSON.parse(jsonMatch[1]);
+                  if (obj.type) type = String(obj.type).toLowerCase();
+                  if (obj.id) id = String(obj.id).trim();
+                  if (obj.originalName || obj.name) originalName = String(obj.originalName || obj.name).trim();
+                } catch (_) {}
+              }
+
+              // 2) 兜底按标题与常见 Markdown 行解析
+              if (!type) {
+                if (/作者/.test(title) || /author/i.test(body)) type = 'author';
+                else if (/角色/.test(title) || /character/i.test(body)) type = 'character';
+              }
+              if (!id) {
+                const idM = body.match(/(?:UID|角色\s*ID|作者\s*UID|ID)\s*[:：]\s*`?([0-9a-zA-Z_-]{8,64})`?/i);
+                if (idM) id = idM[1].trim();
+              }
+              if (!originalName) {
+                const nameM = body.match(/(?:提交原名|原名|备注名|名称|originalName)\s*[:：]\s*`?([^`\r\n]+?)`?(?:\r?\n|$)/i);
+                if (nameM) originalName = nameM[1].trim();
+              }
+              if (!originalName) {
+                const titleM = title.match(/^\[(?:作者原名|下架角色原名|角色原名)\]\s*(.+?)\s*\([0-9a-zA-Z_-]+\)\s*$/);
+                if (titleM) originalName = titleM[1].trim();
+              }
+
+              if (!id || !originalName || !['author', 'character'].includes(type)) return null;
+              return { type, id, originalName };
+            }
+
+            let targets = [];
+            if (context.eventName === 'issues') {
+              targets = [context.payload.issue];
+            } else {
+              const scope = context.payload.inputs?.scope || 'approved';
+              const params = {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                state: scope === 'closed' ? 'closed' : 'open',
+                per_page: 100,
+              };
+              if (scope === 'approved') params.labels = 'approved';
+              const res = await github.rest.issues.listForRepo(params);
+              targets = res.data.filter((x) => !x.pull_request);
+            }
+
+            let changed = 0;
+            for (const issue of targets) {
+              const item = parseIssue(issue);
+              if (!item) {
+                core.warning(`Issue #${issue.number} 未能解析出完整 ID/原名，已跳过`);
+                continue;
+              }
+              const bucket = item.type === 'author' ? db.authors : db.characters;
+              if (bucket[item.id] !== item.originalName) {
+                bucket[item.id] = item.originalName;
+                changed++;
+              }
+
+              // 单条打标签触发时，自动回复并关闭该 Issue
+              if (context.eventName === 'issues' && issue.state === 'open') {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  body: `✅ 已自动收录至 \`known-names.json\`（\`${item.type}\`: \`${item.id}\` → **${item.originalName}**）。`,
+                });
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  state: 'closed',
+                });
+              }
+            }
+
+            if (changed > 0) {
+              db.updatedAt = new Date().toISOString().slice(0, 10);
+              fs.writeFileSync(FILE, JSON.stringify(db, null, 2) + '\n', 'utf8');
+              core.info(`已更新 ${changed} 条记录到 ${FILE}`);
+            } else {
+              core.info('没有需要新增或变更的记录');
+            }
+
+      - name: 自动提交更新
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add known-names.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: 自动收录共享原名库"
+            git push
+          fi
