@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: '批量补录范围（closed=已关闭的21条，approved=带approved标签的）'
+        description: '批量补录范围（closed=已关闭的投稿，approved=带approved标签的待处理投稿）'
         required: true
         default: 'approved'
         type: choice
@@ -18,7 +18,6 @@ permissions:
   contents: write
   issues: write
 
-# 批量打标签时按顺序排队执行，避免同时推送冲突
 concurrency:
   group: sync-known-names
   cancel-in-progress: false
@@ -47,7 +46,6 @@ jobs:
               } catch (e) {}
             }
 
-            // 兼容解析 JSON 代码块或文本键值对格式的 Issue 正文
             function parseIssue(issue) {
               const title = String(issue.title || '');
               const body = String(issue.body || '');
@@ -56,33 +54,32 @@ jobs:
               let id = '';
               let originalName = '';
 
-              // 1) 优先尝试解析正文中的 JSON 块
-              const jsonMatch = body.match(/```(?:json)?\s*([\s\S]*?)```/i) || body.match(/(\{[\s\S]*?"id"[\s\S]*?\})/);
-              if (jsonMatch) {
-                try {
-                  const obj = JSON.parse(jsonMatch[1]);
-                  if (obj.type) type = String(obj.type).toLowerCase();
-                  if (obj.id) id = String(obj.id).trim();
-                  if (obj.originalName || obj.name) originalName = String(obj.originalName || obj.name).trim();
-                } catch (_) {}
+              // 1) 判断写入 authors 还是 characters
+              if (/放入\s*`?known-names\.json`?\s*的\s*`?authors`?/i.test(body) || /^\[作者原名\]/.test(title)) {
+                type = 'author';
+              } else if (/放入\s*`?known-names\.json`?\s*的\s*`?characters`?/i.test(body) || /^\[(?:下架)?角色原名\]/.test(title)) {
+                type = 'character';
               }
 
-              // 2) 兜底按标题与常见 Markdown 行解析
-              if (!type) {
-                if (/作者/.test(title) || /author/i.test(body)) type = 'author';
-                else if (/角色/.test(title) || /character/i.test(body)) type = 'character';
+              // 2) 优先直接提取底部代码块中的 "id": "原名"
+              const kvMatch = body.match(/"([0-9a-zA-Z_-]{8,64})"\s*:\s*"((?:\\.|[^"\\])+)"/);
+              if (kvMatch) {
+                id = kvMatch[1].trim();
+                try {
+                  originalName = JSON.parse(`"${kvMatch[2]}"`).trim();
+                } catch (_) {
+                  originalName = kvMatch[2].trim();
+                }
               }
+
+              // 3) 兜底解析列表行（兼容 Markdown 加粗 **）
               if (!id) {
-                const idM = body.match(/(?:UID|角色\s*ID|作者\s*UID|ID)\s*[:：]\s*`?([0-9a-zA-Z_-]{8,64})`?/i);
+                const idM = body.match(/(?:UID\s*\/\s*ID|作者\s*UID|角色\s*ID|UID|ID)\*{0,2}\s*[:：]\*{0,2}\s*`?([0-9a-zA-Z_-]{8,64})`?/i);
                 if (idM) id = idM[1].trim();
               }
               if (!originalName) {
-                const nameM = body.match(/(?:提交原名|原名|备注名|名称|originalName)\s*[:：]\s*`?([^`\r\n]+?)`?(?:\r?\n|$)/i);
+                const nameM = body.match(/(?:提交原名|原名|备注名|名称)\*{0,2}\s*[:：]\*{0,2}\s*`?([^`\r\n]+?)`?(?:\r?\n|$)/i);
                 if (nameM) originalName = nameM[1].trim();
-              }
-              if (!originalName) {
-                const titleM = title.match(/^\[(?:作者原名|下架角色原名|角色原名)\]\s*(.+?)\s*\([0-9a-zA-Z_-]+\)\s*$/);
-                if (titleM) originalName = titleM[1].trim();
               }
 
               if (!id || !originalName || !['author', 'character'].includes(type)) return null;
@@ -101,8 +98,10 @@ jobs:
                 per_page: 100,
               };
               if (scope === 'approved') params.labels = 'approved';
-              const res = await github.rest.issues.listForRepo(params);
-              targets = res.data.filter((x) => !x.pull_request);
+              const all = await github.paginate(github.rest.issues.listForRepo, params);
+              targets = all
+                .filter((x) => !x.pull_request && x.state_reason !== 'not_planned')
+                .reverse();
             }
 
             let changed = 0;
@@ -118,7 +117,6 @@ jobs:
                 changed++;
               }
 
-              // 单条打标签触发时，自动回复并关闭该 Issue
               if (context.eventName === 'issues' && issue.state === 'open') {
                 await github.rest.issues.createComment({
                   owner: context.repo.owner,
