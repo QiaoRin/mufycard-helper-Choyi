@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.9.5
+// @version      1.9.6
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色标签归夹与收藏夹整理、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV195';
+  const HOOK_FLAG = '__cmhNetworkHookedV196';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.9.5';
+    : '1.9.6';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -81,9 +81,22 @@
   const ico = (name) => SVG_ICONS[name] || '';
 
   const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
-  const DIAG_LOG_MAX = 160;
+  const DIAG_LOG_MAX = 80;
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
-  const SCRIPT_CHANGELOG = [];
+  const SCRIPT_CHANGELOG = [
+    {
+      version: '1.9.6',
+      date: '2026-12-04',
+      added: [
+        '存档整理支持按当前分类与搜索筛选结果局部扫描、更新存档及计算轮数',
+        '存档整理分类布局调整为上排「全部角色 / 待确认」、下排「有存档 / 已下架」',
+        '阅读模式新增「折叠此段」：保留选中首行作标题、折叠后续内容并支持本地缓存，导出纯净阅读版时保留折叠正文',
+      ],
+      fixed: [
+        '优化日志页面：移除报错分类栏，过滤冗余记录并将底部按钮文字精简为「导出」',
+      ],
+    },
+  ];
   let diagLogs = [];
   let pageBridgeStatus = 'pending'; // pending | active | blocked
 
@@ -163,7 +176,10 @@
     });
     W.addEventListener('unhandledrejection', (ev) => {
       const r = String(ev?.reason?.message || ev?.reason || '');
-      if (r) addDiagLog('warn', `Promise 异常: ${r.slice(0, 180)}`);
+      const st = String(ev?.reason?.stack || '');
+      if (r && /cmh|card-helper|角色卡/i.test(`${r} ${st}`)) {
+        addDiagLog('warn', `脚本异常: ${r.slice(0, 180)}`);
+      }
     });
   } catch (_) {}
 
@@ -767,7 +783,7 @@
           return;
         }
         if (d.kind === 'archive-api-trace' && d.path) {
-          addDiagLog('info', `捕获存档接口 ${d.method || 'GET'} ${d.path}`, d.meta || '');
+          return;
         }
       });
 
@@ -1037,8 +1053,9 @@
       err.status = res.status;
       err.body = json;
       err.rawText = rawText;
-      if (res.status !== 404 && res.status !== 503) {
-        addDiagLog(res.status === 429 ? 'warn' : 'error', `接口异常 ${method} ${path}`, err.message);
+      const isRoutineProbe = /\/characters\/get|\/dialogs\/query|\/query_archives|\/export\/query_dialogs|\/users\/profiles/i.test(path);
+      if (!isRoutineProbe && ![400, 404, 410, 429, 500, 503].includes(res.status)) {
+        addDiagLog('error', `接口异常 ${method} ${path}`, err.message);
       }
       throw err;
     }
@@ -1545,6 +1562,7 @@
       [...state.roleGreetingMap.entries()].filter(([, v]) => typeof v === 'string' && v.trim())
     );
     await storeSet(storageKey('role_greetings_v1'), greetingsObj);
+    prunePreviewHiddenCache();
     const hiddenObj = Object.fromEntries(
       [...state.previewHiddenMap.entries()].filter(([, v]) => Array.isArray(v) && v.length > 0)
     );
@@ -3151,7 +3169,10 @@
     return Boolean(gNorm && mNorm && (gNorm === mNorm || mNorm.startsWith(gNorm.slice(0, 30))));
   }
 
-  // ---- 阅读模式「划选隐藏」本地缓存（仅作用于当前划选的这一条消息） ----
+  // ---- 阅读模式「隐藏 / 折叠」本地缓存（仅作用于当前划选的这一条消息，带体积上限与自动淘汰） ----
+  const PREVIEW_CACHE_MAX_ENTRIES = 500;
+  const PREVIEW_CACHE_MAX_BYTES = 160 * 1024;
+
   function getPreviewScopeKey(role, archive = null) {
     const rid = String(role?.id || '');
     if (archive) {
@@ -3176,21 +3197,172 @@
     return Array.isArray(arr) ? arr : [];
   }
 
+  function prunePreviewHiddenCache() {
+    const flat = [];
+    for (const [scopeKey, list] of state.previewHiddenMap.entries()) {
+      if (!Array.isArray(list) || !list.length) {
+        state.previewHiddenMap.delete(scopeKey);
+        continue;
+      }
+      for (const item of list) {
+        if (!item || !item.id) continue;
+        flat.push({ scopeKey, item, ts: Number(item.createdAt || 0) });
+      }
+    }
+    if (!flat.length) return;
+
+    const estBytes = () => {
+      try {
+        return JSON.stringify(Object.fromEntries(state.previewHiddenMap.entries())).length * 2;
+      } catch (_) {
+        return 0;
+      }
+    };
+
+    if (flat.length <= PREVIEW_CACHE_MAX_ENTRIES && estBytes() <= PREVIEW_CACHE_MAX_BYTES) return;
+
+    // 按创建时间从旧到新淘汰，直到条目数与体积均在安全上限内
+    flat.sort((a, b) => a.ts - b.ts);
+    let totalCount = flat.length;
+    let curBytes = estBytes();
+    let idx = 0;
+    while (idx < flat.length && (totalCount > PREVIEW_CACHE_MAX_ENTRIES || curBytes > PREVIEW_CACHE_MAX_BYTES)) {
+      const victim = flat[idx++];
+      const arr = state.previewHiddenMap.get(victim.scopeKey);
+      if (Array.isArray(arr)) {
+        const next = arr.filter((x) => x.id !== victim.item.id);
+        if (next.length) state.previewHiddenMap.set(victim.scopeKey, next);
+        else state.previewHiddenMap.delete(victim.scopeKey);
+      }
+      totalCount--;
+      curBytes -= (JSON.stringify(victim.item).length * 2 + 24);
+    }
+  }
+
+  function buildCompactSnippetMatcher(cleanText) {
+    if (cleanText.length <= 160) {
+      return { text: cleanText, textLen: cleanText.length, preview: cleanText.slice(0, 80) };
+    }
+    return {
+      startAnchor: cleanText.slice(0, 48),
+      endAnchor: cleanText.slice(-40),
+      textLen: cleanText.length,
+      preview: cleanText.slice(0, 80),
+    };
+  }
+
+  function findSnippetSpanInText(source, item) {
+    const s = String(source ?? '');
+    if (!s || !item) return null;
+
+    if (item.text) {
+      const needle = String(item.text);
+      const idx = s.indexOf(needle);
+      if (idx !== -1) return { start: idx, end: idx + needle.length };
+      const parts = needle.split(/\s+/).filter(Boolean).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      if (parts.length && parts.length <= 80) {
+        const m = new RegExp(parts.join('\\s+')).exec(s);
+        if (m) return { start: m.index, end: m.index + m[0].length };
+      }
+      return null;
+    }
+
+    if (item.startAnchor && item.endAnchor) {
+      const sa = String(item.startAnchor);
+      const ea = String(item.endAnchor);
+      let startIdx = s.indexOf(sa);
+      if (startIdx === -1) {
+        const saTrim = sa.trim();
+        if (saTrim) startIdx = s.indexOf(saTrim);
+      }
+      if (startIdx === -1) return null;
+
+      const minEndStart = startIdx + Math.min(sa.length, 16);
+      const targetLen = Number(item.textLen || 0);
+      let bestEnd = -1;
+      let bestDiff = Infinity;
+      let pos = minEndStart;
+      while (pos < s.length) {
+        const hit = s.indexOf(ea, pos);
+        if (hit === -1) break;
+        const candEnd = hit + ea.length;
+        const diff = targetLen > 0 ? Math.abs((candEnd - startIdx) - targetLen) : (candEnd - startIdx);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestEnd = candEnd;
+        }
+        pos = hit + 1;
+      }
+      if (bestEnd !== -1 && bestEnd > startIdx) {
+        return { start: startIdx, end: bestEnd };
+      }
+    }
+    return null;
+  }
+
+  function cleanFoldTitleText(firstLine) {
+    const raw = String(firstLine || '').trim();
+    const cleaned = raw.replace(/^[▼▾▸▶▷▽>·•\s]+/, '').trim();
+    return (cleaned || raw || '已折叠内容').slice(0, 72);
+  }
+
   function addPreviewHiddenSnippet(scopeKey, msgKey, msgLabel, text) {
     const clean = String(text ?? '').replace(/\r\n/g, '\n').trim();
     if (!scopeKey || !msgKey || !clean) return false;
     const list = getPreviewHiddenList(scopeKey).slice();
-    if (list.some((item) => item.msgKey === msgKey && item.text === clean)) return false;
+    const matcher = buildCompactSnippetMatcher(clean);
+    const isDup = list.some((item) => {
+      if ((item.mode || 'hide') !== 'hide' || item.msgKey !== msgKey) return false;
+      if (matcher.text && item.text) return item.text === matcher.text;
+      return Boolean(matcher.startAnchor && item.startAnchor === matcher.startAnchor && item.endAnchor === matcher.endAnchor);
+    });
+    if (isDup) return false;
+
     list.push({
       id: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      mode: 'hide',
       msgKey: String(msgKey),
       msgLabel: String(msgLabel || ''),
-      text: clean,
+      ...matcher,
       createdAt: Date.now(),
     });
     state.previewHiddenMap.set(scopeKey, list);
+    prunePreviewHiddenCache();
     scheduleSaveCache();
     return true;
+  }
+
+  function addPreviewFoldSnippet(scopeKey, msgKey, msgLabel, text) {
+    const clean = String(text ?? '').replace(/\r\n/g, '\n').trim();
+    if (!scopeKey || !msgKey || !clean) return { ok: false, reason: 'empty' };
+    const nlIdx = clean.indexOf('\n');
+    if (nlIdx === -1) return { ok: false, reason: 'single-line' };
+    const firstLine = clean.slice(0, nlIdx).trim();
+    const restText = clean.slice(nlIdx + 1).trim();
+    if (!firstLine || !restText) return { ok: false, reason: 'single-line' };
+
+    const list = getPreviewHiddenList(scopeKey).slice();
+    const matcher = buildCompactSnippetMatcher(clean);
+    const isDup = list.some((item) => {
+      if (item.mode !== 'fold' || item.msgKey !== msgKey) return false;
+      if (matcher.text && item.text) return item.text === matcher.text;
+      return Boolean(matcher.startAnchor && item.startAnchor === matcher.startAnchor && item.endAnchor === matcher.endAnchor);
+    });
+    if (isDup) return { ok: false, reason: 'dup' };
+
+    list.push({
+      id: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      mode: 'fold',
+      msgKey: String(msgKey),
+      msgLabel: String(msgLabel || ''),
+      title: cleanFoldTitleText(firstLine),
+      ...matcher,
+      createdAt: Date.now(),
+    });
+    state.previewHiddenMap.set(scopeKey, list);
+    prunePreviewHiddenCache();
+    scheduleSaveCache();
+    return { ok: true };
   }
 
   function removePreviewHiddenSnippet(scopeKey, entryId) {
@@ -3206,36 +3378,63 @@
     scheduleSaveCache();
   }
 
+  // 仅执行「隐藏」条目（不剔除折叠条目，确保纯净版 .txt 导出仍完整保留折叠文字）
   function applyPreviewHiddenToMessage(scopeKey, msgKey, text) {
     let s = String(text ?? '');
     if (!s || !scopeKey || !msgKey) return { text: s, hiddenApplied: 0 };
-    const items = getPreviewHiddenList(scopeKey).filter((x) => x.msgKey === msgKey);
+    const items = getPreviewHiddenList(scopeKey).filter((x) => x.msgKey === msgKey && (x.mode || 'hide') !== 'fold');
     if (!items.length) return { text: s, hiddenApplied: 0 };
 
     let applied = 0;
     for (const item of items) {
-      const needle = String(item.text || '');
-      if (!needle) continue;
-      const idx = s.indexOf(needle);
-      if (idx !== -1) {
-        s = s.slice(0, idx) + s.slice(idx + needle.length);
+      const span = findSnippetSpanInText(s, item);
+      if (span) {
+        s = s.slice(0, span.start) + s.slice(span.end);
         applied++;
-      } else {
-        // 兜底：空白微调归一化匹配
-        const parts = needle.split(/\s+/).filter(Boolean).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-        if (parts.length && parts.length <= 80) {
-          const re = new RegExp(parts.join('\\s+'));
-          if (re.test(s)) {
-            s = s.replace(re, '');
-            applied++;
-          }
-        }
       }
     }
     if (applied > 0) {
       s = s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     }
     return { text: s, hiddenApplied: applied };
+  }
+
+  // 仅用于阅读模式排版：将「折叠」条目切分为保留首行标题 + 可展开正文的段落数组
+  function buildFoldedSegmentsForMessage(scopeKey, msgKey, text) {
+    const s = String(text ?? '');
+    if (!s || !scopeKey || !msgKey) return [{ type: 'text', text: s }];
+    const foldItems = getPreviewHiddenList(scopeKey).filter((x) => x.msgKey === msgKey && x.mode === 'fold');
+    if (!foldItems.length) return [{ type: 'text', text: s }];
+
+    const spans = [];
+    for (const item of foldItems) {
+      const sp = findSnippetSpanInText(s, item);
+      if (!sp || sp.end <= sp.start) continue;
+      const chunk = s.slice(sp.start, sp.end);
+      const nlIdx = chunk.indexOf('\n');
+      if (nlIdx === -1) continue;
+      const titleLine = item.title || cleanFoldTitleText(chunk.slice(0, nlIdx));
+      const bodyText = chunk.slice(nlIdx + 1).replace(/^\n+/, '').replace(/\n+$/, '');
+      if (!bodyText) continue;
+      spans.push({ start: sp.start, end: sp.end, title: titleLine, body: bodyText });
+    }
+    if (!spans.length) return [{ type: 'text', text: s }];
+
+    spans.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+    const segments = [];
+    let cursor = 0;
+    for (const sp of spans) {
+      if (sp.start < cursor) continue;
+      if (sp.start > cursor) {
+        segments.push({ type: 'text', text: s.slice(cursor, sp.start) });
+      }
+      segments.push({ type: 'fold', title: sp.title, body: sp.body });
+      cursor = sp.end;
+    }
+    if (cursor < s.length) {
+      segments.push({ type: 'text', text: s.slice(cursor) });
+    }
+    return segments;
   }
 
   function getFavUnchattedList() {
@@ -5512,8 +5711,8 @@
     }
   }
 
-  // 轻量扫描全部角色存档列表（每卡仅 1 次请求，不触发重型轮数计算，避免卡顿）
-  async function scanAllRoleArchives(onlyUnchecked = false) {
+  // 轻量扫描角色存档列表（支持按当前分类/搜索筛选结果局部扫描与更新）
+  async function scanAllRoleArchives(onlyUnchecked = false, customTargets = null, scopeLabel = '全部') {
     if (state.archiveScanning || state.statsBatchScanning || state.archiveExportJob) return;
     scanStoredAuth();
     if (!authToken) {
@@ -5542,13 +5741,15 @@
         await saveCacheNow();
       }
 
-      const candidates = state.roles.filter((r) => {
+      const sourcePool = Array.isArray(customTargets) ? customTargets : state.roles;
+      const candidates = sourcePool.filter((r) => {
+        if (!r || !r.id) return false;
         if (onlyUnchecked && Array.isArray(state.archiveMap.get(r.id))) return false;
-        return Boolean(r.hasChatHistory || r.lastSessionId || r.isFav);
+        return Array.isArray(customTargets) ? true : Boolean(r.hasChatHistory || r.lastSessionId || r.isFav);
       });
 
       if (!candidates.length) {
-        showToast(onlyUnchecked ? '全部角色的存档都已扫描完毕' : '暂无可扫描存档的角色', 'ok');
+        showToast(onlyUnchecked ? `当前「${scopeLabel}」范围已全部扫描完毕` : `当前「${scopeLabel}」范围没有可扫描的角色`, 'ok');
         return;
       }
 
@@ -5598,8 +5799,8 @@
           const now = Date.now();
           if (now - lastRender > 650 || done === total) {
             lastRender = now;
-            setProgress(`扫描存档 (${done}/${total})`, Math.round((done / total) * 100));
-            setStatus(`已扫 ${done}/${total} 个角色 · 发现 ${withArchiveRoles} 个角色有存档（共 ${totalArchiveCount} 个存档）`);
+            setProgress(`扫描${scopeLabel}存档 (${done}/${total})`, Math.round((done / total) * 100));
+            setStatus(`已扫「${scopeLabel}」${done}/${total} 个角色 · 发现 ${withArchiveRoles} 个有存档（共 ${totalArchiveCount} 档）`);
             if (state.view === 'archives') renderAll();
           }
           await sleep(85);
@@ -5608,7 +5809,7 @@
 
       await Promise.all([worker(), worker(), worker()]);
       await saveCacheNow();
-      const summary = `${state.archiveStopRequested ? '已停止扫描' : '存档扫描完成'}：共发现 ${withArchiveRoles} 个角色有存档（累计 ${totalArchiveCount} 个存档）`;
+      const summary = `${state.archiveStopRequested ? '已停止扫描' : `「${scopeLabel}」存档扫描完成`}：共核对 ${done} 张，发现 ${withArchiveRoles} 个角色有存档（累计 ${totalArchiveCount} 档）`;
       setProgress(state.archiveStopRequested ? '已手动停止' : '扫描完成', 100);
       setStatus(summary, 'ok');
       showToast(summary, 'ok');
@@ -5622,8 +5823,8 @@
     }
   }
 
-  // 独立按需按钮：批量计算跨存档轮数与初识日期（优先有存档角色，再补全无存档聊过角色；降频渲染防卡顿）
-  async function scanAllRolesStatsBatch(onlyUnchecked = true) {
+  // 独立按需按钮：批量计算跨存档轮数与初识日期（支持按当前分类/搜索筛选结果局部计算）
+  async function scanAllRolesStatsBatch(onlyUnchecked = true, customTargets = null, scopeLabel = '全部') {
     if (state.statsBatchScanning || state.archiveScanning || state.archiveExportJob) return;
     scanStoredAuth();
     if (!authToken) {
@@ -5636,7 +5837,8 @@
     renderControls();
 
     try {
-      if (!state.roles.length || !onlyUnchecked) {
+      const isFullScope = !Array.isArray(customTargets);
+      if (!state.roles.length || (isFullScope && !onlyUnchecked)) {
         setStatus('正在同步最新会话与收藏列表...');
         setProgress('准备轮数计算', 5);
         try {
@@ -5661,9 +5863,11 @@
         } catch (_) {}
       }
 
+      const sourcePool = Array.isArray(customTargets) ? customTargets : state.roles;
       const withArchRoles = [];
       const noArchChattedRoles = [];
-      for (const r of state.roles) {
+      for (const r of sourcePool) {
+        if (!r || !r.id) continue;
         const arch = state.archiveMap.get(r.id);
         const hasArch = Array.isArray(arch) && arch.length > 0;
         const st = state.roleStatsMap.get(r.id);
@@ -5685,7 +5889,7 @@
       ];
 
       if (!targets.length) {
-        const tip = '已聊角色的轮数与初识日期都已计算完成';
+        const tip = `当前「${scopeLabel}」范围的轮数与初识日期都已计算完成`;
         setStatus(tip, 'ok');
         showToast(tip, 'ok');
         return;
@@ -5693,15 +5897,12 @@
 
       let cursor = 0;
       let done = 0;
-      let doneWithArch = 0;
-      let doneNoArch = 0;
       let okN = 0;
       let errN = 0;
       let cooldownUntil = 0;
       let lastRender = 0;
       const total = targets.length;
-      const withTotal = withArchRoles.length;
-      const noTotal = noArchChattedRoles.length;
+      const syncPerRole = !isFullScope && total <= 12;
 
       const worker = async () => {
         while (!state.statsBatchStopRequested && cursor < total) {
@@ -5717,7 +5918,7 @@
           for (let attempt = 0; attempt < 2 && !state.statsBatchStopRequested; attempt++) {
             try {
               await computeRoleCrossArchiveStatsCore(r, {
-                skipSessionSync: true,
+                skipSessionSync: !syncPerRole,
                 silentProgress: true,
                 shouldStop: () => state.statsBatchStopRequested,
               });
@@ -5734,7 +5935,6 @@
               }
               if (attempt === 1) {
                 errN++;
-                addDiagLog('warn', `轮数计算失败: ${r.name}`, err?.message || String(err));
               } else {
                 await sleep(600);
               }
@@ -5742,18 +5942,13 @@
           }
 
           done++;
-          if (task.hasArch) doneWithArch++;
-          else doneNoArch++;
           if (success) scheduleSaveCache();
 
           const now = Date.now();
           if (now - lastRender > 800 || done === total) {
             lastRender = now;
-            const phaseDesc = task.hasArch
-              ? `有存档角色 ${doneWithArch}/${withTotal}`
-              : `无存档聊过角色 ${doneNoArch}/${noTotal}`;
-            setProgress(`计算轮数与初识 (${done}/${total})`, Math.round((done / total) * 100));
-            setStatus(`正在计算${phaseDesc} · 已完成 ${okN} 卡${errN ? ` · 失败 ${errN}` : ''}（默认按轮数降序）`);
+            setProgress(`计算${scopeLabel}轮数 (${done}/${total})`, Math.round((done / total) * 100));
+            setStatus(`正在计算「${scopeLabel}」轮数 (${done}/${total}) · 已完成 ${okN} 卡${errN ? ` · 失败 ${errN}` : ''}`);
             if (state.view === 'archives') renderMainList();
           }
           await sleep(110);
@@ -5762,8 +5957,7 @@
 
       await Promise.all([worker(), worker()]);
       await saveCacheNow();
-      state.archiveSortMode = 'rounds-desc';
-      const summary = `${state.statsBatchStopRequested ? '已停止计算' : '轮数与初识日期计算完成'}：已统计 ${okN} 个角色${errN ? `（失败 ${errN}）` : ''}，已按轮数从高到低排序（仅参考）`;
+      const summary = `${state.statsBatchStopRequested ? '已停止计算' : `「${scopeLabel}」轮数与初识计算完成`}：已统计 ${okN} 个角色${errN ? `（失败 ${errN}）` : ''}（仅参考）`;
       setProgress(state.statsBatchStopRequested ? '已手动停止' : '计算完成', 100);
       setStatus(summary, errN ? 'warn' : 'ok');
       showToast(summary, errN ? 'warn' : 'ok');
@@ -5841,7 +6035,7 @@
           ? Object.keys(res.raw.data).join(',')
           : (Array.isArray(res.raw?.data) ? `Array(${res.raw.data.length})` : '');
         const sampleRowKeys = res.rows[0] ? Object.keys(res.rows[0]).slice(0, 12).join(',') : '';
-        addDiagLog('info', `导出首包探测 (${modeLabel})`, `rows=${res.rows.length}, total=${res.hasTotal ? res.total : 'none'}, pages=${res.totalPages ?? 'none'}, hasNext=${res.explicitHasNext}, top=[${rawTopKeys}], data=[${rawDataKeys}], row=[${sampleRowKeys}]`);
+        // skip verbose probe log
       }
 
       if (res.hasTotal && res.total > expectedTotal) expectedTotal = res.total;
@@ -8045,14 +8239,13 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     const old = panel.querySelector('.cmh-modal-mask');
     if (old) old.remove();
 
-    let tab = 'all'; // all | error | changelog
+    let tab = 'all'; // all | changelog
     const mask = document.createElement('div');
     mask.className = 'cmh-modal-mask';
     panel.appendChild(mask);
 
     const renderLogBody = () => {
-      const errItems = diagLogs.filter((x) => x.level === 'error' || x.level === 'err' || x.level === 'warn');
-      const shownLogs = (tab === 'error' ? errItems : diagLogs).slice().reverse();
+      const shownLogs = diagLogs.slice().reverse();
 
       const bodyHtml = tab === 'changelog'
         ? (SCRIPT_CHANGELOG.length
@@ -8064,16 +8257,16 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                       <span style="font-size:10px;color:#96908E;">${escHtml(item.date || '')}</span>
                     </div>
                     ${(item.added || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>新增功能：</b>${item.added.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
-                    ${(item.fixed || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>问题修复：</b>${item.fixed.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
+                    ${(item.fixed || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>优化调整：</b>${item.fixed.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
                   </div>
                 `).join('')}
               </div>`
-            : `<div class="cmh-log-box" style="font-family:inherit;"><div class="cmh-empty" style="padding:26px 12px;">暂无更新记录<br>自下次更新起，将在此记录新增功能与修复的问题。</div></div>`)
+            : `<div class="cmh-log-box" style="font-family:inherit;"><div class="cmh-empty" style="padding:26px 12px;">暂无更新记录</div></div>`)
         : `<div class="cmh-log-box">
             ${shownLogs.length ? shownLogs.map((x) => {
               const ts = new Date(x.t).toLocaleTimeString('zh-CN', { hour12: false });
-              return `<div class="cmh-log-entry ${escHtml(x.level)}"><b>[${ts}] [${escHtml(x.level.toUpperCase())}]</b> ${escHtml(x.msg)}${x.detail ? `<div style="opacity:.82;margin-top:2px;">↳ ${escHtml(x.detail)}</div>` : ''}</div>`;
-            }).join('') : '<div class="cmh-empty" style="padding:20px;">暂无记录</div>'}
+              return `<div class="cmh-log-entry ${escHtml(x.level)}"><b>[${ts}]</b> ${escHtml(x.msg)}${x.detail ? `<div style="opacity:.82;margin-top:2px;">↳ ${escHtml(x.detail)}</div>` : ''}</div>`;
+            }).join('') : '<div class="cmh-empty" style="padding:20px;">暂无运行记录</div>'}
           </div>`;
 
       mask.innerHTML = `
@@ -8082,21 +8275,20 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <span style="display:inline-flex;align-items:center;gap:5px;">${ico('log')} 日志</span>
             <button type="button" class="cmh-close" data-close>${ico('close')}</button>
           </div>
-          <div class="cmh-sub-pills">
-            <button type="button" class="cmh-sub-pill ${tab === 'all' ? 'active' : ''}" data-log-tab="all">全部 (${diagLogs.length})</button>
-            <button type="button" class="cmh-sub-pill ${tab === 'error' ? 'active' : ''}" data-log-tab="error">报错 (${errItems.length})</button>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">
+            <button type="button" class="cmh-sub-pill ${tab === 'all' ? 'active' : ''}" data-log-tab="all">运行记录 (${diagLogs.length})</button>
             <button type="button" class="cmh-sub-pill ${tab === 'changelog' ? 'active' : ''}" data-log-tab="changelog">更新内容</button>
           </div>
           ${tab !== 'changelog' ? `
             <div class="cmh-tip-text" style="background:rgba(255,255,255,0.72);padding:6px 9px;border-radius:10px;border:1px solid var(--border);">
-              当前版本 v${escHtml(SCRIPT_VERSION)} · 页面同步：${pageBridgeStatus === 'active' ? '正常' : '兼容模式'}。遇到异常可复制日志用于排查（已隐藏登录凭证）。
+              当前版本 v${escHtml(SCRIPT_VERSION)} · 页面同步：${pageBridgeStatus === 'active' ? '正常' : '兼容模式'}（已隐藏登录凭证）。
             </div>
           ` : ''}
           ${bodyHtml}
           ${tab !== 'changelog' ? `
             <div class="cmh-btn-row">
               <button type="button" class="cmh-btn primary flex1" id="log-copy">复制日志</button>
-              <button type="button" class="cmh-btn" id="log-download">导出 .txt</button>
+              <button type="button" class="cmh-btn" id="log-download">导出</button>
               <button type="button" class="cmh-btn" id="log-clear">清空</button>
             </div>
           ` : ''}
@@ -8114,16 +8306,16 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         showToast('已清空日志', 'ok');
       });
       mask.querySelector('#log-copy')?.addEventListener('click', async () => {
-        const text = buildDiagReportText(tab === 'error');
+        const text = buildDiagReportText(false);
         const ok = await copyToClipboard(text);
-        showToast(ok ? '已复制日志' : '复制失败，请使用导出 .txt', ok ? 'ok' : 'err');
+        showToast(ok ? '已复制日志' : '复制失败，请点击「导出」保存', ok ? 'ok' : 'err');
       });
       mask.querySelector('#log-download')?.addEventListener('click', () => {
-        const text = buildDiagReportText(tab === 'error');
+        const text = buildDiagReportText(false);
         const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
         const dateStr = new Date().toISOString().slice(0, 10);
         downloadBlobFile(`角色卡小助手_日志_${dateStr}.txt`, blob);
-        showToast('已导出日志 .txt', 'ok');
+        showToast('已导出日志', 'ok');
       });
     };
 
@@ -8364,6 +8556,31 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       background: #FDECEF; border-color: #D47888; color: #8F3E4E;
     }
     #cmh-pv-portal .cmh-pvp-mark { background: #FCE598; color: #3E3431; border-radius: 3px; padding: 0 2px; }
+    #cmh-pv-portal .cmh-pvp-fold {
+      margin: 6px 0; border-radius: 11px;
+      background: #F4F7FB; border: 1px solid rgba(196, 214, 236, 0.85);
+      overflow: hidden;
+    }
+    #cmh-pv-portal .cmh-pvp-fold-sum {
+      padding: 6px 10px; font-size: 12.5px; font-weight: 750; color: #4A71A3;
+      cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
+      user-select: none; -webkit-user-select: none;
+    }
+    #cmh-pv-portal .cmh-pvp-fold-sum::-webkit-details-marker { display: none; }
+    #cmh-pv-portal .cmh-pvp-fold-sum::before {
+      content: '▸'; font-size: 11px; color: #6B93C4; transition: transform .15s ease;
+      display: inline-block; flex: 0 0 auto;
+    }
+    #cmh-pv-portal .cmh-pvp-fold[open] > .cmh-pvp-fold-sum::before { transform: rotate(90deg); }
+    #cmh-pv-portal .cmh-pvp-fold[open] > .cmh-pvp-fold-sum {
+      border-bottom: 1px dashed rgba(196, 214, 236, 0.8);
+      background: rgba(235, 242, 250, 0.72);
+    }
+    #cmh-pv-portal .cmh-pvp-fold-body {
+      padding: 8px 11px; font-size: 12.5px; line-height: 1.72; color: #524946;
+      white-space: pre-wrap; word-break: break-word;
+      user-select: text; -webkit-user-select: text;
+    }
     #cmh-pv-portal .cmh-pvp-actionbar {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 7px 11px; border-radius: 13px;
@@ -8445,7 +8662,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
     const label = archive ? getArchiveDisplayTitle(archive, archiveIdx) : '当前主对话';
     const scopeKey = getPreviewScopeKey(role, archive);
-    const hiddenN = getPreviewHiddenList(scopeKey).length;
+    const hiddenN = getPreviewHiddenList(scopeKey).filter((x) => (x.mode || 'hide') !== 'fold').length;
 
     const mask = document.createElement('div');
     mask.className = 'cmh-pvp-mask exp-choice-mask';
@@ -8467,7 +8684,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           </div>
           <div style="padding:10px 11px;border-radius:13px;background:#fff;border:1px solid #B9D0EA;display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:12.5px;font-weight:800;color:#446D9E;">2. 纯净阅读版（脚本显示效果 .txt）</div>
-            <div style="font-size:11px;color:#766E6B;line-height:1.5;">同步阅读模式显示：去除标签壳、<code>**</code>、<code>- **</code>、<code>*斜体*</code>、<code>\`\`\`</code> 符号行与注释${hiddenN ? `，并剔除已隐藏的 <b style="color:#B85265;">${hiddenN}</b> 处内容` : ''}。</div>
+            <div style="font-size:11px;color:#766E6B;line-height:1.5;">同步阅读模式显示：去除标签壳、<code>**</code>、<code>- **</code>、<code>*斜体*</code>、<code>\`\`\`</code> 符号行与注释${hiddenN ? `，并剔除已隐藏的 <b style="color:#B85265;">${hiddenN}</b> 处内容` : ''}（阅读模式中折叠的内容会保留原文）。</div>
             <button type="button" class="cmh-pvp-btn primary" id="exp-mode-clean">${ico('download')}<span>导出纯净阅读版 .txt</span></button>
           </div>
         </div>
@@ -8515,7 +8732,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               <span id="pv-title-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(roleName)} · ${escHtml(label)}">${escHtml(roleName)} · ${escHtml(label)}</span>
               ${archive ? `<button type="button" class="cmh-pvp-pill secondary" id="pv-rename-btn" style="padding:2px 7px;font-size:10px;flex:0 0 auto;">${ico('edit')}<span>改名</span></button>` : ''}
             </div>
-            <span style="font-size:10.5px;font-weight:600;color:#6C88A8;">当前为阅读模式 · 支持划选隐藏或「点段隐藏」（本地缓存）</span>
+            <span style="font-size:10.5px;font-weight:600;color:#6C88A8;">当前为阅读模式 · 支持划选隐藏/折叠或「点段隐藏」（本地缓存）</span>
           </div>
           <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
         </div>
@@ -8525,7 +8742,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
             <button type="button" class="cmh-pvp-pill active" id="pv-hide-tags-btn" title="隐藏标签壳、**、- **、*斜体*、\`\`\`符号行与注释">隐藏标签 ✓</button>
             <button type="button" class="cmh-pvp-pill secondary" id="pv-tap-hide-btn" title="手机端快捷模式：开启后轻点任意段落即可直接隐藏并缓存">点段隐藏</button>
-            <button type="button" class="cmh-pvp-pill secondary" id="pv-hidden-mgr" title="查看或恢复已隐藏的内容">已隐藏 (0)</button>
+            <button type="button" class="cmh-pvp-pill secondary" id="pv-hidden-mgr" title="查看或恢复已隐藏、已折叠的内容">隐藏/折叠 (0)</button>
             ${archive ? `<button type="button" class="cmh-pvp-pill secondary" id="pv-load-archive" title="调用官方载入接口设为当前对话并打开">${ico('link')}<span>载入打开</span></button>` : ''}
             <button type="button" class="cmh-pvp-pill secondary" id="pv-open-tab" disabled title="在新标签页放大阅读当前页">${ico('resize')}<span>新页放大</span></button>
             <button type="button" class="cmh-pvp-pill secondary" id="pv-export-all" ${state.archiveExportJob ? 'disabled' : ''} title="选择导出原版或纯净阅读版 .txt">${ico('download')}<span>导出</span></button>
@@ -8548,9 +8765,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
         <div class="cmh-pvp-actionbar" id="pv-sel-bar" hidden>
           <span id="pv-sel-info" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">已选中文字</span>
-          <div style="display:flex;gap:6px;flex:0 0 auto;">
-            <button type="button" class="cmh-pvp-btn primary" id="pv-sel-hide-btn" style="padding:4px 11px;font-size:11px;">🙈 隐藏此段</button>
-            <button type="button" class="cmh-pvp-btn" id="pv-sel-cancel-btn" style="padding:4px 9px;font-size:11px;">取消</button>
+          <div style="display:flex;gap:5px;flex:0 0 auto;">
+            <button type="button" class="cmh-pvp-btn primary" id="pv-sel-fold-btn" style="padding:4px 10px;font-size:11px;" title="保留首行作标题，后续行折叠收起">📂 折叠</button>
+            <button type="button" class="cmh-pvp-btn danger" id="pv-sel-hide-btn" style="padding:4px 10px;font-size:11px;" title="彻底隐藏选中片段">🙈 隐藏</button>
+            <button type="button" class="cmh-pvp-btn" id="pv-sel-cancel-btn" style="padding:4px 8px;font-size:11px;">取消</button>
           </div>
         </div>
 
@@ -8591,6 +8809,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     const btnHiddenMgr = mask.querySelector('#pv-hidden-mgr');
     const selBarEl = mask.querySelector('#pv-sel-bar');
     const selInfoEl = mask.querySelector('#pv-sel-info');
+    const selFoldBtn = mask.querySelector('#pv-sel-fold-btn');
     const selHideBtn = mask.querySelector('#pv-sel-hide-btn');
     const selCancelBtn = mask.querySelector('#pv-sel-cancel-btn');
     const searchInput = mask.querySelector('#pv-search-input');
@@ -8659,7 +8878,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
     const updateHiddenMgrBtn = () => {
       const n = getPreviewHiddenList(scopeKey).length;
-      btnHiddenMgr.textContent = `已隐藏 (${n})`;
+      btnHiddenMgr.textContent = `隐藏/折叠 (${n})`;
       btnHiddenMgr.classList.toggle('secondary', n === 0);
     };
     updateHiddenMgrBtn();
@@ -8678,6 +8897,28 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         showPortalToast('该片段已在隐藏列表中');
       }
     };
+    const commitPendingSelectionFold = () => {
+      if (!pendingSel) return;
+      const { msgKey, msgLabel, text } = pendingSel;
+      const res = addPreviewFoldSnippet(scopeKey, msgKey, msgLabel, text);
+      if (!res.ok) {
+        if (res.reason === 'single-line') {
+          showPortalToast('请至少选中两行内容（第一行作标题，其余行将折叠）');
+        } else if (res.reason === 'dup') {
+          showPortalToast('该片段已设置折叠');
+        }
+        return;
+      }
+      try { W.getSelection()?.removeAllRanges?.(); } catch (_) {}
+      hideSelBar();
+      updateHiddenMgrBtn();
+      renderCurrentMessages('keep');
+      showPortalToast(`已折叠 ${msgLabel} 中的选中内容（保留首行标题）`);
+    };
+    selFoldBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); });
+    selFoldBtn.addEventListener('mousedown', (e) => { e.preventDefault(); });
+    selFoldBtn.onclick = commitPendingSelectionFold;
+
     selHideBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); });
     selHideBtn.addEventListener('mousedown', (e) => { e.preventDefault(); });
     selHideBtn.onclick = commitPendingSelectionHide;
@@ -8714,22 +8955,31 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         subMask.innerHTML = `
           <div class="cmh-pvp-dialog">
             <div class="cmh-pvp-head">
-              <span>已隐藏内容管理 (${list.length})</span>
+              <span>隐藏与折叠管理 (${list.length})</span>
               <button type="button" class="cmh-pvp-close" data-sub-close>${ico('close')}</button>
             </div>
             <div style="font-size:11px;color:#677A8F;line-height:1.5;">
-              此处管理当前对话通过划选或点段隐藏的片段（本地缓存）。导出「原版」保留全部内容，导出「纯净阅读版」自动剔除以下片段。
+              本地缓存当前对话的隐藏与折叠设置（上限自动清理，避免占用过多空间）。导出「纯净阅读版」时会剔除【隐藏】片段、保留【折叠】正文。
             </div>
             <div class="cmh-pvp-hidden-list">
-              ${list.length ? list.slice().reverse().map((item) => `
-                <div class="cmh-pvp-hidden-item">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                    <span style="font-weight:750;color:#4E76A8;">${escHtml(item.msgLabel || item.msgKey)} · ${item.text.length} 字</span>
-                    <button type="button" class="cmh-pvp-pill secondary" data-restore-id="${escHtml(item.id)}">恢复显示</button>
+              ${list.length ? list.slice().reverse().map((item) => {
+                const isFold = item.mode === 'fold';
+                const charLen = Number(item.textLen || item.text?.length || 0);
+                const snippetDisp = isFold
+                  ? `标题：${item.title || item.preview || ''}`
+                  : String(item.preview || item.text || '').slice(0, 140);
+                return `
+                  <div class="cmh-pvp-hidden-item">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span style="font-weight:750;color:${isFold ? '#4A71A3' : '#B85265'};">
+                        [${isFold ? '折叠' : '隐藏'}] ${escHtml(item.msgLabel || item.msgKey)} · 约 ${charLen} 字
+                      </span>
+                      <button type="button" class="cmh-pvp-pill secondary" data-restore-id="${escHtml(item.id)}">${isFold ? '取消折叠' : '恢复显示'}</button>
+                    </div>
+                    <div class="cmh-pvp-hidden-snippet">${escHtml(snippetDisp)}${snippetDisp.length >= 140 ? '…' : ''}</div>
                   </div>
-                  <div class="cmh-pvp-hidden-snippet">${escHtml(item.text.slice(0, 160))}${item.text.length > 160 ? '…' : ''}</div>
-                </div>
-              `).join('') : '<div class="cmh-pvp-empty" style="padding:20px 10px;">当前还没有隐藏的内容。<br>可在阅读模式中划选文字，或开启「点段隐藏」轻点段落即可隐藏。</div>'}
+                `;
+              }).join('') : '<div class="cmh-pvp-empty" style="padding:20px 10px;">当前还没有隐藏或折叠的内容。<br>可在阅读模式中划选文字进行隐藏/折叠，或开启「点段隐藏」。</div>'}
             </div>
             <div style="display:flex;justify-content:space-between;gap:8px;">
               ${list.length ? `<button type="button" class="cmh-pvp-btn danger" id="hm-clear-all">全部恢复</button>` : '<span></span>'}
@@ -8936,19 +9186,34 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         const formatted = formatMessageForReading(m);
 
         let bubbleInner = '';
-        if (tapHideMode && !formatted.isPlaceholder) {
-          const paras = formatted.text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
-          bubbleInner = paras.map((paraText) => {
-            const pIdx = renderedParas.length;
-            renderedParas.push({ msgKey: m.msgKey, msgLabel, text: paraText });
-            const { html: pHtml, hits } = highlightHtml(paraText, searchKw);
-            totalHits += hits;
-            return `<div class="cmh-pvp-para" data-para-idx="${pIdx}" title="轻点隐藏此段">${pHtml}</div>`;
-          }).join('');
-        } else {
+        if (formatted.isPlaceholder) {
           const { html: msgHtml, hits } = highlightHtml(formatted.text, searchKw);
           totalHits += hits;
           bubbleInner = msgHtml;
+        } else {
+          const segments = buildFoldedSegmentsForMessage(scopeKey, m.msgKey, formatted.text);
+          bubbleInner = segments.map((seg) => {
+            if (seg.type === 'fold') {
+              const tRes = highlightHtml(seg.title, searchKw);
+              const bRes = highlightHtml(seg.body, searchKw);
+              totalHits += tRes.hits + bRes.hits;
+              const autoOpen = Boolean(searchKw.trim() && bRes.hits > 0);
+              return `<details class="cmh-pvp-fold"${autoOpen ? ' open' : ''}><summary class="cmh-pvp-fold-sum">${tRes.html}</summary><div class="cmh-pvp-fold-body">${bRes.html}</div></details>`;
+            }
+            if (tapHideMode) {
+              const paras = seg.text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+              return paras.map((paraText) => {
+                const pIdx = renderedParas.length;
+                renderedParas.push({ msgKey: m.msgKey, msgLabel, text: paraText });
+                const { html: pHtml, hits } = highlightHtml(paraText, searchKw);
+                totalHits += hits;
+                return `<div class="cmh-pvp-para" data-para-idx="${pIdx}" title="轻点隐藏此段">${pHtml}</div>`;
+              }).join('');
+            }
+            const { html: segHtml, hits } = highlightHtml(seg.text, searchKw);
+            totalHits += hits;
+            return segHtml;
+          }).join('');
         }
 
         return `
@@ -9125,8 +9390,16 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         const who = m.role === 'user' ? '我' : m.role === 'system' ? '系统' : roleName;
         const tPart = m.time ? formatDateTimeShort(m.time) : '';
         const tagText = m.isGreeting ? '开场白' : `#${m.num}`;
-        const shownText = formatMessageForReading(m).text;
-        return `<div class="m ${cls}"><div class="meta"><span class="who">${escHtml(who)}</span> · ${escHtml(tagText)}${tPart ? ' · ' + escHtml(tPart) : ''}</div><div class="b">${escHtml(shownText)}</div></div>`;
+        const fmt = formatMessageForReading(m);
+        let bHtml = escHtml(fmt.text);
+        if (!fmt.isPlaceholder) {
+          const segs = buildFoldedSegmentsForMessage(scopeKey, m.msgKey, fmt.text);
+          bHtml = segs.map((seg) => seg.type === 'fold'
+            ? `<details class="fld"><summary>${escHtml(seg.title)}</summary><div class="fld-b">${escHtml(seg.body)}</div></details>`
+            : escHtml(seg.text)
+          ).join('');
+        }
+        return `<div class="m ${cls}"><div class="meta"><span class="who">${escHtml(who)}</span> · ${escHtml(tagText)}${tPart ? ' · ' + escHtml(tPart) : ''}</div><div class="b">${bHtml}</div></div>`;
       }).join('\n');
 
       const docHtml = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9148,7 +9421,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
 .b{padding:13px 16px;border-radius:16px;font-size:15px;line-height:1.86;letter-spacing:0.02em;white-space:pre-wrap;word-break:break-word;box-shadow:0 2px 6px rgba(84,72,64,0.06);}
 .m.assistant .b{background:#FFFFFF;border:1px solid #DCE2EC;border-top-left-radius:5px;}
 .m.user .b{background:linear-gradient(135deg,#E8F2FC,#DCEAF9);border:1px solid #B2CCEA;border-top-right-radius:5px;color:#2F3C4D;}
-.m.system .b{background:#F1F4F8;border:1px dashed #CBD7E6;font-size:12.5px;color:#766E6B;text-align:center;}
+.m.system .b{background:#F1F4F8;border:1px dashed #CBD7E6;font-size:12.5px;color:#766E6B;text-align:center;}.fld{margin:6px 0;border-radius:10px;background:#F4F7FB;border:1px solid #C4D6EC;overflow:hidden;}.fld summary{padding:6px 10px;font-size:13.5px;font-weight:750;color:#4A71A3;cursor:pointer;}.fld-b{padding:8px 12px;border-top:1px dashed #C4D6EC;font-size:14px;color:#524946;white-space:pre-wrap;}
 </style></head><body><div class="wrap">
 <div class="hd"><h1>${escHtml(roleName)} · ${escHtml(label)}</h1><p>当前为阅读模式（第 ${curDisplayPage} / ${totalDisplayPages} 页 · 总计约 ${Math.floor(totalCount / 2)} 轮 / ${totalCount} 条）${hideTags ? ' · 已隐藏标签符号' : ''}</p></div>
 <div class="list">${msgsHtml}</div>
@@ -9965,18 +10238,106 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       const checkedRoles = state.roles.filter((r) => Array.isArray(state.archiveMap.get(r.id)));
       const hasArchRoles = checkedRoles.filter((r) => state.archiveMap.get(r.id).length > 0);
       const totalArchCount = hasArchRoles.reduce((sum, r) => sum + state.archiveMap.get(r.id).length, 0);
-      const uncheckedRolesN = Math.max(0, state.roles.length - checkedRoles.length);
+      const pendingRolesN = Math.max(0, state.roles.length - checkedRoles.length);
+      const removedN = state.roles.filter(isRoleRemovedOrDeleted).length;
 
-      const chattedPool = state.roles.filter((r) => {
-        const a = state.archiveMap.get(r.id);
-        return Boolean(r.hasChatHistory || r.lastSessionId || (Array.isArray(a) && a.length > 0));
-      });
-      const statsDoneN = chattedPool.filter((r) => {
-        const st = state.roleStatsMap.get(r.id);
-        return st && !st.error;
-      }).length;
-      const statsRemainN = Math.max(0, chattedPool.length - statsDoneN);
+      const getCurrentArchScopeInfo = () => {
+        const hasSearch = Boolean(String(state.archiveSearchQuery || '').trim());
+        const scopedRoles = getArchiveViewRoles();
+        const scopeName = hasSearch
+          ? '筛选'
+          : state.archiveFilterMode === 'unchecked'
+            ? '待确认'
+            : state.archiveFilterMode === 'has'
+              ? '有存档'
+              : state.archiveFilterMode === 'removed'
+                ? '已下架'
+                : '全部';
 
+        const pendingInScope = scopedRoles.filter((r) => !Array.isArray(state.archiveMap.get(r.id)));
+        const checkedInScope = scopedRoles.length - pendingInScope.length;
+        const chattedInScope = scopedRoles.filter((r) => {
+          const a = state.archiveMap.get(r.id);
+          return Boolean(r.hasChatHistory || r.lastSessionId || (Array.isArray(a) && a.length > 0));
+        });
+        const statsRemainInScope = chattedInScope.filter((r) => {
+          const st = state.roleStatsMap.get(r.id);
+          return !st || Boolean(st.error);
+        });
+        const statsDoneInScope = chattedInScope.length - statsRemainInScope.length;
+
+        let scanLabel = '扫描全部存档';
+        let scanTargets = null;
+        let scanOnlyUnchecked = false;
+        let scanDisabled = false;
+
+        if (!state.roles.length) {
+          scanLabel = '扫描全部存档';
+        } else if (!scopedRoles.length) {
+          scanLabel = `当前${scopeName}无角色`;
+          scanDisabled = true;
+        } else if (state.archiveFilterMode === 'unchecked') {
+          scanLabel = `扫描${scopeName} (${scopedRoles.length})`;
+          scanTargets = scopedRoles;
+          scanOnlyUnchecked = false;
+        } else if (state.archiveFilterMode === 'has') {
+          scanLabel = `更新${scopeName} (${scopedRoles.length})`;
+          scanTargets = scopedRoles;
+          scanOnlyUnchecked = false;
+        } else if (pendingInScope.length > 0 && checkedInScope > 0) {
+          scanLabel = `续扫${scopeName} (${pendingInScope.length})`;
+          scanTargets = pendingInScope;
+          scanOnlyUnchecked = true;
+        } else if (pendingInScope.length > 0) {
+          scanLabel = `扫描${scopeName} (${pendingInScope.length})`;
+          scanTargets = pendingInScope;
+          scanOnlyUnchecked = false;
+        } else {
+          scanLabel = `更新${scopeName} (${scopedRoles.length})`;
+          scanTargets = scopedRoles;
+          scanOnlyUnchecked = false;
+        }
+
+        let statsLabel = '计算轮数/初识';
+        let statsTargets = null;
+        let statsOnlyUnchecked = true;
+        let statsDisabled = false;
+
+        if (!state.roles.length) {
+          statsLabel = '计算轮数/初识';
+        } else if (!chattedInScope.length) {
+          statsLabel = '无可算轮数';
+          statsDisabled = true;
+        } else if (statsRemainInScope.length > 0 && statsDoneInScope > 0) {
+          statsLabel = `续算${scopeName}轮数 (${statsRemainInScope.length})`;
+          statsTargets = statsRemainInScope;
+          statsOnlyUnchecked = true;
+        } else if (statsRemainInScope.length > 0) {
+          statsLabel = `计算${scopeName}轮数 (${statsRemainInScope.length})`;
+          statsTargets = statsRemainInScope;
+          statsOnlyUnchecked = false;
+        } else {
+          statsLabel = `更新${scopeName}轮数 (${chattedInScope.length})`;
+          statsTargets = chattedInScope;
+          statsOnlyUnchecked = false;
+        }
+
+        return {
+          scopeName,
+          scopedRoles,
+          chattedInScope,
+          scanLabel,
+          scanTargets,
+          scanOnlyUnchecked,
+          scanDisabled,
+          statsLabel,
+          statsTargets,
+          statsOnlyUnchecked,
+          statsDisabled,
+        };
+      };
+
+      const info = getCurrentArchScopeInfo();
       const job = state.archiveExportJob;
       const busyAny = Boolean(job || state.archiveScanning || state.statsBatchScanning);
 
@@ -9985,26 +10346,26 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           ${state.archiveScanning ? `
             <button type="button" class="cmh-btn danger flex1" id="arch-scan-stop">停止扫描存档</button>
           ` : `
-            <button type="button" class="cmh-btn primary flex1" id="arch-scan-all" ${busyAny ? 'disabled' : ''}>
-              ${ico('archive')}<span>${uncheckedRolesN > 0 && checkedRoles.length > 0 ? `续扫存档 (${uncheckedRolesN})` : '扫描全部存档'}</span>
+            <button type="button" class="cmh-btn primary flex1" id="arch-scan-all" ${busyAny || info.scanDisabled ? 'disabled' : ''}>
+              ${ico('archive')}<span id="arch-scan-all-lbl">${escHtml(info.scanLabel)}</span>
             </button>
           `}
 
           ${state.statsBatchScanning ? `
             <button type="button" class="cmh-btn danger flex1" id="arch-stats-stop">停止计算</button>
           ` : `
-            <button type="button" class="cmh-btn sky flex1" id="arch-stats-batch" ${busyAny ? 'disabled' : ''} title="按需批量计算全部已聊角色的跨存档轮数、初识日期与已相识天数（仅参考）">
-              ${ico('clock')}<span>${statsRemainN > 0 && statsDoneN > 0 ? `续算轮数 (${statsRemainN})` : '计算轮数/初识'}</span>
+            <button type="button" class="cmh-btn sky flex1" id="arch-stats-batch" ${busyAny || info.statsDisabled ? 'disabled' : ''} title="仅计算当前分类/搜索筛选结果的跨存档轮数与初识日期（仅参考）">
+              ${ico('clock')}<span id="arch-stats-batch-lbl">${escHtml(info.statsLabel)}</span>
             </button>
           `}
 
-          ${(!state.archiveScanning && !state.statsBatchScanning && (checkedRoles.length > 0 || statsDoneN > 0)) ? `
-            <button type="button" class="cmh-btn" id="arch-rescan-menu" ${job ? 'disabled' : ''} title="重扫存档或重算轮数">重扫</button>
+          ${(!state.archiveScanning && !state.statsBatchScanning && state.roles.length > 0) ? `
+            <button type="button" class="cmh-btn" id="arch-rescan-menu" ${job || !info.scopedRoles.length ? 'disabled' : ''} title="对当前分类/搜索筛选结果重扫存档或重算轮数">重扫</button>
           ` : ''}
         </div>
 
         <div class="cmh-tip-text" style="background:rgba(255,255,255,0.68);padding:5px 9px;border-radius:10px;border:1px solid rgba(255,255,255,0.9);">
-          建议先点「扫描全部存档」（轻量流畅）；需要跨档轮数与相识日期时再按需点「计算轮数/初识」或单卡统计（<b>仅参考</b>，默认按轮数降序）。
+          上方按钮仅作用于<b>当前分类及搜索筛选结果</b>；可先扫描存档，再按需计算跨档轮数与初识日期（<b>仅参考</b>）。
         </div>
 
         ${job ? `
@@ -10020,17 +10381,12 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           </div>
         ` : ''}
 
-        ${(() => {
-          const removedN = state.roles.filter(isRoleRemovedOrDeleted).length;
-          return `
-            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;">
-              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'has' ? 'active' : ''}" data-arch-mode="has">有存档 (${hasArchRoles.length}卡/${totalArchCount}档)</button>
-              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'all' ? 'active' : ''}" data-arch-mode="all">全部角色 (${state.roles.length})</button>
-              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'removed' ? 'active' : ''}" data-arch-mode="removed">已下架/已删 (${removedN})</button>
-              <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'unchecked' ? 'active' : ''}" data-arch-mode="unchecked">未扫描 (${uncheckedRolesN})</button>
-            </div>
-          `;
-        })()}
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;">
+          <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'all' ? 'active' : ''}" data-arch-mode="all">全部角色 (${state.roles.length})</button>
+          <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'unchecked' ? 'active' : ''}" data-arch-mode="unchecked">待确认 (${pendingRolesN})</button>
+          <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'has' ? 'active' : ''}" data-arch-mode="has">有存档 (${hasArchRoles.length}卡/${totalArchCount}档)</button>
+          <button type="button" class="cmh-sub-pill ${state.archiveFilterMode === 'removed' ? 'active' : ''}" data-arch-mode="removed">已下架 (${removedN})</button>
+        </div>
 
         <div class="cmh-search-row">
           <input type="search" class="cmh-input" id="arch-search-input" placeholder="搜角色名、作者、UID 或存档备注..." value="${escHtml(state.archiveSearchQuery)}">
@@ -10043,29 +10399,75 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         </div>
       `;
 
+      const refreshArchiveScopeButtons = () => {
+        const cur = getCurrentArchScopeInfo();
+        const busy = Boolean(state.archiveExportJob || state.archiveScanning || state.statsBatchScanning);
+        const scanBtn = controlsEl.querySelector('#arch-scan-all');
+        const scanLbl = controlsEl.querySelector('#arch-scan-all-lbl');
+        if (scanBtn && scanLbl) {
+          scanLbl.textContent = cur.scanLabel;
+          scanBtn.disabled = busy || cur.scanDisabled;
+        }
+        const statsBtn = controlsEl.querySelector('#arch-stats-batch');
+        const statsLbl = controlsEl.querySelector('#arch-stats-batch-lbl');
+        if (statsBtn && statsLbl) {
+          statsLbl.textContent = cur.statsLabel;
+          statsBtn.disabled = busy || cur.statsDisabled;
+        }
+        const rescanBtn = controlsEl.querySelector('#arch-rescan-menu');
+        if (rescanBtn) {
+          rescanBtn.disabled = Boolean(state.archiveExportJob) || !cur.scopedRoles.length;
+        }
+      };
+
       controlsEl.querySelector('#arch-scan-all')?.addEventListener('click', () => {
-        void scanAllRoleArchives(uncheckedRolesN > 0 && checkedRoles.length > 0);
+        const cur = getCurrentArchScopeInfo();
+        void scanAllRoleArchives(cur.scanOnlyUnchecked, cur.scanTargets, cur.scopeName);
       });
       controlsEl.querySelector('#arch-scan-stop')?.addEventListener('click', () => {
         state.archiveStopRequested = true;
         setStatus('正在停止存档扫描...', 'warn');
       });
       controlsEl.querySelector('#arch-stats-batch')?.addEventListener('click', () => {
-        if (state.archiveFilterMode === 'has' && !hasArchRoles.length) {
-          state.archiveFilterMode = 'all';
-        }
-        void scanAllRolesStatsBatch(statsRemainN > 0 && statsDoneN > 0);
+        const cur = getCurrentArchScopeInfo();
+        void scanAllRolesStatsBatch(cur.statsOnlyUnchecked, cur.statsTargets, cur.scopeName);
       });
       controlsEl.querySelector('#arch-stats-stop')?.addEventListener('click', () => {
         state.statsBatchStopRequested = true;
         setStatus('正在停止轮数与初识计算...', 'warn');
       });
       controlsEl.querySelector('#arch-rescan-menu')?.addEventListener('click', () => {
-        if (W.confirm('点击「确定」将重新扫描全部角色的【存档数量】；\n点击「取消」则重算全部已聊角色的【轮数与初识日期】。')) {
-          void scanAllRoleArchives(false);
-        } else {
-          void scanAllRolesStatsBatch(false);
-        }
+        const cur = getCurrentArchScopeInfo();
+        if (!cur.scopedRoles.length) return;
+        const old = panel.querySelector('.cmh-modal-mask');
+        if (old) old.remove();
+        const mask = document.createElement('div');
+        mask.className = 'cmh-modal-mask';
+        mask.innerHTML = `
+          <div class="cmh-modal">
+            <div class="cmh-modal-head">
+              <span>重扫当前「${escHtml(cur.scopeName)}」范围</span>
+              <button type="button" class="cmh-close" data-close>${ico('close')}</button>
+            </div>
+            <div class="cmh-tip-text">当前作用范围包含 <b>${cur.scopedRoles.length}</b> 个角色（其中已聊 ${cur.chattedInScope.length} 个），请选择要重新执行的操作：</div>
+            <div style="display:flex;flex-direction:column;gap:7px;">
+              <button type="button" class="cmh-btn primary" id="rs-arch-list">${ico('archive')}<span>重扫存档列表 (${cur.scopedRoles.length} 张)</span></button>
+              <button type="button" class="cmh-btn sky" id="rs-arch-stats" ${!cur.chattedInScope.length ? 'disabled' : ''}>${ico('clock')}<span>重算轮数与初识 (${cur.chattedInScope.length} 张)</span></button>
+              <button type="button" class="cmh-btn" data-close>取消</button>
+            </div>
+          </div>
+        `;
+        panel.appendChild(mask);
+        mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
+        mask.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => mask.remove(); });
+        mask.querySelector('#rs-arch-list').onclick = () => {
+          mask.remove();
+          void scanAllRoleArchives(false, cur.scopedRoles, cur.scopeName);
+        };
+        mask.querySelector('#rs-arch-stats').onclick = () => {
+          mask.remove();
+          void scanAllRolesStatsBatch(false, cur.chattedInScope, cur.scopeName);
+        };
       });
       controlsEl.querySelector('#arch-exp-stop-save')?.addEventListener('click', () => {
         if (state.archiveExportJob) state.archiveExportJob.stopAndSave = true;
@@ -10086,19 +10488,13 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       aInput.addEventListener('compositionend', () => {
         aComp = false;
         state.archiveSearchQuery = aInput.value || '';
-        if (state.archiveSearchQuery.trim() && state.archiveFilterMode === 'has' && !hasArchRoles.length) {
-          state.archiveFilterMode = 'all';
-          renderControls();
-        }
+        refreshArchiveScopeButtons();
         renderMainList();
       });
       aInput.addEventListener('input', () => {
         if (aComp) return;
         state.archiveSearchQuery = aInput.value || '';
-        if (state.archiveSearchQuery.trim() && state.archiveFilterMode === 'has' && !hasArchRoles.length) {
-          state.archiveFilterMode = 'all';
-          renderControls();
-        }
+        refreshArchiveScopeButtons();
         renderMainList();
       });
     }
@@ -11151,7 +11547,9 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         ? '还没有发现带存档的角色。<br>点上方「扫描全部存档」，或切到「全部角色」搜某个角色单独查看。'
         : state.archiveFilterMode === 'removed'
           ? '当前没有已下架/已删除角色。'
-          : '没有匹配的角色或存档备注。';
+          : state.archiveFilterMode === 'unchecked'
+            ? '当前没有待确认的角色，已全部完成扫描。'
+            : '没有匹配的角色或存档备注。';
       listEl.innerHTML = `<div class="cmh-empty">${msg}</div>`;
       return;
     }
