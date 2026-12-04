@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.9.6
+// @version      1.9.8
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色标签归夹与收藏夹整理、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV196';
+  const HOOK_FLAG = '__cmhNetworkHookedV198';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.9.6';
+    : '1.9.8';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -46,7 +46,7 @@
   const jitterSleep = (minMs, maxMs) => sleep(minMs + Math.floor(Math.random() * Math.max(1, maxMs - minMs + 1)));
 
   // ══════════════════════════════════════════════════════
-  // 0. 像素级对齐 SVG 图标 & 自动报错诊断日志系统
+  // 0. SVG 图标集与运行日志模块
   // ══════════════════════════════════════════════════════
   const SVG_ICONS = {
     back: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -85,15 +85,39 @@
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
     {
+      version: '1.9.8',
+      date: '2026-12-04',
+      added: [
+        '阅读模式「隐藏/折叠」管理拆分为「已隐藏」与「已折叠」两栏，支持分栏清空与手动清理全部缓存',
+        '新增阅读模式本地缓存超量预警与防丢失提示',
+      ],
+      fixed: [
+        '精简对话导出弹窗文案与按钮显示',
+        '优化存档整理卡片统计展示文案（初次见面、距今、跨会话累计轮数）',
+      ],
+    },
+    {
+      version: '1.9.7',
+      date: '2026-12-04',
+      added: [
+        '主对话整理顶部补充最后一次聊天时间说明',
+      ],
+      fixed: [
+        '角色原名同步不再附加已下架后缀',
+        '当前页按作者收藏按钮精简为「收藏」',
+        '优化角色卡片排版与标签字号',
+        '存档重扫弹窗「重算轮数与初识」更名为「估算轮数」',
+      ],
+    },
+    {
       version: '1.9.6',
       date: '2026-12-04',
       added: [
-        '存档整理支持按当前分类与搜索筛选结果局部扫描、更新存档及计算轮数',
-        '存档整理分类布局调整为上排「全部角色 / 待确认」、下排「有存档 / 已下架」',
-        '阅读模式新增「折叠此段」：保留选中首行作标题、折叠后续内容并支持本地缓存，导出纯净阅读版时保留折叠正文',
+        '存档整理支持按当前分类与搜索结果局部扫描、更新存档及估算轮数',
+        '阅读模式新增「折叠」功能，保留首行标题并折叠后续内容',
       ],
       fixed: [
-        '优化日志页面：移除报错分类栏，过滤冗余记录并将底部按钮文字精简为「导出」',
+        '调整存档整理分类排列并精简日志弹窗界面',
       ],
     },
   ];
@@ -751,7 +775,7 @@
     } catch (_) {}
   }
 
-  function installMainWorldBridge() {
+  function installPageContextBridge() {
     try {
       W.addEventListener('message', (ev) => {
         if (!ev || ev.source !== W || !ev.data || ev.data.type !== BRIDGE_EVENT_TYPE) return;
@@ -879,7 +903,7 @@
             return os.apply(this,arguments);
           };
         }
-        // 监听主动扫描请求：从主世界 React Fiber / __NEXT_DATA__ 中提取当前已渲染的角色卡
+        // 监听主动扫描请求：从页面上下文 React 组件树与 __NEXT_DATA__ 中提取当前已渲染的角色卡
         window.addEventListener('message',function(ev){
           if(!ev||!ev.data||ev.data.type!==EV||ev.data.kind!=='request-fiber-scan') return;
           var found=[];
@@ -931,7 +955,7 @@
   }
 
   function installNetworkHooks() {
-    installMainWorldBridge();
+    installPageContextBridge();
 
     if (W.fetch && !W.fetch[HOOK_FLAG]) {
       const origFetch = W.fetch;
@@ -1283,7 +1307,7 @@
   }
 
 
-  // 静默扣 1（固定 MUMU-1.5 模型：modelId=25, modelTemplateId=67）
+  // 静默打招呼（固定 MUMU-1.5 模型：modelId=25, modelTemplateId=67）
   function parseSseField(text, fieldType) {
     for (const line of String(text || '').split(/\r?\n/)) {
       if (!line.startsWith('data:')) continue;
@@ -1562,7 +1586,6 @@
       [...state.roleGreetingMap.entries()].filter(([, v]) => typeof v === 'string' && v.trim())
     );
     await storeSet(storageKey('role_greetings_v1'), greetingsObj);
-    prunePreviewHiddenCache();
     const hiddenObj = Object.fromEntries(
       [...state.previewHiddenMap.entries()].filter(([, v]) => Array.isArray(v) && v.length > 0)
     );
@@ -2143,7 +2166,7 @@
       const u = new URL(W.location.href);
       const found = [];
 
-      // 1) 触发主世界 React Fiber / __NEXT_DATA__ 扫描（适配 Safari 独立沙盒）
+      // 1) 触发页面上下文组件树与 __NEXT_DATA__ 扫描（兼容 Safari 隔离环境）
       try {
         W.postMessage({ type: BRIDGE_EVENT_TYPE, kind: 'request-fiber-scan' }, '*');
         await sleep(180);
@@ -2173,7 +2196,7 @@
         }
       }
 
-      // 4) 核心 Safari 破局：读取 Performance Resource Timing 中网页已请求过的列表 API 并重放！
+      // 4) 读取 Performance Resource Timing 中当前页已请求的列表接口并重新拉取
       const replayCandidates = new Set([...capturedRecentApiUrls]);
       try {
         const entries = W.performance?.getEntriesByType?.('resource') || [];
@@ -2445,7 +2468,7 @@
   }
 
   // ══════════════════════════════════════════════════════
-  // 9. 收藏未聊：复查扫描 + 收藏夹筛选 + 一键静默扣1 (MUMU-1.5)
+  // 9. 收藏未聊：复查扫描 + 收藏夹筛选 + 批量静默打招呼 (MUMU-1.5)
   // ══════════════════════════════════════════════════════
   function isRoleInvalid(r) {
     return r.linkStatus === 'deleted' || r.linkStatus === 'expired';
@@ -2546,14 +2569,10 @@
     const localOrig = String(state.roleOrigNameMap.get(r.id) || '').trim();
 
     if (cloudName) {
-      if (isGenericRoleName(raw) || isRoleRemovedOrDeleted(r)) {
-        return cloudName === raw ? cloudName : `${cloudName}（已下架）`;
-      }
-      if (raw && raw !== cloudName) return `${cloudName}（现：${raw}）`;
       return cloudName;
     }
-    if (localOrig && (isGenericRoleName(raw) || isRoleRemovedOrDeleted(r)) && localOrig !== raw) {
-      return `${localOrig}（已下架）`;
+    if (localOrig && (isGenericRoleName(raw) || isRoleRemovedOrDeleted(r))) {
+      return localOrig;
     }
     return raw || '未命名角色';
   }
@@ -3169,9 +3188,10 @@
     return Boolean(gNorm && mNorm && (gNorm === mNorm || mNorm.startsWith(gNorm.slice(0, 30))));
   }
 
-  // ---- 阅读模式「隐藏 / 折叠」本地缓存（仅作用于当前划选的这一条消息，带体积上限与自动淘汰） ----
-  const PREVIEW_CACHE_MAX_ENTRIES = 500;
-  const PREVIEW_CACHE_MAX_BYTES = 160 * 1024;
+  // ---- 阅读模式「隐藏 / 折叠」本地缓存（仅作用于当前划选的这一条消息，超量预警不静默删除） ----
+  const PREVIEW_CACHE_WARN_ENTRIES = 1500;
+  const PREVIEW_CACHE_WARN_BYTES = 500 * 1024;
+  let previewCacheWarnedOnce = false;
 
   function getPreviewScopeKey(role, archive = null) {
     const rid = String(role?.id || '');
@@ -3197,46 +3217,41 @@
     return Array.isArray(arr) ? arr : [];
   }
 
-  function prunePreviewHiddenCache() {
-    const flat = [];
-    for (const [scopeKey, list] of state.previewHiddenMap.entries()) {
+  function getPreviewCacheStats() {
+    let totalEntries = 0;
+    let totalScopes = 0;
+    for (const [k, list] of state.previewHiddenMap.entries()) {
       if (!Array.isArray(list) || !list.length) {
-        state.previewHiddenMap.delete(scopeKey);
+        state.previewHiddenMap.delete(k);
         continue;
       }
-      for (const item of list) {
-        if (!item || !item.id) continue;
-        flat.push({ scopeKey, item, ts: Number(item.createdAt || 0) });
-      }
+      totalScopes++;
+      totalEntries += list.length;
     }
-    if (!flat.length) return;
+    let bytes = 0;
+    try {
+      bytes = JSON.stringify(Object.fromEntries(state.previewHiddenMap.entries())).length * 2;
+    } catch (_) {}
+    const kb = Math.max(1, Math.round(bytes / 1024));
+    const isNearLimit = totalEntries >= PREVIEW_CACHE_WARN_ENTRIES || bytes >= PREVIEW_CACHE_WARN_BYTES;
+    return { totalEntries, totalScopes, bytes, kb, isNearLimit };
+  }
 
-    const estBytes = () => {
-      try {
-        return JSON.stringify(Object.fromEntries(state.previewHiddenMap.entries())).length * 2;
-      } catch (_) {
-        return 0;
-      }
-    };
+  function clearPreviewHiddenForScopeByMode(scopeKey, mode) {
+    const list = getPreviewHiddenList(scopeKey);
+    const next = list.filter((x) => {
+      const m = (x.mode || 'hide') === 'fold' ? 'fold' : 'hide';
+      return m !== mode;
+    });
+    if (next.length) state.previewHiddenMap.set(scopeKey, next);
+    else state.previewHiddenMap.delete(scopeKey);
+    scheduleSaveCache();
+  }
 
-    if (flat.length <= PREVIEW_CACHE_MAX_ENTRIES && estBytes() <= PREVIEW_CACHE_MAX_BYTES) return;
-
-    // 按创建时间从旧到新淘汰，直到条目数与体积均在安全上限内
-    flat.sort((a, b) => a.ts - b.ts);
-    let totalCount = flat.length;
-    let curBytes = estBytes();
-    let idx = 0;
-    while (idx < flat.length && (totalCount > PREVIEW_CACHE_MAX_ENTRIES || curBytes > PREVIEW_CACHE_MAX_BYTES)) {
-      const victim = flat[idx++];
-      const arr = state.previewHiddenMap.get(victim.scopeKey);
-      if (Array.isArray(arr)) {
-        const next = arr.filter((x) => x.id !== victim.item.id);
-        if (next.length) state.previewHiddenMap.set(victim.scopeKey, next);
-        else state.previewHiddenMap.delete(victim.scopeKey);
-      }
-      totalCount--;
-      curBytes -= (JSON.stringify(victim.item).length * 2 + 24);
-    }
+  function clearAllPreviewCache() {
+    state.previewHiddenMap.clear();
+    previewCacheWarnedOnce = false;
+    scheduleSaveCache();
   }
 
   function buildCompactSnippetMatcher(cleanText) {
@@ -3327,7 +3342,6 @@
       createdAt: Date.now(),
     });
     state.previewHiddenMap.set(scopeKey, list);
-    prunePreviewHiddenCache();
     scheduleSaveCache();
     return true;
   }
@@ -3360,7 +3374,6 @@
       createdAt: Date.now(),
     });
     state.previewHiddenMap.set(scopeKey, list);
-    prunePreviewHiddenCache();
     scheduleSaveCache();
     return { ok: true };
   }
@@ -3548,7 +3561,7 @@
     }
   }
 
-  async function runSilentKnockBatch() {
+  async function runSilentGreetBatch() {
     if (state.silentRunning || state.recheckingUnchatted) return;
     const msg = String(state.silentMessage || 'hi').trim() || 'hi';
     const visibleTargets = getFavUnchattedList().filter((r) => state.selectedRoleIds.has(r.id));
@@ -6488,7 +6501,7 @@
           if (isRoleInvalid(r) || r.visibility !== '公开') return false;
           break;
         case 'unfav':
-          // 对齐参考逻辑：聊过但未收藏的角色包含正常、分享已失效和已删除/下架（保留历史记录的卡）
+          // 聊过但未收藏的角色包含正常、分享已失效和已删除/下架（保留历史记录）
           if (r.isFav || !r.hasChatHistory) return false;
           break;
         case 'fav-unchatted':
@@ -7107,11 +7120,11 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
   }
 
   // ══════════════════════════════════════════════════════
-  // 12. 蓝白磨砂 UI（主页面点击进入 + 4 个功能页）
+  // 12. 面板样式与界面渲染
   // ══════════════════════════════════════════════════════
   const STYLE_CSS = `
     :host {
-      /* 海盐奥利奥 · 清新奶蓝磨砂配色（参考 Sea Salt Oreo + PromptBox） */
+      /* 面板主题配色变量（奶蓝磨砂玻璃风格） */
       --bg-glass: linear-gradient(180deg, rgba(217, 229, 241, 0.86) 0%, rgba(235, 241, 248, 0.84) 36%, rgba(249, 246, 242, 0.90) 100%);
       --bg-card: rgba(255, 255, 255, 0.88);
       --bg-card-hover: rgba(255, 255, 255, 0.98);
@@ -7394,7 +7407,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       font-size: 10px; color: #677E99; line-height: 1.5;
     }
 
-    /* 控制区（告别杂乱蓝框，统一奶油白胶囊+海盐蓝主色） */
+    /* 控制区按钮与操作栏样式 */
     .cmh-controls {
       padding: 8px 13px 9px; display: flex; flex-direction: column; gap: 7px;
       background: rgba(255, 255, 255, 0.22);
@@ -7433,7 +7446,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       box-shadow: var(--shadow-pill);
     }
 
-    /* 6 分类统计网格（3x2 · 参考 PromptBox 胶囊质感） */
+    /* 6 分类统计网格（3x2 胶囊布局） */
     .cmh-cat-grid-6 {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
     }
@@ -7537,10 +7550,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     .cmh-list::-webkit-scrollbar { width: 4px; }
     .cmh-list::-webkit-scrollbar-thumb { background: rgba(164, 188, 216, 0.65); border-radius: 999px; }
 
-    /* 角色卡片（PromptBox 风格：大圆角、奶油纯白、极淡投影、无喧宾夺主的蓝框） */
+    /* 角色卡片样式 */
     .cmh-card {
-      display: flex; align-items: flex-start; gap: 10px;
-      padding: 11px 12px; border-radius: 17px;
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 16px;
       background: var(--bg-card);
       border: 1px solid rgba(255, 255, 255, 0.96);
       box-shadow: var(--shadow-card);
@@ -7553,47 +7566,49 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       box-shadow: 0 0 0 1px rgba(132, 169, 214, 0.35);
     }
     .cmh-chk {
-      width: 16px; height: 16px; margin: 2px 0 0; flex: 0 0 auto;
+      width: 15px; height: 15px; margin: 3px 0 0; flex: 0 0 auto;
       accent-color: #7FA5D4; cursor: pointer;
     }
     .cmh-avatar {
-      width: 42px; height: 42px; border-radius: 12px; flex: 0 0 42px;
-      object-fit: cover; background: #EDF3FA; border: 1px solid rgba(214, 226, 240, 0.6);
+      width: 40px; height: 40px; border-radius: 11px; flex: 0 0 40px;
+      object-fit: cover; background: #EDF3FA; border: 1px solid rgba(214, 226, 240, 0.65);
     }
     .cmh-avatar-ph {
-      width: 42px; height: 42px; border-radius: 12px; flex: 0 0 42px;
+      width: 40px; height: 40px; border-radius: 11px; flex: 0 0 40px;
       background: linear-gradient(145deg, #E6EFF8, #F6F8FB);
-      color: #6E94C4; font-weight: 800; font-size: 14px;
+      color: #6E94C4; font-weight: 800; font-size: 13.5px;
       display: flex; align-items: center; justify-content: center;
     }
     .cmh-card-body { flex: 1; min-width: 0; }
     .cmh-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .cmh-name {
-      font-size: 13px; font-weight: 750; color: var(--oreo-title);
+      font-size: 13px; font-weight: 750; color: var(--oreo-title); line-height: 1.3;
       text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .cmh-name:hover { color: #5C83B3; text-decoration: underline; }
     .cmh-star {
       border: 0; background: transparent; padding: 0 2px;
-      font-size: 16px; line-height: 1; cursor: pointer; color: #D5D0CE; flex: 0 0 auto;
+      font-size: 15.5px; line-height: 1; cursor: pointer; color: #D5D0CE; flex: 0 0 auto;
+      transition: transform .14s ease, color .14s ease;
     }
+    .cmh-star:hover { transform: scale(1.1); }
     .cmh-star.fav { color: #E8AD56; }
     .cmh-meta {
-      margin-top: 3px; font-size: 10.5px; color: var(--oreo-muted);
+      margin-top: 3px; font-size: 10px; color: var(--oreo-muted);
       display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
     }
     .cmh-uid-btn {
       border: 1px solid rgba(208, 222, 238, 0.8); background: #F2F6FB;
-      color: #6588B4; border-radius: 6px; padding: 0 5px;
-      font-size: 9.5px; font-family: ui-monospace, SFMono-Regular, monospace;
-      cursor: pointer; line-height: 1.5;
+      color: #6588B4; border-radius: 6px; padding: 0 4.5px;
+      font-size: 9px; font-family: ui-monospace, SFMono-Regular, monospace;
+      cursor: pointer; line-height: 1.45;
     }
     .cmh-uid-btn:hover { background: #E3EEF9; color: #4A71A3; }
 
-    /* 低饱和莫兰迪奶油状态标签 */
+    /* 状态徽章样式 */
     .cmh-pill {
-      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
-      font-size: 9.5px; font-weight: 700; line-height: 1.45;
+      display: inline-flex; align-items: center; padding: 1px 5.5px; border-radius: 999px;
+      font-size: 9px; font-weight: 650; line-height: 1.4;
     }
     .cmh-pill.active { background: #EAF5EE; color: #488261; }
     .cmh-pill.expired { background: #FDF3E1; color: #A6732C; }
@@ -7605,24 +7620,25 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     .cmh-pill.chatted { background: #F0F4F9; color: #6E88A8; }
     .cmh-pill.unchatted { background: #FCF2E8; color: #B5703E; }
 
-    .cmh-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .cmh-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
     .cmh-tag {
-      border: 0; background: #F1F5FA;
-      color: #6282AA; border-radius: 999px; padding: 2px 7px; font-size: 9.5px; line-height: 1.4;
-      cursor: pointer; transition: background .14s;
+      border: 1px solid rgba(214, 226, 240, 0.55); background: #F3F7FC;
+      color: #6783A8; border-radius: 999px; padding: 1px 5.5px;
+      font-size: 8.5px; font-weight: 500; line-height: 1.35;
+      cursor: pointer; transition: background .14s, color .14s, border-color .14s;
     }
-    .cmh-tag:hover { background: #E1ECF8; color: #476D9E; }
+    .cmh-tag:hover { background: #E1ECF8; color: #476D9E; border-color: rgba(164, 192, 226, 0.8); }
 
     .cmh-card-footer {
-      margin-top: 7px; padding-top: 6px;
-      border-top: 1px dashed rgba(208, 220, 234, 0.72);
-      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      margin-top: 6px; padding-top: 5px;
+      border-top: 1px dashed rgba(208, 220, 234, 0.68);
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
     }
     .cmh-jump-link {
       display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-      padding: 3px 9px; border-radius: 999px; line-height: 1.2;
+      padding: 2.5px 8.5px; border-radius: 999px; line-height: 1.25;
       background: #EDF3FA; border: 1px solid rgba(196, 214, 236, 0.7);
-      color: #557CAB; font-size: 10px; font-weight: 700;
+      color: #557CAB; font-size: 9.5px; font-weight: 700;
       text-decoration: none; cursor: pointer; transition: all .14s; white-space: nowrap;
     }
     .cmh-jump-link .cmh-svg { width: 11px; height: 11px; flex: 0 0 11px; }
@@ -8175,7 +8191,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ['扫描当前页角色', '浏览发现页、搜索页或作者主页时自动读取；如未显示，点击「扫描当前页角色」或下方「刷新当前网页以重新捕获」。'],
           ['核对收藏状态', '逐个读取详情以同步真实收藏状态，在作者主页建议先核对再筛选。'],
           ['只看未收藏 + 按作者查看', '两个筛选可同时开启，按作者分组并只展示未收藏的角色。'],
-          ['一键收藏 / 收藏作者', '批量收藏仅执行收藏动作，不会自动建夹或加入收藏夹，已收藏角色会自动跳过。'],
+          ['一键收藏 / 按作者收藏', '批量收藏仅执行收藏动作，不会自动建夹或加入收藏夹，已收藏角色会自动跳过。'],
         ],
       },
       organize: {
@@ -8256,8 +8272,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                       <b style="font-size:12px;color:#3E3431;">v${escHtml(item.version)}</b>
                       <span style="font-size:10px;color:#96908E;">${escHtml(item.date || '')}</span>
                     </div>
-                    ${(item.added || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>新增功能：</b>${item.added.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
-                    ${(item.fixed || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>优化调整：</b>${item.fixed.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
+                    ${(item.added || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>新增：</b>${item.added.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
+                    ${(item.fixed || []).length ? `<div style="font-size:11px;color:#4C4340;margin-top:3px;"><b>修复：</b>${item.fixed.map((t) => `<div style="padding-left:8px;">· ${escHtml(t)}</div>`).join('')}</div>` : ''}
                   </div>
                 `).join('')}
               </div>`
@@ -8409,7 +8425,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
   }
 
 
-  // Light-DOM 阅读模式与导出选择弹窗容器（脱离 Shadow DOM，彻底解决手机端 Safari/Chrome 选区读取失败问题）
+  // 独立文档层阅读模式与导出弹窗容器（兼容移动端原生文本选区）
   const PV_PORTAL_CSS = `
     #cmh-pv-portal {
       position: fixed; inset: 0; z-index: 2147483647;
@@ -8674,18 +8690,18 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
         </div>
         <div style="font-size:11px;color:#677A8F;background:rgba(255,255,255,0.78);padding:6px 10px;border-radius:10px;border:1px solid rgba(203,216,232,0.55);">
-          来源：<b>${escHtml(label)}</b>（两个版本均默认在最开头附带角色开场白）
+          来源：<b>${escHtml(label)}</b>（默认 .txt 格式，包含角色开场白）
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div style="padding:10px 11px;border-radius:13px;background:#fff;border:1px solid rgba(203,216,232,0.65);display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12.5px;font-weight:800;color:#3E3431;">1. 原版导出（无删减 .txt）</div>
-            <div style="font-size:11px;color:#766E6B;line-height:1.5;">保持现行导出内容，完整保留标签、Markdown 符号以及所有原始对话文字，适合完整备份。</div>
-            <button type="button" class="cmh-pvp-btn" id="exp-mode-orig">${ico('download')}<span>导出原版 .txt</span></button>
+            <div style="font-size:12.5px;font-weight:800;color:#3E3431;">1. 原版导出</div>
+            <div style="font-size:11px;color:#766E6B;line-height:1.5;">保留全部原始内容，适合完整备份。</div>
+            <button type="button" class="cmh-pvp-btn" id="exp-mode-orig">${ico('download')}<span>导出原版</span></button>
           </div>
           <div style="padding:10px 11px;border-radius:13px;background:#fff;border:1px solid #B9D0EA;display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12.5px;font-weight:800;color:#446D9E;">2. 纯净阅读版（脚本显示效果 .txt）</div>
-            <div style="font-size:11px;color:#766E6B;line-height:1.5;">同步阅读模式显示：去除标签壳、<code>**</code>、<code>- **</code>、<code>*斜体*</code>、<code>\`\`\`</code> 符号行与注释${hiddenN ? `，并剔除已隐藏的 <b style="color:#B85265;">${hiddenN}</b> 处内容` : ''}（阅读模式中折叠的内容会保留原文）。</div>
-            <button type="button" class="cmh-pvp-btn primary" id="exp-mode-clean">${ico('download')}<span>导出纯净阅读版 .txt</span></button>
+            <div style="font-size:12.5px;font-weight:800;color:#446D9E;">2. 纯净阅读版</div>
+            <div style="font-size:11px;color:#766E6B;line-height:1.5;">去除标签和特殊符号${hiddenN ? `，剔除 <b style="color:#B85265;">${hiddenN}</b> 处隐藏` : ''}。</div>
+            <button type="button" class="cmh-pvp-btn primary" id="exp-mode-clean">${ico('download')}<span>导出纯净阅读版</span></button>
           </div>
         </div>
       </div>
@@ -8705,7 +8721,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     };
   }
 
-  // 小说阅读模式 · 纯只读预览器（独立 Light-DOM 挂载：彻底修复手机端划选隐藏 + 新增「点段隐藏」模式 + 固定底部操作栏）
+  // 阅读模式预览弹窗（支持划选隐藏/折叠与点段隐藏）
   async function openArchivePreviewModal(role, archive = null, archiveIdx = 0) {
     if (!role || !role.id) return;
     scanStoredAuth();
@@ -8893,6 +8909,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         updateHiddenMgrBtn();
         renderCurrentMessages('keep');
         showPortalToast(`已隐藏 ${msgLabel} 中的选中片段（已缓存）`);
+        checkPreviewCacheWarning();
       } else {
         showPortalToast('该片段已在隐藏列表中');
       }
@@ -8914,6 +8931,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       updateHiddenMgrBtn();
       renderCurrentMessages('keep');
       showPortalToast(`已折叠 ${msgLabel} 中的选中内容（保留首行标题）`);
+      checkPreviewCacheWarning();
     };
     selFoldBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); });
     selFoldBtn.addEventListener('mousedown', (e) => { e.preventDefault(); });
@@ -8942,7 +8960,15 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       renderCurrentMessages('keep');
     };
 
-    // 已隐藏内容管理子弹窗（挂载在同 Light-DOM Portal 内）
+    const checkPreviewCacheWarning = () => {
+      if (previewCacheWarnedOnce) return;
+      const stats = getPreviewCacheStats();
+      if (!stats.isNearLimit) return;
+      previewCacheWarnedOnce = true;
+      showPortalToast(`缓存已达 ${stats.totalEntries} 条（约 ${stats.kb} KB），如需导出纯净版请尽快保存，或前往「隐藏/折叠」手动清理旧缓存`);
+    };
+
+    // 隐藏与折叠管理子弹窗（拆分为「已隐藏」「已折叠」两个主分类 + 缓存防丢失提示与手动清理）
     const openHiddenManagerSubModal = () => {
       portal.querySelector('.cmh-pvp-mask.hidden-mgr-mask')?.remove();
       const subMask = document.createElement('div');
@@ -8950,19 +8976,43 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       subMask.style.zIndex = '2147483647';
       portal.appendChild(subMask);
 
+      const initList = getPreviewHiddenList(scopeKey);
+      const initHideN = initList.filter((x) => (x.mode || 'hide') !== 'fold').length;
+      const initFoldN = initList.filter((x) => x.mode === 'fold').length;
+      let activeTab = (initHideN === 0 && initFoldN > 0) ? 'fold' : 'hide';
+
       const renderSub = () => {
-        const list = getPreviewHiddenList(scopeKey);
+        const allList = getPreviewHiddenList(scopeKey);
+        const hideList = allList.filter((x) => (x.mode || 'hide') !== 'fold');
+        const foldList = allList.filter((x) => x.mode === 'fold');
+        const shownList = activeTab === 'fold' ? foldList : hideList;
+        const cacheStats = getPreviewCacheStats();
+        const isFoldTab = activeTab === 'fold';
+
         subMask.innerHTML = `
           <div class="cmh-pvp-dialog">
             <div class="cmh-pvp-head">
-              <span>隐藏与折叠管理 (${list.length})</span>
+              <span>隐藏与折叠管理 (${allList.length})</span>
               <button type="button" class="cmh-pvp-close" data-sub-close>${ico('close')}</button>
             </div>
-            <div style="font-size:11px;color:#677A8F;line-height:1.5;">
-              本地缓存当前对话的隐藏与折叠设置（上限自动清理，避免占用过多空间）。导出「纯净阅读版」时会剔除【隐藏】片段、保留【折叠】正文。
+
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">
+              <button type="button" class="cmh-pvp-pill ${!isFoldTab ? 'active' : 'secondary'}" data-hm-tab="hide" style="padding:6px 8px;font-size:11.5px;">已隐藏 (${hideList.length})</button>
+              <button type="button" class="cmh-pvp-pill ${isFoldTab ? 'active' : 'secondary'}" data-hm-tab="fold" style="padding:6px 8px;font-size:11.5px;">已折叠 (${foldList.length})</button>
             </div>
+
+            ${cacheStats.isNearLimit ? `
+              <div style="padding:7px 10px;border-radius:11px;background:#FDF3E1;border:1px solid #E6C184;font-size:11px;color:#8F5B1F;line-height:1.5;display:flex;flex-direction:column;gap:5px;">
+                <div><b>缓存提醒：</b>当前全账号共缓存 <b>${cacheStats.totalEntries}</b> 条（约 ${cacheStats.kb} KB），未自动清理。如需导出剔除隐藏与标签的纯净版请尽快保存，再按需手动清理旧缓存。</div>
+              </div>
+            ` : ''}
+
+            <div style="font-size:10.5px;color:#677A8F;background:rgba(255,255,255,0.72);padding:6px 9px;border-radius:10px;border:1px solid rgba(203,216,232,0.55);line-height:1.5;">
+              记录仅保存在本地浏览器（全账号共 ${cacheStats.totalEntries} 条 / 约 ${cacheStats.kb} KB），清除浏览器缓存、重装脚本或更换设备后记录会丢失；如需保留剔除隐藏与标签的纯净版，请及时导出保存。
+            </div>
+
             <div class="cmh-pvp-hidden-list">
-              ${list.length ? list.slice().reverse().map((item) => {
+              ${shownList.length ? shownList.slice().reverse().map((item) => {
                 const isFold = item.mode === 'fold';
                 const charLen = Number(item.textLen || item.text?.length || 0);
                 const snippetDisp = isFold
@@ -8972,38 +9022,54 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                   <div class="cmh-pvp-hidden-item">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                       <span style="font-weight:750;color:${isFold ? '#4A71A3' : '#B85265'};">
-                        [${isFold ? '折叠' : '隐藏'}] ${escHtml(item.msgLabel || item.msgKey)} · 约 ${charLen} 字
+                        ${escHtml(item.msgLabel || item.msgKey)} · 约 ${charLen} 字
                       </span>
                       <button type="button" class="cmh-pvp-pill secondary" data-restore-id="${escHtml(item.id)}">${isFold ? '取消折叠' : '恢复显示'}</button>
                     </div>
                     <div class="cmh-pvp-hidden-snippet">${escHtml(snippetDisp)}${snippetDisp.length >= 140 ? '…' : ''}</div>
                   </div>
                 `;
-              }).join('') : '<div class="cmh-pvp-empty" style="padding:20px 10px;">当前还没有隐藏或折叠的内容。<br>可在阅读模式中划选文字进行隐藏/折叠，或开启「点段隐藏」。</div>'}
+              }).join('') : `<div class="cmh-pvp-empty" style="padding:20px 10px;">当前对话还没有${isFoldTab ? '已折叠' : '已隐藏'}的内容。<br>${isFoldTab ? '在阅读模式中划选多行文字后点「📂 折叠」即可折叠。' : '在阅读模式中划选文字点「🙈 隐藏」，或开启「点段隐藏」。'}</div>`}
             </div>
-            <div style="display:flex;justify-content:space-between;gap:8px;">
-              ${list.length ? `<button type="button" class="cmh-pvp-btn danger" id="hm-clear-all">全部恢复</button>` : '<span></span>'}
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${shownList.length ? `<button type="button" class="cmh-pvp-btn danger" id="hm-clear-tab" style="padding:5px 10px;font-size:11px;">${isFoldTab ? '清空本页折叠' : '恢复本页隐藏'}</button>` : ''}
+                ${cacheStats.totalEntries > allList.length || cacheStats.isNearLimit ? `<button type="button" class="cmh-pvp-btn" id="hm-clear-global" style="padding:5px 10px;font-size:11px;color:#B85265;" title="清空所有角色和存档的隐藏与折叠缓存">清理全部缓存 (${cacheStats.totalEntries})</button>` : ''}
+              </div>
               <button type="button" class="cmh-pvp-btn primary" data-sub-close>完成</button>
             </div>
           </div>
         `;
         subMask.querySelectorAll('[data-sub-close]').forEach((b) => { b.onclick = () => subMask.remove(); });
+        subMask.querySelectorAll('[data-hm-tab]').forEach((b) => {
+          b.onclick = () => { activeTab = b.dataset.hmTab; renderSub(); };
+        });
         subMask.querySelectorAll('[data-restore-id]').forEach((b) => {
           b.onclick = () => {
             removePreviewHiddenSnippet(scopeKey, b.dataset.restoreId);
             updateHiddenMgrBtn();
             renderCurrentMessages('keep');
             renderSub();
-            showPortalToast('已恢复该片段显示');
+            showPortalToast(isFoldTab ? '已取消该段折叠' : '已恢复该片段显示');
           };
         });
-        subMask.querySelector('#hm-clear-all')?.addEventListener('click', () => {
-          if (!W.confirm('确认恢复当前对话全部已隐藏的内容吗？')) return;
-          clearPreviewHiddenForScope(scopeKey);
+        subMask.querySelector('#hm-clear-tab')?.addEventListener('click', () => {
+          const msg = isFoldTab ? '确认取消当前对话全部已折叠的内容吗？' : '确认恢复当前对话全部已隐藏的内容吗？';
+          if (!W.confirm(msg)) return;
+          clearPreviewHiddenForScopeByMode(scopeKey, activeTab);
           updateHiddenMgrBtn();
           renderCurrentMessages('keep');
           renderSub();
-          showPortalToast('已恢复全部隐藏内容');
+          showPortalToast(isFoldTab ? '已清空当前对话折叠' : '已恢复当前对话隐藏内容');
+        });
+        subMask.querySelector('#hm-clear-global')?.addEventListener('click', () => {
+          if (!W.confirm(`确认清理全账号全部 ${cacheStats.totalEntries} 条隐藏与折叠缓存吗？\n\n清理后所有对话将恢复原始显示，如需保存纯净版请先取消并导出。`)) return;
+          clearAllPreviewCache();
+          updateHiddenMgrBtn();
+          renderCurrentMessages('keep');
+          renderSub();
+          showPortalToast('已清理全部隐藏与折叠缓存');
         });
       };
 
@@ -9241,7 +9307,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             if (added) {
               updateHiddenMgrBtn();
               renderCurrentMessages('keep');
-              showPortalToast(`已隐藏 ${info.msgLabel} 中该段（点「已隐藏」可恢复）`);
+              showPortalToast(`已隐藏 ${info.msgLabel} 中该段（点「隐藏/折叠」可恢复）`);
+              checkPreviewCacheWarning();
             }
           };
         });
@@ -9950,7 +10017,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         renderControls();
         renderMainList();
       });
-      controlsEl.querySelector('#roles-greet-run')?.addEventListener('click', runSilentKnockBatch);
+      controlsEl.querySelector('#roles-greet-run')?.addEventListener('click', runSilentGreetBatch);
       controlsEl.querySelector('#roles-greet-stop')?.addEventListener('click', () => {
         state.silentStopRequested = true;
         setStatus('正在停止静默打招呼...', 'warn');
@@ -10102,7 +10169,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           </div>
         ` : `
           <div class="cmh-tip-text" style="background:rgba(255,255,255,0.68);padding:5px 9px;border-radius:10px;border:1px solid rgba(255,255,255,0.9);">
-            检测各角色当前正在进行的主对话，可直接预览与导出。
+            检测各角色当前正在进行的主对话，可直接预览与导出；此页面时间代表最后一次聊天时间。
           </div>
         `}
 
@@ -10360,12 +10427,12 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           `}
 
           ${(!state.archiveScanning && !state.statsBatchScanning && state.roles.length > 0) ? `
-            <button type="button" class="cmh-btn" id="arch-rescan-menu" ${job || !info.scopedRoles.length ? 'disabled' : ''} title="对当前分类/搜索筛选结果重扫存档或重算轮数">重扫</button>
+            <button type="button" class="cmh-btn" id="arch-rescan-menu" ${job || !info.scopedRoles.length ? 'disabled' : ''} title="对当前分类/搜索筛选结果重扫存档或估算轮数">重扫</button>
           ` : ''}
         </div>
 
         <div class="cmh-tip-text" style="background:rgba(255,255,255,0.68);padding:5px 9px;border-radius:10px;border:1px solid rgba(255,255,255,0.9);">
-          上方按钮仅作用于<b>当前分类及搜索筛选结果</b>；可先扫描存档，再按需计算跨档轮数与初识日期（<b>仅参考</b>）。
+          上方按钮仅作用于<b>当前分类及搜索筛选结果</b>；可先扫描存档，再按需估算跨档轮数与初识日期（依据当前主对话与现有存档，<b>仅参考</b>）。
         </div>
 
         ${job ? `
@@ -10452,7 +10519,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             <div class="cmh-tip-text">当前作用范围包含 <b>${cur.scopedRoles.length}</b> 个角色（其中已聊 ${cur.chattedInScope.length} 个），请选择要重新执行的操作：</div>
             <div style="display:flex;flex-direction:column;gap:7px;">
               <button type="button" class="cmh-btn primary" id="rs-arch-list">${ico('archive')}<span>重扫存档列表 (${cur.scopedRoles.length} 张)</span></button>
-              <button type="button" class="cmh-btn sky" id="rs-arch-stats" ${!cur.chattedInScope.length ? 'disabled' : ''}>${ico('clock')}<span>重算轮数与初识 (${cur.chattedInScope.length} 张)</span></button>
+              <button type="button" class="cmh-btn sky" id="rs-arch-stats" ${!cur.chattedInScope.length ? 'disabled' : ''}>${ico('clock')}<span>估算轮数 (${cur.chattedInScope.length} 张)</span></button>
               <button type="button" class="cmh-btn" data-close>取消</button>
             </div>
           </div>
@@ -11584,12 +11651,12 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         statsBanner = `<div style="margin-top:5px;padding:5px 8px;border-radius:10px;background:#EEF4FB;font-size:10.5px;color:#557CAB;">正在跨存档统计总对话轮数与初识日期...</div>`;
       } else if (stats && !stats.error) {
         const firstPart = stats.firstMetTs
-          ? `初识日期：<b>${escHtml(formatDateOnly(stats.firstMetTs))}</b> · 已相识 <b>${calcDaysSince(stats.firstMetTs)}</b> 天`
-          : '初识日期：暂未获取到时间';
+          ? `初次见面：<b>${escHtml(formatDateOnly(stats.firstMetTs))}</b> · 距今：<b>${calcDaysSince(stats.firstMetTs)}</b> 天`
+          : '初次见面：暂未获取到时间';
         statsBanner = `
           <div style="margin-top:5px;padding:6px 9px;border-radius:11px;background:linear-gradient(135deg,#F0F6FC,#FAF7F2);border:1px solid rgba(206,220,236,0.75);font-size:10.5px;color:#4C4340;line-height:1.55;">
             <div>${firstPart}</div>
-            <div>跨 <b>${stats.sessionCount}</b> 个会话 · 累计 <b>${stats.totalRounds}</b> 轮对话（共 ${stats.totalMessages} 条消息 · <span style="color:#96908E;">仅参考</span>）</div>
+            <div>跨 <b>${stats.sessionCount}</b> 个会话，累计 <b>${stats.totalRounds}</b> 轮（共 ${stats.totalMessages} 条消息 · <span style="color:#96908E;">仅参考</span>）</div>
           </div>
         `;
       }
@@ -11831,7 +11898,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 <button type="button" class="cmh-btn sky" style="padding:4px 9px;font-size:11px;"
                   data-page-author-fav="${escHtml(g.key)}" data-page-author-name="${escHtml(g.authorName)}"
                   ${state.pageBusy || !unfavN ? 'disabled' : ''}>
-                  ${unfavN ? `⭐ 收藏作者 (${unfavN})` : '已全部收藏'}
+                  ${unfavN ? `⭐ 收藏 (${unfavN})` : '已全部收藏'}
                 </button>
               </div>
               ${isOpen ? `
