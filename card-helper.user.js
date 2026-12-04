@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.0.0
+// @version      2.0.1
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV200';
+  const HOOK_FLAG = '__cmhNetworkHookedV201';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '2.0.0';
+    : '2.0.1';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -85,6 +85,14 @@
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
     {
+      version: '2.0.1',
+      date: '2026-12-04',
+      added: [],
+      fixed: [
+        '「不在收藏夹的角色」自动排除已下架/已删除角色',
+      ],
+    },
+    {
       version: '2.0.0',
       date: '2026-12-04',
       added: [],
@@ -101,17 +109,6 @@
       fixed: [
         '新建收藏夹默认使用备注或原名',
         '精简按作者查询顶部选项',
-      ],
-    },
-    {
-      version: '1.9.8',
-      date: '2026-12-04',
-      added: [
-        '阅读模式管理拆分为「已隐藏」与「已折叠」两栏',
-        '新增阅读模式缓存预警与防丢失提示',
-      ],
-      fixed: [
-        '精简对话导出弹窗与存档统计显示',
       ],
     },
   ];
@@ -4433,7 +4430,7 @@
             });
           } catch (_) {}
           done++;
-          setProgress(`排查收藏夹 (${done}/${total})`, 15 + Math.round((done / Math.max(1, total)) * 65));
+          setProgress(`排查收藏夹 (${done}/${total})`, 15 + Math.round((done / Math.max(1, total)) * 60));
           setStatus(`排查收藏夹 (${done}/${total})：${f.name || f.id}`);
           await sleep(70);
         }
@@ -4441,49 +4438,89 @@
       if (total) await Promise.all([worker(), worker(), worker()]);
 
       const knownMap = new Map(state.roles.map((r) => [r.id, r]));
-      const orphans = favRows
+      const rawOrphans = favRows
         .filter((r) => !inAnyFolder.has(r.id))
         .map((r) => {
           const known = knownMap.get(r.id);
           return known ? mergeRoleItem(known, r) : r;
         });
 
-      // 补全缺失作者名或标签的角色（仅处理尚未获取信息的角色）
-      const needInfo = orphans.filter((c) => !c.authorId && !c.detailScanned);
-      for (let i = 0; i < needInfo.length; i++) {
-        const c = needInfo[i];
-        setProgress(`补全卡片信息 (${i + 1}/${needInfo.length})`, 80 + Math.round(((i + 1) / needInfo.length) * 20));
-        setStatus(`补全卡片作者与标签 (${i + 1}/${needInfo.length})：${c.name}`);
-        try {
-          const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(c.id)}`);
-          const d = data?.data || data?.character || data;
-          const auth = extractAuthorInfo(d);
-          if (auth.authorId) c.authorId = auth.authorId;
-          if (auth.authorName && auth.authorName !== c.name) c.authorName = auth.authorName;
-          if (!c.authorName && c.authorId) {
-            const an = await resolveAuthorName(c.authorId);
-            if (an) c.authorName = an;
-          }
-          const tags = extractTagsFromAny(d);
-          if (tags.length) c.tags = extractTagsFromAny({ tags: [...(c.tags || []), ...tags] });
-          c.linkStatus = 'active';
-          c.detailScanned = true;
-        } catch (err) {
-          const kind = classifyDetailError(err);
-          if (kind === 'expired' || kind === 'deleted') {
-            c.linkStatus = kind;
+      // 先排除已确认下架/已删除的角色（分享失效/链接失效的角色保留，仍可加入收藏夹）
+      const candidates = rawOrphans.filter((c) => !isRoleRemovedOrDeleted(c));
+
+      // 对尚未核对状态或缺少作者信息的角色请求详情，识别下架/已删并补全作者与标签
+      const needCheck = candidates.filter((c) => !c.detailScanned || c.linkStatus === 'unknown' || !c.authorId);
+      for (let i = 0; i < needCheck.length; i++) {
+        const c = needCheck[i];
+        setProgress(`核对状态与信息 (${i + 1}/${needCheck.length})`, 75 + Math.round(((i + 1) / needCheck.length) * 25));
+        setStatus(`核对角色状态 (${i + 1}/${needCheck.length})：${c.name}`);
+        let retried = false;
+        for (;;) {
+          try {
+            const data = await apiRequest(`/api/characters/get?id=${encodeURIComponent(c.id)}`);
+            const d = data?.data || data?.character || data;
+            const looksValid = Boolean(d && typeof d === 'object' && !Array.isArray(d) && (d.id || d.characterId || d.name || d.characterName || d.creatorId));
+            const statusStr = String(d?.status ?? d?.state ?? '').toLowerCase();
+            const explicitlyDeleted = d?.isDeleted === true || d?.deleted === true || d?.isAvailable === false ||
+              /^(deleted|removed|offline|disabled|已删除|已下架)$/.test(statusStr);
+            if (!looksValid || explicitlyDeleted) {
+              c.linkStatus = 'deleted';
+            } else {
+              c.linkStatus = 'active';
+              const auth = extractAuthorInfo(d);
+              if (auth.authorId) c.authorId = auth.authorId;
+              if (auth.authorName && auth.authorName !== c.name) c.authorName = auth.authorName;
+              if (!c.authorName && c.authorId) {
+                const an = await resolveAuthorName(c.authorId);
+                if (an) c.authorName = an;
+              }
+              const tags = extractTagsFromAny(d);
+              if (tags.length) c.tags = extractTagsFromAny({ tags: [...(c.tags || []), ...tags] });
+            }
             c.detailScanned = true;
+            const globalHit = knownMap.get(c.id);
+            if (globalHit) {
+              globalHit.linkStatus = c.linkStatus;
+              globalHit.detailScanned = true;
+              if (c.authorId) globalHit.authorId = c.authorId;
+              if (c.authorName) globalHit.authorName = c.authorName;
+              if (c.tags?.length) globalHit.tags = c.tags;
+            }
+            break;
+          } catch (err) {
+            const kind = classifyDetailError(err);
+            if (kind === 'ratelimit' && !retried) {
+              retried = true;
+              setStatus('请求较快，等待 5 秒后继续核对...', 'warn');
+              await sleep(5000);
+              continue;
+            }
+            if (kind === 'expired' || kind === 'deleted') {
+              c.linkStatus = kind;
+              c.detailScanned = true;
+              const globalHit = knownMap.get(c.id);
+              if (globalHit) {
+                globalHit.linkStatus = kind;
+                globalHit.detailScanned = true;
+              }
+            }
+            break;
           }
         }
         await sleep(120);
       }
 
-      state.orphanRoles = orphans;
+      const validOrphans = candidates.filter((c) => !isRoleRemovedOrDeleted(c));
+      const excludedRemovedN = Math.max(0, rawOrphans.length - validOrphans.length);
+
+      state.orphanRoles = validOrphans;
       state.orphanSelectedIds = new Set();
+      await saveCacheNow();
       setProgress('扫描完成', 100);
-      const summary = orphans.length
-        ? `扫描完成：共发现 ${orphans.length} 张不在任何收藏夹里的已收藏卡`
-        : '所有已收藏的角色卡都已在收藏夹中。';
+      const excludedTip = excludedRemovedN ? `（已自动排除 ${excludedRemovedN} 张已删/下架）` : '';
+      const summary = validOrphans.length
+        ? `扫描完成：共发现 ${validOrphans.length} 张不在任何收藏夹里的已收藏卡${excludedTip}`
+        : `所有可加入收藏夹的角色都已在收藏夹中${excludedTip}。`;
       setStatus(summary, 'ok');
       showToast(summary, 'ok');
     } catch (err) {
@@ -4497,7 +4534,7 @@
 
   async function executeOrphanAddToFolder() {
     if (state.orgBusy || state.orphanScanning) return;
-    const targets = state.orphanRoles.filter((c) => state.orphanSelectedIds.has(c.id));
+    const targets = state.orphanRoles.filter((c) => !isRoleRemovedOrDeleted(c) && state.orphanSelectedIds.has(c.id));
     if (!targets.length) {
       showToast('请先勾选要加入收藏夹的角色卡', 'warn');
       return;
@@ -11131,7 +11168,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     if (state.orgSubTab === 'orphan') {
       listEl.innerHTML = `
         <div class="cmh-org-card">
-          <div class="cmh-tip-text">核对全部收藏夹，找出不在任何收藏夹中的已收藏角色，支持批量加入收藏夹。</div>
+          <div class="cmh-tip-text">核对全部收藏夹，找出不在任何收藏夹中的已收藏角色（自动排除已删/下架，保留分享失效角色），支持批量加入收藏夹。</div>
           <div class="cmh-btn-row">
             <button type="button" class="cmh-btn primary flex1" id="orphan-scan-btn" ${state.orphanScanning || state.orgBusy ? 'disabled' : ''}>
               ${state.orphanScanning ? '正在核对收藏夹...' : `${ico('scan')}<span>开始扫描</span>`}
@@ -11170,7 +11207,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         const folderSel = listEl.querySelector('#orphan-folder-select');
         const doBtn = listEl.querySelector('#orphan-do-btn');
 
-        const getFilteredOrphans = () => state.orphanRoles.filter((r) => matchesSearch(r, state.orphanQuery));
+        const getFilteredOrphans = () => state.orphanRoles.filter((r) => !isRoleRemovedOrDeleted(r) && matchesSearch(r, state.orphanQuery));
 
         const updateOrphanList = () => {
           const items = getFilteredOrphans();
@@ -11190,6 +11227,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                     <div style="font-size:10px;color:#96908E;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
                       <span>✍️ ${escHtml(getAuthorDisplayName(c.authorId, c.authorName))}</span>
                       ${c.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(c.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(c.authorId)}">UID:${escHtml(c.authorId.slice(0, 6))}</button>` : ''}
+                      ${isRoleLinkExpired(c) ? '<span class="cmh-pill expired">分享失效</span>' : ''}
                     </div>
                   </div>
                   <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
