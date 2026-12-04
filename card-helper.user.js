@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.9.9
+// @version      1.9.10
 // @author       Choyi
-// @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色标签归夹与收藏夹整理、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
+// @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
 // @match        https://chat.mufy.ai/*
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV199';
+  const HOOK_FLAG = '__cmhNetworkHookedV1910';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.9.9';
+    : '1.9.10';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -85,11 +85,19 @@
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
     {
+      version: '1.9.10',
+      date: '2026-12-04',
+      added: [],
+      fixed: [
+        '全面统一界面与提示文案：「未归夹卡片」更名为「不在收藏夹的角色」，「刷新夹」精简为「刷新」，并替换所有生硬或不自然用语',
+      ],
+    },
+    {
       version: '1.9.9',
       date: '2026-12-04',
       added: [],
       fixed: [
-        '按作者页面及其他归夹入口新建收藏夹时，默认名称优先使用当前备注或原名',
+        '按作者页面及其他收藏夹入口新建收藏夹时，默认名称优先使用当前备注或原名',
         '移除按作者查询页面的「仅显示未归入收藏夹的角色」勾选项',
       ],
     },
@@ -1439,12 +1447,12 @@
     silentRunning: false,
     silentStopRequested: false,
 
-    // 收藏整理（独立页面：手选作者归夹 + 按作者 UID 查卡 + 单卡搜索归夹）
+    // 收藏整理（按作者整理 + 按作者 UID 查询 + 按角色整理 + 不在收藏夹的角色 + 收藏夹整理）
     orgSubTab: 'pick', // pick | uid | single
     orgFolders: [],
     orgBusy: false,
 
-    // 手选作者归夹
+    // 按作者整理
     orgAuthorGroups: [],
     orgAuthorSearch: '',
     orgSelectedAuthorKey: '',
@@ -1457,16 +1465,16 @@
     orgUidAuthorName: '',
     orgUidCards: [],
     orgUidSelectedIds: new Set(),
-    orgUidTargetFolderId: '', // '' = 默认不归夹（仅收藏）
+    orgUidTargetFolderId: '', // '' = 默认仅收藏，不加入收藏夹
 
-    // 单卡搜索归夹
+    // 按角色整理
     orgSingleQuery: '',
     orgSingleRemoteResults: [],
     orgSingleSelectedIds: new Set(),
     orgSingleFolderSearch: '',
     orgSingleTargetFolderId: '',
 
-    // 收藏夹整理（新增 / 搜索夹与夹内角色 / 快速删除）
+    // 收藏夹整理（新增 / 搜索收藏夹与角色 / 删除）
     folderMgrQuery: '',
     folderMgrNewName: '',
     folderMgrOnlyEmpty: false,
@@ -1475,7 +1483,7 @@
     folderMgrExpanded: new Set(),
     folderMgrLoadedOnce: false,
 
-    // 未归夹卡片（扫描不在任何收藏夹的已收藏卡）
+    // 不在收藏夹的角色（扫描不在任何收藏夹中的已收藏角色）
     orphanRoles: [],
     orphanScannedOnce: false,
     orphanScanning: false,
@@ -1532,7 +1540,7 @@
     statsBatchScanning: false,
     statsBatchStopRequested: false,
 
-    // 首页可召唤常驻翻页小工具
+    // 首页常驻翻页小工具状态
     scrollDockVisible: false,
     scrollAutoClimbing: false,
 
@@ -2200,7 +2208,7 @@
           const norm = normalizeRoleItem(detail?.data || detail?.character || detail, { id: currentRoleId });
           if (norm) found.push(norm);
         } catch (e) {
-          addDiagLog('warn', `单卡拉取失败: ${currentRoleId}`, e?.message || String(e));
+          addDiagLog('warn', `角色信息拉取失败: ${currentRoleId}`, e?.message || String(e));
         }
       }
 
@@ -2461,7 +2469,7 @@
         if (i < targets.length - 1) await jitterSleep(700, 1100);
       }
       await saveCacheNow();
-      setStatus(`作者「${authorLabel}」收藏完成（未加夹）：成功 ${success} 张${fail ? `，失败 ${fail} 张` : ''}`, fail ? 'warn' : 'ok');
+      setStatus(`作者「${authorLabel}」收藏完成（未加入收藏夹）：成功 ${success} 张${fail ? `，失败 ${fail} 张` : ''}`, fail ? 'warn' : 'ok');
       showToast(`收藏完成：成功 ${success} 张${fail ? `，失败 ${fail} 张` : ''}`, fail ? 'warn' : 'ok');
     } finally {
       state.pageBusy = false;
@@ -3133,7 +3141,7 @@
 
       await requestFollowCharacter(id, true);
       syncRoleFavoriteEverywhere(id, true);
-      showToast(`无可用分享链接，已直接收藏「${displayName}」（未加夹）`, 'ok');
+      showToast(`无可用分享链接，已直接收藏「${displayName}」（未加入收藏夹）`, 'ok');
       renderStats();
       renderMainList();
     } catch (err) {
@@ -3769,8 +3777,8 @@
 
     const needFollow = targets.filter((r) => !r.isFav);
     const confirmText = isGood
-      ? `将把 ${targets.length} 个有效角色归入「${folderName}」收藏夹（其中 ${needFollow.length} 个未收藏的将先收藏，夹不存在时自动新建）。\n\n确认继续？`
-      : `将把 ${targets.length} 个分享失效角色归入「${folderName}」收藏夹（保留原收藏，夹不存在时自动新建，无法写入的会自动跳过）。\n\n确认继续？`;
+      ? `将把 ${targets.length} 个有效角色加入「${folderName}」收藏夹（其中 ${needFollow.length} 个未收藏的将先收藏，收藏夹不存在时自动新建）。\n\n确认继续？`
+      : `将把 ${targets.length} 个分享失效角色加入「${folderName}」收藏夹（保留原收藏，收藏夹不存在时自动新建，无法写入的会自动跳过）。\n\n确认继续？`;
 
     if (!W.confirm(confirmText)) return;
 
@@ -3806,7 +3814,7 @@
       }
 
       if (!readyIds.length) {
-        showToast('没有可归夹的卡片', 'warn');
+        showToast('没有可加入收藏夹的角色', 'warn');
         return;
       }
 
@@ -3820,15 +3828,15 @@
         state.orgFolders.unshift(folder);
       }
 
-      setStatus(`正在归入 ${readyIds.length} 张卡到「${folderName}」...`);
+      setStatus(`正在将 ${readyIds.length} 个角色加入「${folderName}」...`);
       const res = await addCharsToFolderBatch(
         folder.id,
         readyIds,
-        (done, total) => setProgress(`归入「${folderName}」(${done}/${total})`, 50 + Math.round((done / total) * 50))
+        (done, total) => setProgress(`加入「${folderName}」(${done}/${total})`, 50 + Math.round((done / total) * 50))
       );
 
       await saveCacheNow();
-      const summary = `完成「${folderName}」：新归入 ${res.added} 张${res.skipped ? `，已在夹内跳过 ${res.skipped} 张` : ''}${followOk ? `，新收藏 ${followOk} 张` : ''}${res.failed ? `，无法写入 ${res.failed} 张` : ''}`;
+      const summary = `完成「${folderName}」：新加入 ${res.added} 张${res.skipped ? `，已在收藏夹内跳过 ${res.skipped} 张` : ''}${followOk ? `，新收藏 ${followOk} 张` : ''}${res.failed ? `，无法写入 ${res.failed} 张` : ''}`;
       setStatus(summary, res.failed ? 'warn' : 'ok');
       showToast(summary, res.failed ? 'warn' : 'ok');
     } catch (err) {
@@ -3841,7 +3849,7 @@
   }
 
   // ══════════════════════════════════════════════════════
-  // 10. 收藏整理：手选作者归夹（按 UID 区分同名）& 按作者 UID 查卡
+  // 10. 收藏整理：按作者整理（按 UID 区分同名）与按作者 UID 查询
   // ══════════════════════════════════════════════════════
   async function refreshOrgFolders(silent = false) {
     try {
@@ -4003,7 +4011,7 @@
     }
     const selectedCards = group.chars.filter((c) => state.orgPickSelectedCardIds.has(c.id));
     if (!selectedCards.length) {
-      showToast('请至少勾选 1 张要归夹的角色卡', 'warn');
+      showToast('请至少勾选 1 张要加入收藏夹的角色卡', 'warn');
       return;
     }
 
@@ -4025,7 +4033,7 @@
       );
       const defaultName = cleanName
         ? ((!hasRemarkOrKnown && group.isDupName && group.authorId) ? `${cleanName}_${group.authorId.slice(0, 6)}` : cleanName)
-        : (group.authorId ? `作者_${group.authorId.slice(0, 6)}` : '新建夹');
+        : (group.authorId ? `作者_${group.authorId.slice(0, 6)}` : '新建收藏夹');
       const input = W.prompt('请输入新收藏夹名称：', defaultName);
       if (input === null) return;
       folderName = input.trim();
@@ -4041,7 +4049,7 @@
 
     const uidTip = group.authorId ? ` [UID:${group.authorId.slice(0, 8)}]` : '';
     const ok = W.confirm(
-      `确认将作者「${getAuthorDisplayName(group.authorId, group.authorName)}」${uidTip} 的 ${selectedCards.length} 张角色卡归入${needCreate ? `新建收藏夹「${folderName}」` : `收藏夹「${folderName}」`}吗？`
+      `确认将作者「${getAuthorDisplayName(group.authorId, group.authorName)}」${uidTip} 的 ${selectedCards.length} 张角色卡加入${needCreate ? `新建收藏夹「${folderName}」` : `收藏夹「${folderName}」`}吗？`
     );
     if (!ok) return;
 
@@ -4056,20 +4064,20 @@
         state.orgPickTargetFolderId = folderId;
       }
 
-      setStatus(`正在将 ${selectedCards.length} 张卡归入「${folderName}」...`);
+      setStatus(`正在将 ${selectedCards.length} 张卡加入「${folderName}」...`);
       const res = await addCharsToFolderBatch(
         folderId,
         selectedCards.map((c) => c.id),
-        (done, total) => setProgress(`归夹进度 (${done}/${total})`, Math.round((done / total) * 100))
+        (done, total) => setProgress(`加入收藏夹进度 (${done}/${total})`, Math.round((done / total) * 100))
       );
 
       await refreshOrgFolders(true);
-      const summary = `归夹完成「${folderName}」：新归入 ${res.added} 张${res.skipped ? `，已在夹内跳过 ${res.skipped} 张` : ''}${res.failed ? `，失败 ${res.failed} 张` : ''}`;
+      const summary = `已加入「${folderName}」：新增 ${res.added} 张${res.skipped ? `，已在收藏夹内跳过 ${res.skipped} 张` : ''}${res.failed ? `，失败 ${res.failed} 张` : ''}`;
       setStatus(summary, res.failed ? 'warn' : 'ok');
       showToast(summary, res.failed ? 'warn' : 'ok');
     } catch (err) {
-      setStatus(`归夹失败：${err?.message || err}`, 'err');
-      showToast(`归夹失败：${err?.message || err}`, 'err');
+      setStatus(`加入收藏夹失败：${err?.message || err}`, 'err');
+      showToast(`加入收藏夹失败：${err?.message || err}`, 'err');
     } finally {
       state.orgBusy = false;
       renderAll();
@@ -4089,7 +4097,7 @@
     renderAll();
     try {
       setStatus(`正在查询作者 UID：${cid.slice(0, 12)}...`);
-      setProgress('按 UID 查卡', 25);
+      setProgress('按 UID 查询', 25);
 
       const [rawCards, favList, chatList, authorName, folders] = await Promise.all([
         requestCreatorPublicCards(cid),
@@ -4119,7 +4127,7 @@
       const favN = cards.filter((c) => c.isFollowed).length;
       const chatOnlyN = cards.filter((c) => c.isChatted && !c.isFollowed).length;
 
-      // 默认全选全部公开卡，目标夹默认不归夹（仅收藏）
+      // 默认全选全部公开角色，默认仅收藏不加入收藏夹
       state.orgUidSelectedIds = new Set(cards.map((c) => c.id));
       state.orgUidTargetFolderId = '';
 
@@ -4178,7 +4186,7 @@
     const raw = String(state.orgSingleQuery || '').trim();
     const cid = extractRoleIdFromInput(raw);
     if (!cid) {
-      showToast('请输入关键词搜索，或粘贴角色链接 / 角色ID 查询单卡', 'warn');
+      showToast('请输入关键词搜索，或粘贴角色链接 / 角色ID 进行查询', 'warn');
       return;
     }
     if (state.orgBusy) return;
@@ -4202,8 +4210,8 @@
       setStatus(`已查到角色「${norm.name}」并自动勾选`, 'ok');
       showToast(`已查到「${norm.name}」`, 'ok');
     } catch (err) {
-      setStatus(`单卡查询失败：${err?.message || err}`, 'err');
-      showToast(`单卡查询失败：${err?.message || err}`, 'err');
+      setStatus(`角色查询失败：${err?.message || err}`, 'err');
+      showToast(`角色查询失败：${err?.message || err}`, 'err');
     } finally {
       state.orgBusy = false;
       renderAll();
@@ -4229,7 +4237,7 @@
     let needCreate = false;
 
     if (targetVal === '__new__') {
-      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(targets[0]?.authorId, targets[0]?.authorName) || '新建夹');
+      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(targets[0]?.authorId, targets[0]?.authorName) || '新建收藏夹');
       if (input === null) return;
       folderName = input.trim();
       if (!folderName) {
@@ -4244,7 +4252,7 @@
 
     const needFollow = targets.filter((c) => !(c.favoriteKnown && c.isFav));
     const ok = W.confirm(
-      `确认将选中的 ${targets.length} 个角色加入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}吗？\n未收藏的 ${needFollow.length} 个将先自动收藏，夹内已有的会自动跳过。`
+      `确认将选中的 ${targets.length} 个角色加入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}吗？\n未收藏的 ${needFollow.length} 个将先自动收藏，收藏夹内已有的会自动跳过。`
     );
     if (!ok) return;
 
@@ -4288,7 +4296,7 @@
       );
       await refreshOrgFolders(true);
       await saveCacheNow();
-      const summary = `已加入「${folderName}」：新增 ${res.added} 张${res.skipped ? `，夹内已有跳过 ${res.skipped} 张` : ''}${followOk ? `，新收藏 ${followOk} 张` : ''}`;
+      const summary = `已加入「${folderName}」：新增 ${res.added} 张${res.skipped ? `，收藏夹内已有跳过 ${res.skipped} 张` : ''}${followOk ? `，新收藏 ${followOk} 张` : ''}`;
       setStatus(summary, res.failed ? 'warn' : 'ok');
       showToast(summary, res.failed ? 'warn' : 'ok');
     } catch (err) {
@@ -4429,7 +4437,7 @@
 
     try {
       setStatus('正在拉取已收藏列表与全部收藏夹...');
-      setProgress('扫描未归夹卡片', 10);
+      setProgress('扫描不在收藏夹的角色', 10);
       const [favRows, folders] = await Promise.all([
         fetchSessionList('true', '收藏列表'),
         requestFavoriteFolders(),
@@ -4466,7 +4474,7 @@
           return known ? mergeRoleItem(known, r) : r;
         });
 
-      // 补全缺失作者名/标签的未归夹卡（仅针对尚未有 authorId 或 tags 的）
+      // 补全缺失作者名或标签的角色（仅处理尚未获取信息的角色）
       const needInfo = orphans.filter((c) => !c.authorId && !c.detailScanned);
       for (let i = 0; i < needInfo.length; i++) {
         const c = needInfo[i];
@@ -4501,11 +4509,11 @@
       setProgress('扫描完成', 100);
       const summary = orphans.length
         ? `扫描完成：共发现 ${orphans.length} 张不在任何收藏夹里的已收藏卡`
-        : '所有已收藏的角色卡都已在收藏夹中啦！';
+        : '所有已收藏的角色卡都已在收藏夹中。';
       setStatus(summary, 'ok');
       showToast(summary, 'ok');
     } catch (err) {
-      setStatus(`扫描未归夹卡片失败：${err?.message || err}`, 'err');
+      setStatus(`扫描失败：${err?.message || err}`, 'err');
       showToast(`扫描失败：${err?.message || err}`, 'err');
     } finally {
       state.orphanScanning = false;
@@ -4517,7 +4525,7 @@
     if (state.orgBusy || state.orphanScanning) return;
     const targets = state.orphanRoles.filter((c) => state.orphanSelectedIds.has(c.id));
     if (!targets.length) {
-      showToast('请先勾选要归夹的角色卡', 'warn');
+      showToast('请先勾选要加入收藏夹的角色卡', 'warn');
       return;
     }
     let targetVal = state.orphanTargetFolderId;
@@ -4531,7 +4539,7 @@
     let needCreate = false;
 
     if (targetVal === '__new__') {
-      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(targets[0]?.authorId, targets[0]?.authorName) || '新建夹');
+      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(targets[0]?.authorId, targets[0]?.authorName) || '新建收藏夹');
       if (input === null) return;
       folderName = input.trim();
       if (!folderName) {
@@ -4544,7 +4552,7 @@
       folderName = f ? f.name : `收藏夹 ${targetVal}`;
     }
 
-    if (!W.confirm(`确认将选中的 ${targets.length} 个未归夹角色加入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}吗？`)) return;
+    if (!W.confirm(`确认将选中的 ${targets.length} 个角色加入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}吗？`)) return;
 
     state.orgBusy = true;
     renderAll();
@@ -4557,11 +4565,11 @@
         state.orphanTargetFolderId = folderId;
       }
 
-      setStatus(`正在归入 ${targets.length} 张卡到「${folderName}」...`);
+      setStatus(`正在将 ${targets.length} 张卡加入「${folderName}」...`);
       const res = await addCharsToFolderBatch(
         folderId,
         targets.map((c) => c.id),
-        (done, total) => setProgress(`归夹进度 (${done}/${total})`, Math.round((done / total) * 100))
+        (done, total) => setProgress(`加入收藏夹进度 (${done}/${total})`, Math.round((done / total) * 100))
       );
 
       if (res.added + res.skipped > 0) {
@@ -4570,12 +4578,12 @@
         movedIds.forEach((id) => state.orphanSelectedIds.delete(id));
       }
       await refreshOrgFolders(true);
-      const summary = `已归入「${folderName}」：新增 ${res.added} 张${res.skipped ? `，夹内已有跳过 ${res.skipped} 张` : ''}${res.failed ? `，失败 ${res.failed} 张` : ''}`;
+      const summary = `已加入「${folderName}」：新增 ${res.added} 张${res.skipped ? `，收藏夹内已有跳过 ${res.skipped} 张` : ''}${res.failed ? `，失败 ${res.failed} 张` : ''}`;
       setStatus(summary, res.failed ? 'warn' : 'ok');
       showToast(summary, res.failed ? 'warn' : 'ok');
     } catch (err) {
-      setStatus(`归夹失败：${err?.message || err}`, 'err');
-      showToast(`归夹失败：${err?.message || err}`, 'err');
+      setStatus(`加入收藏夹失败：${err?.message || err}`, 'err');
+      showToast(`加入收藏夹失败：${err?.message || err}`, 'err');
     } finally {
       state.orgBusy = false;
       renderAll();
@@ -4590,13 +4598,13 @@
       return;
     }
 
-    let targetVal = state.orgUidTargetFolderId; // '' = 默认仅收藏不归夹
+    let targetVal = state.orgUidTargetFolderId; // '' = 默认仅收藏，不加入收藏夹
     let folderId = targetVal;
     let folderName = '';
     let needCreate = false;
 
     if (targetVal === '__new__') {
-      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(state.orgUidInput, state.orgUidAuthorName) || '新建夹');
+      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(state.orgUidInput, state.orgUidAuthorName) || '新建收藏夹');
       if (input === null) return;
       folderName = input.trim();
       if (!folderName) {
@@ -4611,7 +4619,7 @@
 
     const needFollow = targets.filter((c) => !c.isFollowed);
     const confirmMsg = folderId
-      ? `将处理选中的 ${targets.length} 个角色：收藏其中未收藏的 ${needFollow.length} 个，并归入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}。\n\n确认继续？`
+      ? `将处理选中的 ${targets.length} 个角色：收藏其中未收藏的 ${needFollow.length} 个，并加入${needCreate ? `新建收藏夹「${folderName}」` : `「${folderName}」`}。\n\n确认继续？`
       : `将收藏选中项里未收藏的 ${needFollow.length} 个角色（不加入收藏夹）。\n\n确认继续？`;
 
     if (!folderId && !needFollow.length) {
@@ -4662,13 +4670,13 @@
 
       let folderSummary = '';
       if (folderId && readyForFolder.length) {
-        setStatus(`正在归入「${folderName}」...`);
+        setStatus(`正在加入「${folderName}」...`);
         const res = await addCharsToFolderBatch(
           folderId,
           readyForFolder,
-          (done, total) => setProgress(`归夹 (${done}/${total})`, Math.round((done / total) * 100))
+          (done, total) => setProgress(`加入收藏夹 (${done}/${total})`, Math.round((done / total) * 100))
         );
-        folderSummary = `；归入「${folderName}」${res.added} 张${res.skipped ? `（跳过已有 ${res.skipped} 张）` : ''}`;
+        folderSummary = `；已加入「${folderName}」${res.added} 张${res.skipped ? `（跳过已有 ${res.skipped} 张）` : ''}`;
         await refreshOrgFolders(true);
       }
 
@@ -6587,7 +6595,7 @@ tr:nth-child(even) td{background:#f8fbff;}
     showToast(`已导出 ${rows.length} 条全部角色卡（Excel）`, 'ok');
   }
 
-  // 2) 按收藏夹分类导出（Excel）：以收藏夹为一级分类，夹内按作者排序，未入夹默认归为「未收藏」
+  // 2) 按收藏夹分类导出（Excel）：按收藏夹分组并按作者排序，不在收藏夹的归为「未收藏」
   async function exportByFoldersExcel(onStep) {
     if (state.exportBusy) return;
     scanStoredAuth();
@@ -6638,7 +6646,7 @@ tr:nth-child(even) td{background:#f8fbff;}
         if (fg && fg.items.length) folderGroups.push(fg);
       }
 
-      // 未入任何收藏夹的角色统一归入「未收藏」
+      // 不在任何收藏夹中的角色统一归入「未收藏」
       const unfoldered = state.roles.filter((r) => !inAnyFolder.has(r.id));
       if (unfoldered.length) {
         folderGroups.push({ folderName: '未收藏', items: unfoldered });
@@ -6785,7 +6793,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       .replace(/"/g, '&quot;');
   }
 
-  // 3) 导出清爽 Word 版本（.docx）：按作者（UID）分组列出角色名 + 分享链接，底部单独列出失效/已删除卡
+  // 3) 导出 Word 目录（.docx）：按作者（UID）分组列出角色名与分享链接，文末单独列出失效/已删除角色
   async function exportCleanWordDocx(options = {}) {
     if (state.exportBusy) return;
     if (!state.roles.length) {
@@ -6837,7 +6845,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         }
       }
 
-      if (onStep) onStep('正在排版生成清爽 Word 文档 (.docx)...');
+      if (onStep) onStep('正在生成 Word 文档 (.docx)...');
 
       // 组装 Word XML 段落与可点击超链接关系
       const bodyParas = [];
@@ -7153,7 +7161,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       display: inline-block; vertical-align: middle;
     }
 
-    /* 侧边吸附悬浮条（海盐奶白磨砂） */
+    /* 侧边吸附悬浮条 */
     #cmh-fab {
       position: fixed; z-index: 2147483645;
       display: flex; align-items: center; justify-content: center;
@@ -7196,7 +7204,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     #cmh-fab.is-left-bar .cmh-fab-badge { right: 5px; top: 10px; }
     #cmh-fab.is-right-bar .cmh-fab-badge { left: 5px; right: auto; top: 10px; }
 
-    /* 主面板（海盐蓝渐变奶白磨砂玻璃） */
+    /* 主面板容器 */
     #cmh-panel {
       position: fixed; right: 18px; top: 7vh; z-index: 2147483646;
       width: min(456px, calc(100vw - 20px));
@@ -7213,7 +7221,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
     #cmh-panel[hidden] { display: none !important; }
 
-    /* 顶栏（极简无重边框，海盐柔和通透） */
+    /* 顶部标题栏 */
     .cmh-header {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
       padding: 12px 13px 9px;
@@ -7291,7 +7299,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       transition: width .2s ease;
     }
 
-    /* 主页面（清新海盐奶白卡片菜单） */
+    /* 主页功能菜单 */
     .cmh-home-wrap {
       flex: 1 0 auto; min-height: 100%;
       padding: 10px 13px 12px;
@@ -7516,7 +7524,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       box-shadow: var(--shadow-pill);
     }
 
-    /* 柔雾提示卡 */
+    /* 辅助提示框 */
     .cmh-soft-box {
       padding: 9px 10px; border-radius: 15px;
       background: rgba(255, 255, 255, 0.66);
@@ -8092,13 +8100,13 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 
           <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:12px;font-weight:750;color:#3E3431;">2. 按收藏夹分类导出（Excel）</div>
-            <div style="font-size:11px;color:#96908E;line-height:1.5;">优先按当前收藏夹分组（收藏夹名 → 作者 → 角色名与链接），未入任何收藏夹的归为「未收藏」。</div>
+            <div style="font-size:11px;color:#96908E;line-height:1.5;">优先按当前收藏夹分组（收藏夹名 → 作者 → 角色名与链接），不在任何收藏夹中的归为「未收藏」。</div>
             <button type="button" class="cmh-btn sky" data-exp="folders">📂 按收藏夹分类导出</button>
           </div>
 
           <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12px;font-weight:750;color:#3E3431;">3. 清爽分享链接目录（Word .docx）</div>
-            <div style="font-size:11px;color:#96908E;line-height:1.5;">按「作者名（UID）→ 角色名：分享链接」清爽排版，失效/已删除角色在文末单独列出。${missingShareN ? `<br><span style="color:#6C94C4;">提示：有 ${missingShareN} 张有效卡待查询分享码，导出时会自动补全并缓存。</span>` : ''}</div>
+            <div style="font-size:12px;font-weight:750;color:#3E3431;">3. 分享链接目录（Word .docx）</div>
+            <div style="font-size:11px;color:#96908E;line-height:1.5;">按「作者名（UID）→ 角色名：分享链接」分组排版，失效/已删除角色在文末单独列出。${missingShareN ? `<br><span style="color:#6C94C4;">提示：有 ${missingShareN} 张有效卡待查询分享码，导出时会自动补全并缓存。</span>` : ''}</div>
             <button type="button" class="cmh-btn" style="border-color:#8FB3DF;color:#5C83B3;" data-exp="word" ${!allN ? 'disabled' : ''}>📝 导出 Word 目录（${validN} 有效 / ${allN - validN} 失效）</button>
           </div>
 
@@ -8129,7 +8137,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     mask.querySelector('[data-exp="folders"]').onclick = async () => {
       disableAllBtns(true);
       progressBox.style.display = 'block';
-      progressText.textContent = '正在读取收藏夹与夹内角色...';
+      progressText.textContent = '正在读取收藏夹与其中的角色...';
       await exportByFoldersExcel((msg) => { progressText.textContent = msg; });
       mask.remove();
     };
@@ -8162,10 +8170,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ['侧边悬浮条', '拖动至屏幕左右边缘自动贴边，点击可展开或收起面板。'],
           ['角色总览×一键SayHi', '扫描全部卡片状态，支持标签搜索、分类筛选、收藏未聊静默打招呼及有效/失效归档。'],
           ['当前页收藏', '查看当前网页角色，支持只看未收藏、按作者分组及批量一键收藏。'],
-          ['收藏整理', '按作者查询（支持备注作者与共享原名）、按UID查询、按角色或标签查询、排查未归夹角色与收藏夹管理。'],
+          ['收藏整理', '支持按作者整理（含备注作者与共享原名）、按UID查询、按角色或标签整理、排查不在收藏夹的角色与管理收藏夹。'],
           ['主对话整理', '专注检测各角色当前窗口正在进行的主对话，支持预览、双版本导出、星星收藏与无记录排查。'],
           ['存档整理', '专注检测角色已有历史存档，提供官方载入、阅读模式编辑、改名、删除、双版本导出与跨档轮数参考。'],
-          ['翻页小工具', '一键召唤常驻半透明悬浮翻页条，支持「连翻」自动上滑加载长对话、「回顶」与「回底」。'],
+          ['翻页小工具', '开启常驻半透明悬浮翻页条，支持「连翻」自动上滑加载长对话、「回顶」与「回底」。'],
           ['日志 / 导出 / 缩放', '首页顶栏提供日志、说明、导出与一键调尺寸；也可拖动右下角自由缩放窗口。'],
           ['云端更新', '后台每 30 分钟自动检测新版，有新版时会弹出更新提示，也可手动点击检查更新。'],
         ],
@@ -8174,10 +8182,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         title: '角色总览×一键SayHi · 说明',
         items: [
           ['扫描全部角色 / 增量更新', '「扫描全部角色」会刷新全部角色的状态、可见性与标签；「增量更新」只检查新增角色，速度更快。'],
-          ['分类筛选', '可按全部、公开卡片、仅链接、聊过未收藏、收藏未聊、已经失效快速切换；「全部」下支持一键归入「有效卡」。'],
+          ['分类筛选', '可按全部、公开卡片、仅链接、聊过未收藏、收藏未聊、已经失效快速切换；「全部」下支持一键将有效角色加入「有效卡」收藏夹。'],
           ['收藏未聊 · 静默打招呼', '可先点「复查未聊」排除已有存档的角色，支持按收藏夹筛选并自定义内容和间隔，后台使用 MUMU-1.5 发送。'],
-          ['已经失效', '区分「分享失效」与「已删/下架」；支持复查链接是否恢复，或将分享失效角色归入「链接已失效」夹。'],
-          ['搜索与卡片操作', '支持按角色名、作者、UID、#标签 或 -#排除标签 筛选；卡片底部可打开原卡、加入指定夹，点 UID 可查看该作者全部公开角色。'],
+          ['已经失效', '区分「分享失效」与「已删/下架」；支持复查链接是否恢复，或将分享失效角色加入「链接已失效」收藏夹。'],
+          ['搜索与卡片操作', '支持按角色名、作者、UID、#标签 或 -#排除标签 筛选；卡片底部可打开原卡、加入指定收藏夹，点 UID 可查看该作者全部公开角色。'],
         ],
       },
       page: {
@@ -8192,11 +8200,11 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       organize: {
         title: '收藏整理 · 说明',
         items: [
-          ['按作者查询', '点击「扫描作者列表」按 UID 分组，选中作者与角色后可归入指定收藏夹或新建收藏夹。'],
-          ['按UID查询', '粘贴作者 UID 查找名下公开角色，默认全选且仅收藏不入夹；选择目标夹后会补充尚未入夹的角色。'],
-          ['按角色或标签查询', '支持多个标签用空格隔开组合筛选（如 #校园 #纯爱），也可搜角色/作者或粘贴链接/ID 点「查单卡」加入目标收藏夹。'],
-          ['未归夹卡片', '逐个核对收藏夹，找出未归入任何收藏夹的已收藏角色并批量归夹。'],
-          ['收藏夹整理', '支持快速新增收藏夹、搜索夹名与夹内角色、筛选空夹及删除收藏夹（删夹不取消角色收藏）。'],
+          ['按作者查询', '点击「扫描作者列表」按 UID 分组，选中作者与角色后可加入指定收藏夹或新建收藏夹。'],
+          ['按UID查询', '粘贴作者 UID 查找名下公开角色，默认全选且仅收藏；选择目标收藏夹后会补充尚未加入的角色。'],
+          ['按角色或标签查询', '支持多个标签用空格隔开组合筛选（如 #校园 #纯爱），也可搜角色/作者或粘贴链接/ID 点击「查询」加入目标收藏夹。'],
+          ['不在收藏夹的角色', '逐个核对收藏夹，找出不在任何收藏夹中的已收藏角色并批量加入收藏夹。'],
+          ['收藏夹整理', '支持新增收藏夹、搜索收藏夹及其中角色、筛选空收藏夹与删除收藏夹（删除收藏夹不取消角色收藏）。'],
         ],
       },
       chat: {
@@ -8211,7 +8219,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         title: '存档整理 · 说明',
         items: [
           ['扫描或单独查看', '可点「扫描全部存档」统计全账号存档，也可直接搜索单个角色点「查看存档」读取。'],
-          ['计算轮数与初识（仅参考）', '建议先扫完存档，再按需点「计算轮数/初识」或单卡统计跨存档累计轮数（一来一回为 1 轮）、初识日期与已相识天数，默认按轮数降序。'],
+          ['估算轮数与初识（仅参考）', '建议先扫完存档，再按需点「计算轮数/初识」或单个角色统计跨存档累计轮数（一来一回为 1 轮）、初次见面日期与距今天数，默认按轮数降序。'],
           ['官方载入 / 阅读模式 / 改名 / 删除', '点「载入」设为当前对话并打开；点「预览」进入每页 10 条的小说阅读模式（默认隐藏 <think>/<!-- 注释 --> 标签，不改导出原文件），并支持直接改名与删除；已下架角色支持「改备注」全页面同步。'],
           ['导出存档', '直接调用平台存档导出接口分页拉取完整聊天记录（含我与角色的全部内容），导出途中可随时「停止并保存已读」。'],
         ],
@@ -9705,7 +9713,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           let fid = selectedFid;
           let fname = '';
           if (selectedFid === '__new__') {
-            const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(role.authorId, role.authorName) || '新建夹');
+            const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(role.authorId, role.authorName) || '新建收藏夹');
             if (input === null) return;
             fname = input.trim();
             if (!fname) { showToast('收藏夹名称不能为空', 'warn'); return; }
@@ -9839,7 +9847,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     const qaActiveBtn = controlsEl.querySelector('#btn-quick-active');
     if (qaActiveBtn) qaActiveBtn.innerHTML = `${ico('check')}<span>一键收藏到「有效卡」(${activeN} 张)</span>`;
     const qaInvalidBtn = controlsEl.querySelector('#btn-quick-invalid');
-    if (qaInvalidBtn) qaInvalidBtn.innerHTML = `${ico('ban')}<span>分享失效入夹 (${expiredN})</span>`;
+    if (qaInvalidBtn) qaInvalidBtn.innerHTML = `${ico('ban')}<span>失效卡加入收藏夹 (${expiredN})</span>`;
     const subAll = controlsEl.querySelector('[data-inv-sub="all"]');
     if (subAll) subAll.textContent = `全部失效 (${counts.invalid})`;
     const subExp = controlsEl.querySelector('[data-inv-sub="expired"]');
@@ -9910,8 +9918,8 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 <button type="button" class="cmh-btn primary flex1" id="btn-recheck-invalid" ${state.recheckingInvalid || state.scanning || !invalidN ? 'disabled' : ''}>
                   ${state.recheckingInvalid ? '⏳ 正在复查...' : `${ico('refresh')}<span>复查是否恢复</span>`}
                 </button>
-                <button type="button" class="cmh-btn warn flex1" id="btn-quick-invalid" ${state.quickArchiveBusy || state.scanning || !expiredN ? 'disabled' : ''} title="将分享已失效的卡归入「链接已失效」收藏夹（彻底删除的卡无法写入收藏夹）">
-                  ${ico('ban')}<span>分享失效入夹 (${expiredN})</span>
+                <button type="button" class="cmh-btn warn flex1" id="btn-quick-invalid" ${state.quickArchiveBusy || state.scanning || !expiredN ? 'disabled' : ''} title="将分享已失效的角色加入「链接已失效」收藏夹（已删除的角色无法写入收藏夹）">
+                  ${ico('ban')}<span>失效卡加入收藏夹 (${expiredN})</span>
                 </button>
               </div>
             </div>
@@ -9927,7 +9935,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 <button type="button" class="cmh-btn primary flex1" id="roles-recheck" ${state.silentRunning || state.scanning ? 'disabled' : ''}>🔄 复查未聊</button>
               `}
               <button type="button" class="cmh-btn" id="roles-folder-filter" ${state.recheckingUnchatted || state.silentRunning ? 'disabled' : ''}>
-                📁 ${state.folderFilterIds ? `已选 ${state.folderFilterCount} 夹` : '按夹筛选'}
+                📁 ${state.folderFilterIds ? `已选 ${state.folderFilterCount} 个` : '按收藏夹筛选'}
               </button>
               <button type="button" class="cmh-btn" id="roles-unchatted-all">
                 ${filteredNow.length && unchattedSelN === filteredNow.length ? '☐ 取消全选' : `☑ 全选 (${filteredNow.length})`}
@@ -10111,7 +10119,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           <button type="button" class="cmh-org-tab ${state.orgSubTab === 'pick' ? 'active' : ''}" data-org-sub="pick">按作者查询</button>
           <button type="button" class="cmh-org-tab ${state.orgSubTab === 'uid' ? 'active' : ''}" data-org-sub="uid">按UID查询</button>
           <button type="button" class="cmh-org-tab lg ${state.orgSubTab === 'single' ? 'active' : ''}" data-org-sub="single">按角色或标签查询</button>
-          <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'orphan' ? 'active' : ''}" data-org-sub="orphan">未归夹卡片${orphanBadge}</button>
+          <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'orphan' ? 'active' : ''}" data-org-sub="orphan">不在收藏夹的角色${orphanBadge}</button>
           <button type="button" class="cmh-org-tab wide ${state.orgSubTab === 'folders' ? 'active' : ''}" data-org-sub="folders">收藏夹整理</button>
         </div>
       `;
@@ -10605,7 +10613,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 <span class="cmh-menu-badge">${state.orgFolders.length || '整理'}</span>
               </div>
               <div class="cmh-tile-title">收藏整理</div>
-              <div class="cmh-tile-desc">按作者/UID/标签归夹、支持备注作者与夹管理</div>
+              <div class="cmh-tile-desc">按作者/UID/标签整理收藏夹，支持备注作者</div>
             </button>
 
             <button type="button" class="cmh-menu-tile" data-go="chat">
@@ -10635,7 +10643,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 <div style="font-size:10px;color:var(--oreo-muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">悬浮常驻连翻、一键回顶与回底</div>
               </div>
             </div>
-            <span class="cmh-menu-badge" style="flex:0 0 auto;${state.scrollDockVisible ? 'background:var(--salt-blue);color:#fff;' : ''}">${state.scrollDockVisible ? '已召唤 ✓' : '点击召唤'}</span>
+            <span class="cmh-menu-badge" style="flex:0 0 auto;${state.scrollDockVisible ? 'background:var(--salt-blue);color:#fff;' : ''}">${state.scrollDockVisible ? '已开启 ✓' : '点击开启'}</span>
           </button>
         </div>
 
@@ -10717,7 +10725,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       refreshBtn.textContent = state.folderMgrLoading ? '读取中...' : '🔄 刷新全部';
     }
     if (statusBox) {
-      statusBox.textContent = `共 ${folders.length} 个收藏夹${pendingN && state.folderMgrLoading ? `（正在读取夹内角色，剩余 ${pendingN} 个）` : ''}${q || state.folderMgrOnlyEmpty ? ` · 当前匹配 ${rows.length} 个` : ''}`;
+      statusBox.textContent = `共 ${folders.length} 个收藏夹${pendingN && state.folderMgrLoading ? `（正在读取收藏夹内角色，剩余 ${pendingN} 个）` : ''}${q || state.folderMgrOnlyEmpty ? ` · 当前匹配 ${rows.length} 个` : ''}`;
     }
 
     if (!rows.length) {
@@ -10744,7 +10752,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
               ${members && members.error
                 ? `<div style="font-size:11px;color:#C25567;padding:4px;">读取失败：${escHtml(members.error)}</div>`
                 : !Array.isArray(members)
-                  ? `<div style="font-size:11px;color:#96908E;padding:4px;">正在读取夹内角色...</div>`
+                  ? `<div style="font-size:11px;color:#96908E;padding:4px;">正在读取收藏夹内角色...</div>`
                   : shown.length
                     ? shown.map((c) => `
                         <div class="cmh-fm-card-item">
@@ -10776,7 +10784,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
               ${state.orgBusy ? '处理中...' : `${ico('refresh')}<span>扫描作者列表</span>`}
             </button>
             <button type="button" class="cmh-btn" id="org-sync-cloud-names" ${state.orgBusy || state.cloudNamesSyncing ? 'disabled' : ''} title="轻量同步云端共享原名库（已有备注/原名则跳过，不重复请求）">${state.cloudNamesSyncing ? '同步中...' : '同步原名'}</button>
-            <button type="button" class="cmh-btn" id="org-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新夹</button>
+            <button type="button" class="cmh-btn" id="org-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新</button>
           </div>
         </div>
 
@@ -10817,7 +10825,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           <input type="text" class="cmh-input" id="org-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orgPickFolderSearch)}">
           <select class="cmh-select" id="org-folder-select" style="width:100%;"></select>
           <button type="button" class="cmh-btn sky" id="org-do-pick" ${state.orgBusy || !pickedCount || !state.orgPickTargetFolderId ? 'disabled' : ''}>
-            📂 归入目标收藏夹（${pickedCount} 张）
+            📂 加入目标收藏夹（${pickedCount} 张）
           </button>
         </div>
       `;
@@ -10931,7 +10939,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             <input type="text" class="cmh-input" id="uid-input" autocomplete="off" placeholder="粘贴作者 UID" value="${escHtml(state.orgUidInput)}">
             <button type="button" class="cmh-btn primary" id="uid-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>${ico('scan')}<span>查找</span></button>
           </div>
-          <div class="cmh-tip-text">默认全选，仅补充未收藏或未入夹的角色，不影响原有收藏和夹内卡片。</div>
+          <div class="cmh-tip-text">默认全选，仅补充未收藏或不在目标收藏夹的角色，不影响原有收藏。</div>
         </div>
 
         ${state.orgUidCards.length ? `
@@ -10969,9 +10977,9 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             </div>
 
             <div class="cmh-inline-row">
-              <span style="font-size:12px;font-weight:700;color:#3E3431;">目标夹：</span>
+              <span style="font-size:12px;font-weight:700;color:#3E3431;">收藏夹：</span>
               <select class="cmh-select" id="uid-folder-select" style="flex:1;">
-                <option value="" ${!state.orgUidTargetFolderId ? 'selected' : ''}>不归夹（仅收藏）</option>
+                <option value="" ${!state.orgUidTargetFolderId ? 'selected' : ''}>不加入收藏夹（仅收藏）</option>
                 <option value="__new__" ${state.orgUidTargetFolderId === '__new__' ? 'selected' : ''}>➕ 新建收藏夹...</option>
                 ${state.orgFolders.map((f) => `
                   <option value="${escHtml(f.id)}" ${String(state.orgUidTargetFolderId) === String(f.id) ? 'selected' : ''}>${escHtml(f.name || '未命名')}（${f.characterCnt || 0} 张）</option>
@@ -10980,7 +10988,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             </div>
 
             <button type="button" class="cmh-btn sky" id="uid-do-btn" ${state.orgBusy || !selUidCount ? 'disabled' : ''}>
-              ${state.orgUidTargetFolderId ? `加入目标收藏夹（已选 ${selUidCount} 张）` : `收藏选中项（不入夹 · ${selUidCount} 张）`}
+              ${state.orgUidTargetFolderId ? `加入目标收藏夹（已选 ${selUidCount} 张）` : `仅收藏选中项（${selUidCount} 张）`}
             </button>
           </div>
         ` : `<div class="cmh-empty">输入作者 UID 并点击「查找」，或在角色总览里直接点击任意作者的蓝色 <b>UID</b> 标签跳转。</div>`}
@@ -11028,10 +11036,10 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     if (state.orgSubTab === 'single') {
       listEl.innerHTML = `
         <div class="cmh-org-card">
-          <div class="cmh-org-label">① 搜索角色或标签（多标签空格隔开，或粘贴链接/ID 查单卡）</div>
+          <div class="cmh-org-label">① 搜索角色或标签（多标签空格隔开，或粘贴链接/ID 查询）</div>
           <div class="cmh-search-row">
             <input type="text" class="cmh-input" id="single-search-input" autocomplete="off" placeholder="多标签用空格隔开筛选（如 #校园 #纯爱），也可搜角色/作者或粘贴链接/ID" value="${escHtml(state.orgSingleQuery)}">
-            <button type="button" class="cmh-btn primary" id="single-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>查单卡</button>
+            <button type="button" class="cmh-btn primary" id="single-lookup-btn" ${state.orgBusy ? 'disabled' : ''}>查询</button>
           </div>
           <div class="cmh-inline-row">
             <span style="font-size:11px;color:#766E6B;" id="single-stats-line"></span>
@@ -11045,7 +11053,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           <div class="cmh-org-label">② 选择目标收藏夹</div>
           <div class="cmh-search-row">
             <input type="text" class="cmh-input" id="single-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orgSingleFolderSearch)}">
-            <button type="button" class="cmh-btn" id="single-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新夹</button>
+            <button type="button" class="cmh-btn" id="single-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新</button>
           </div>
           <select class="cmh-select" id="single-folder-select" style="width:100%;"></select>
           <button type="button" class="cmh-btn sky" id="single-do-btn" disabled></button>
@@ -11088,7 +11096,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
               ` : ''}
             </div>
           `;
-        }).join('') : '<div class="cmh-empty" style="padding:16px;">未找到匹配的角色卡，可换个关键词或粘贴角色链接点「查单卡」。</div>';
+        }).join('') : '<div class="cmh-empty" style="padding:16px;">未找到匹配的角色卡，可换个关键词或粘贴角色链接点击「查询」。</div>';
 
         resBox.querySelectorAll('[data-single-card]').forEach((cb) => {
           cb.onchange = () => {
@@ -11177,10 +11185,10 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     if (state.orgSubTab === 'orphan') {
       listEl.innerHTML = `
         <div class="cmh-org-card">
-          <div class="cmh-tip-text">核对全部收藏夹，找出尚未归入任何收藏夹的已收藏角色，支持批量归夹。</div>
+          <div class="cmh-tip-text">核对全部收藏夹，找出不在任何收藏夹中的已收藏角色，支持批量加入收藏夹。</div>
           <div class="cmh-btn-row">
             <button type="button" class="cmh-btn primary flex1" id="orphan-scan-btn" ${state.orphanScanning || state.orgBusy ? 'disabled' : ''}>
-              ${state.orphanScanning ? '正在核对收藏夹...' : `${ico('scan')}<span>扫描未归夹角色</span>`}
+              ${state.orphanScanning ? '正在核对收藏夹...' : `${ico('scan')}<span>开始扫描</span>`}
             </button>
           </div>
         </div>
@@ -11200,12 +11208,12 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             <div class="cmh-org-label">选择目标收藏夹</div>
             <div class="cmh-search-row">
               <input type="text" class="cmh-input" id="orphan-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orphanFolderSearch)}">
-              <button type="button" class="cmh-btn" id="orphan-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新夹</button>
+              <button type="button" class="cmh-btn" id="orphan-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新</button>
             </div>
             <select class="cmh-select" id="orphan-folder-select" style="width:100%;"></select>
             <button type="button" class="cmh-btn sky" id="orphan-do-btn" disabled></button>
           </div>
-        ` : `<div class="cmh-empty">点击上方「扫描未归夹角色」即可开始核对。</div>`}
+        ` : `<div class="cmh-empty">点击上方「开始扫描」即可核对不在收藏夹的角色。</div>`}
       `;
 
       listEl.querySelector('#orphan-scan-btn').onclick = scanOrphanRoles;
@@ -11221,8 +11229,8 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         const updateOrphanList = () => {
           const items = getFilteredOrphans();
           const selCount = items.filter((c) => state.orphanSelectedIds.has(c.id)).length;
-          statsLine.innerHTML = `未归夹共 ${state.orphanRoles.length} 张 · 当前显示 ${items.length} 张 · 已勾选 <b>${selCount}</b> 张`;
-          doBtn.textContent = `📂 将选中的 ${selCount} 张归入指定收藏夹`;
+          statsLine.innerHTML = `共 ${state.orphanRoles.length} 张 · 当前显示 ${items.length} 张 · 已勾选 <b>${selCount}</b> 张`;
+          doBtn.textContent = `📂 将选中的 ${selCount} 张加入指定收藏夹`;
           doBtn.disabled = state.orgBusy || state.orphanScanning || !selCount || !state.orphanTargetFolderId;
 
           listBox.innerHTML = items.length ? items.slice(0, 120).map((c) => {
@@ -11247,7 +11255,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 ` : ''}
               </div>
             `;
-          }).join('') : '<div class="cmh-empty" style="padding:16px;">没有符合条件的未归夹角色卡</div>';
+          }).join('') : '<div class="cmh-empty" style="padding:16px;">没有符合条件的角色卡</div>';
 
           listBox.querySelectorAll('[data-orphan-chk]').forEach((cb) => {
             cb.onchange = () => {
@@ -11332,7 +11340,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       return;
     }
 
-    // 子页 4：收藏夹整理（快速新增、搜索夹与夹内角色、快速删除）
+    // 子页 4：收藏夹整理（新增、搜索收藏夹与角色、删除）
     listEl.innerHTML = `
       <div class="cmh-org-card">
         <div class="cmh-org-label">新增收藏夹</div>
@@ -11345,8 +11353,8 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
 
       <div class="cmh-org-card">
         <div class="cmh-search-row">
-          <input type="text" class="cmh-input" id="fm-search-input" autocomplete="off" placeholder="搜索收藏夹名或夹内角色名..." value="${escHtml(state.folderMgrQuery)}">
-          <button type="button" class="cmh-btn ${state.folderMgrOnlyEmpty ? 'active-toggle' : ''}" id="fm-only-empty">只看空夹</button>
+          <input type="text" class="cmh-input" id="fm-search-input" autocomplete="off" placeholder="搜索收藏夹名称或其中的角色..." value="${escHtml(state.folderMgrQuery)}">
+          <button type="button" class="cmh-btn ${state.folderMgrOnlyEmpty ? 'active-toggle' : ''}" id="fm-only-empty">只看空收藏夹</button>
           <button type="button" class="cmh-btn" id="fm-refresh-btn">🔄 刷新全部</button>
         </div>
         <div id="fm-status" style="font-size:11px;color:#766E6B;"></div>
@@ -11414,11 +11422,11 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         <div class="cmh-card-body">
           <div class="cmh-card-top">
             <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
-            <button type="button" class="cmh-star ${r.isFav ? 'fav' : ''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav ? '取消收藏' : '收藏（优先跳转分享页，不加夹）'}">${r.isFav ? '★' : '☆'}</button>
+            <button type="button" class="cmh-star ${r.isFav ? 'fav' : ''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav ? '取消收藏' : '收藏（优先跳转分享页，不加入收藏夹）'}">${r.isFav ? '★' : '☆'}</button>
           </div>
           <div class="cmh-meta">
             <span>✍️ ${escHtml(getAuthorDisplayName(r.authorId, r.authorName))}</span>
-            ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转查卡：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
+            ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并查看该作者作品：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
             ${!isPageItem ? `<span class="cmh-pill ${statusCls}">${escHtml(getStatusLabel(r))}</span>` : ''}
             ${remark ? `<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>` : ''}
             ${r.visibility && r.visibility !== '未知' ? `<span class="cmh-pill ${visCls}">${escHtml(r.visibility)}</span>` : ''}
@@ -11510,7 +11518,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           <div class="cmh-card-body">
             <div class="cmh-card-top">
               <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
-              <button type="button" class="cmh-star ${r.isFav ? 'fav' : ''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav ? '取消收藏' : '收藏（优先跳转分享页，不加夹）'}">${r.isFav ? '★' : '☆'}</button>
+              <button type="button" class="cmh-star ${r.isFav ? 'fav' : ''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav ? '取消收藏' : '收藏（优先跳转分享页，不加入收藏夹）'}">${r.isFav ? '★' : '☆'}</button>
             </div>
             <div class="cmh-meta">
               <span>✍️ ${escHtml(getAuthorDisplayName(r.authorId, r.authorName))}</span>
@@ -11879,7 +11887,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 <div class="cmh-author-title">
                   <span>${isOpen ? '▾' : '▸'}</span>
                   <span class="cmh-author-name-txt" title="${escHtml(g.authorName)}">${escHtml(g.authorName)}</span>
-                  ${g.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(g.authorId)}" title="点击复制完整 UID 并跳转查卡：${escHtml(g.authorId)}">UID:${escHtml(g.authorId.slice(0, 6))}</button>` : ''}
+                  ${g.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(g.authorId)}" title="点击复制完整 UID 并查看该作者作品：${escHtml(g.authorId)}">UID:${escHtml(g.authorId.slice(0, 6))}</button>` : ''}
                   <span style="font-size:10px;color:#96908E;font-weight:600;">(${g.rows.length}张)</span>
                 </div>
                 <button type="button" class="cmh-btn sky" style="padding:4px 9px;font-size:11px;"
@@ -12374,7 +12382,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     if (scrollDock) scrollDock.hidden = !state.scrollDockVisible;
     if (persist) {
       try { W.localStorage.setItem(SCROLL_DOCK_VIS_KEY, state.scrollDockVisible ? '1' : '0'); } catch (_) {}
-      showToast(state.scrollDockVisible ? '已召唤常驻翻页小工具（可拖动摆放）' : '已收起翻页小工具', 'ok');
+      showToast(state.scrollDockVisible ? '已开启常驻翻页小工具（可拖动摆放）' : '已收起翻页小工具', 'ok');
     }
     if (state.view === 'home') renderHomeView();
   }
@@ -12406,7 +12414,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       <button type="button" class="cmh-sd-btn" id="cmh-sd-climb" title="连续自动上翻至最顶，自动触发网页加载更早的历史对话">${ico('doubleUp')}<span>连翻</span></button>
       <button type="button" class="cmh-sd-btn" id="cmh-sd-top" title="一键回到当前已加载内容顶部">${ico('toTop')}<span>回顶</span></button>
       <button type="button" class="cmh-sd-btn" id="cmh-sd-bottom" title="一键回到底部最新对话">${ico('toBottom')}<span>回底</span></button>
-      <button type="button" class="cmh-sd-close" id="cmh-sd-close" title="收起翻页小工具（可在主页重新召唤）">${ico('close')}</button>
+      <button type="button" class="cmh-sd-close" id="cmh-sd-close" title="收起翻页小工具（可在主页重新开启）">${ico('close')}</button>
     `;
     shadow.appendChild(scrollDock);
 
