@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.9.3
+// @version      1.9.5
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色标签归夹与收藏夹整理、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -18,6 +18,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
 // @connect      raw.githubusercontent.com
+// @connect      mufy-name-submit.852015364.workers.dev
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
@@ -30,13 +31,17 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV193';
+  const HOOK_FLAG = '__cmhNetworkHookedV195';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.9.3';
+    : '1.9.5';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+  const CLOUD_KNOWN_NAMES_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
+  const NAME_SUBMIT_WORKER_URL = 'https://mufy-name-submit.852015364.workers.dev/';
+  const CLOUD_KNOWN_NAMES_CACHE_KEY = 'cmh_cloud_known_names_v1';
+  const CLOUD_KNOWN_NAMES_TTL_MS = 12 * 60 * 60 * 1000;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const jitterSleep = (minMs, maxMs) => sleep(minMs + Math.floor(Math.random() * Math.max(1, maxMs - minMs + 1)));
 
@@ -78,33 +83,7 @@
   const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
   const DIAG_LOG_MAX = 160;
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
-  const SCRIPT_CHANGELOG = [
-    {
-      version: '1.9.3',
-      date: '2026-12-04',
-      added: [
-        '重构「主对话整理」与「存档整理」边界：主对话整理专注当前窗口进行中的对话，支持全部/公开卡片/仅链接/已下架 4 项范围筛选、卡片右上角一键收藏星星、阅读模式预览及原版/纯净版双版本导出',
-        '主对话整理超过 450 轮（900 条）采用柔和暖黄色胶囊安静提醒，点击可直接导出本地留存，并移除主页与主对话页顶部的红色提醒横幅',
-        '全站卡片收藏星星（角色总览 / 主对话整理 / 当前页收藏）统一升级：收藏时优先获取分享链接并跳转至分享页自动完成收藏，无分享码时自动回退静默收藏；取消收藏仍静默处理',
-        '手机端阅读模式「双保险」：将阅读弹窗移出 Shadow DOM 彻底修复手机端划选隐藏失效，并将隐藏确认条固定在底部翻页栏上方；同时新增「点段隐藏」开关，手指轻点任意段落即可隐藏并本地缓存',
-      ],
-      fixed: [
-        '阅读模式「隐藏标签」与「纯净阅读版导出」新增屏蔽单个 * 斜体包裹符号（保留正文，不误伤独立 * 号），--- 分割线保持不变',
-        '「存档整理」展开角色卡片后不再保留「当前主对话」条目，专注管理历史存档',
-      ],
-    },
-    {
-      version: '1.9.2',
-      date: '2026-12-04',
-      added: [
-        '阅读模式扩展符号屏蔽：开启「隐藏标签」后自动去除 **、- **、``` 代码围栏行以及 <xxx>（含中文/数字）标签壳并保留正文，暂保留单 * 斜体与 --- 分割线',
-        '存档阅读与导出自动补全角色开场白（greeting）：支持在阅读模式首页置顶显示开场白气泡，原版与纯净版导出均默认拼在最开头',
-        '阅读模式新增「划选隐藏」并持久化缓存到本地：在任意消息气泡中选中文字即可隐藏当前这一条中的对应片段，顶部「已隐藏」按钮支持随时查看与单条/全部恢复',
-        '存档导出升级为双版本选择：支持「原版导出（无删减）」与「纯净阅读版（同步阅读模式屏蔽规则与划选隐藏结果）」',
-      ],
-      fixed: [],
-    },
-  ];
+  const SCRIPT_CHANGELOG = [];
   let diagLogs = [];
   let pageBridgeStatus = 'pending'; // pending | active | blocked
 
@@ -1493,6 +1472,11 @@
     archiveExportJob: null, // { roleId, roleName, label, pages, fetched, total, chars, stopAndSave, cancel }
     roleStatsMap: new Map(), // roleId -> { totalRounds, totalMessages, mainTotal, sessionCount, firstMetTs, checkedAt }
     roleRemarkMap: new Map(), // roleId -> 自定义备注名（全页面同步显示）
+    authorRemarkMap: new Map(), // authorId -> 自定义作者备注名（全页面同步显示）
+    authorOrigNameMap: new Map(), // authorId -> 本地记忆的历史真实作者名
+    roleOrigNameMap: new Map(), // roleId -> 本地记忆的历史真实角色名
+    cloudKnownNames: { authors: {}, characters: {}, updatedAt: '' },
+    cloudNamesSyncing: false,
     roleGreetingMap: new Map(), // roleId -> 角色开场白原文（greeting）
     previewHiddenMap: new Map(), // scopeKey -> Array<{ id, msgKey, msgLabel, text, createdAt }>
     roleStatsLoadingIds: new Set(),
@@ -1565,6 +1549,18 @@
       [...state.previewHiddenMap.entries()].filter(([, v]) => Array.isArray(v) && v.length > 0)
     );
     await storeSet(storageKey('pv_hidden_v1'), hiddenObj);
+    const authorRemObj = Object.fromEntries(
+      [...state.authorRemarkMap.entries()].filter(([, v]) => typeof v === 'string' && v.trim())
+    );
+    await storeSet(storageKey('author_remarks_v1'), authorRemObj);
+    const authorOrigObj = Object.fromEntries(
+      [...state.authorOrigNameMap.entries()].filter(([, v]) => typeof v === 'string' && v.trim())
+    );
+    await storeSet('cmh_author_orig_names_v1', authorOrigObj);
+    const roleOrigObj = Object.fromEntries(
+      [...state.roleOrigNameMap.entries()].filter(([, v]) => typeof v === 'string' && v.trim())
+    );
+    await storeSet('cmh_role_orig_names_v1', roleOrigObj);
   }
 
   async function loadCachedDataForAccount() {
@@ -1674,6 +1670,39 @@
       }
     } catch (_) {}
 
+    try {
+      const rawAuRem = await storeGet(storageKey('author_remarks_v1'), null);
+      const parsedAuRem = typeof rawAuRem === 'string' ? JSON.parse(rawAuRem) : rawAuRem;
+      state.authorRemarkMap.clear();
+      if (parsedAuRem && typeof parsedAuRem === 'object') {
+        for (const [k, v] of Object.entries(parsedAuRem)) {
+          if (k && typeof v === 'string' && v.trim()) state.authorRemarkMap.set(k, v.trim());
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const rawAuOrig = await storeGet('cmh_author_orig_names_v1', null);
+      const parsedAuOrig = typeof rawAuOrig === 'string' ? JSON.parse(rawAuOrig) : rawAuOrig;
+      if (parsedAuOrig && typeof parsedAuOrig === 'object') {
+        for (const [k, v] of Object.entries(parsedAuOrig)) {
+          if (k && typeof v === 'string' && v.trim()) state.authorOrigNameMap.set(k, v.trim());
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const rawRoOrig = await storeGet('cmh_role_orig_names_v1', null);
+      const parsedRoOrig = typeof rawRoOrig === 'string' ? JSON.parse(rawRoOrig) : rawRoOrig;
+      if (parsedRoOrig && typeof parsedRoOrig === 'object') {
+        for (const [k, v] of Object.entries(parsedRoOrig)) {
+          if (k && typeof v === 'string' && v.trim()) state.roleOrigNameMap.set(k, v.trim());
+        }
+      }
+    } catch (_) {}
+
+    restoreCloudKnownNamesCacheSync();
+    rememberOriginalNamesFromRoles(state.roles);
     renderAll();
   }
 
@@ -1871,6 +1900,7 @@
           }
           role.detailScanned = true;
           role.detailError = '';
+          rememberOriginalNamesFromRoles([role]);
           role.checkedAt = Date.now();
           return true;
         } catch (err) {
@@ -2416,6 +2446,74 @@
     return r.linkStatus === 'expired' && !isRoleRemovedOrDeleted(r);
   }
 
+  function isGenericAuthorName(name) {
+    const s = String(name || '').trim();
+    if (!s) return true;
+    return /^(mufyer[\w-]*|未知作者|未命名作者|匿名作者|默认作者|默认用户|作者|用户|unknown|anonymous|default)$/i.test(s);
+  }
+
+  function isGenericRoleName(name) {
+    const s = String(name || '').trim();
+    if (!s) return true;
+    return /^(已下架角色|已删除角色|角色不存在|未命名角色)$/.test(s);
+  }
+
+  function rememberOriginalNamesFromRoles(rolesList) {
+    let changed = false;
+    for (const r of rolesList || []) {
+      if (!r || !r.id) continue;
+      const rName = String(r.name || '').trim();
+      if (rName && !isGenericRoleName(rName) && !isRoleRemovedOrDeleted(r)) {
+        if (state.roleOrigNameMap.get(r.id) !== rName) {
+          state.roleOrigNameMap.set(r.id, rName);
+          changed = true;
+        }
+      }
+      const aId = String(r.authorId || '').trim();
+      const aName = String(r.authorName || '').trim();
+      if (aId && aName && !isGenericAuthorName(aName)) {
+        if (state.authorOrigNameMap.get(aId) !== aName) {
+          state.authorOrigNameMap.set(aId, aName);
+          changed = true;
+        }
+      }
+    }
+    if (changed) scheduleSaveCache();
+  }
+
+  function getAuthorRemark(authorId) {
+    const uid = String(authorId || '').trim();
+    return uid ? String(state.authorRemarkMap.get(uid) || '').trim() : '';
+  }
+
+  function getAuthorDisplayName(authorId, rawAuthorName = '') {
+    const uid = String(authorId || '').trim();
+    const raw = String(rawAuthorName || '').trim();
+    const localRemark = getAuthorRemark(uid);
+    const cloudName = uid ? String(state.cloudKnownNames?.authors?.[uid] || '').trim() : '';
+    const localOrig = uid ? String(state.authorOrigNameMap.get(uid) || '').trim() : '';
+
+    if (localRemark) {
+      if (raw && raw !== localRemark && !/^(未知作者|未命名作者)$/.test(raw)) {
+        return `${localRemark}（现：${raw}）`;
+      }
+      return localRemark;
+    }
+    if (cloudName) {
+      if (raw && raw !== cloudName && !/^(未知作者|未命名作者)$/.test(raw)) {
+        return `${cloudName}（现：${raw}）`;
+      }
+      return cloudName;
+    }
+    if (localOrig && isGenericAuthorName(raw)) {
+      if (raw && !/^(未知作者|未命名作者)$/.test(raw) && raw !== localOrig) {
+        return `${localOrig}（现：${raw}）`;
+      }
+      return localOrig;
+    }
+    return raw || (uid ? '未命名作者' : '未知作者');
+  }
+
   function getRoleRemark(roleOrId) {
     const id = typeof roleOrId === 'string' ? roleOrId : String(roleOrId?.id || '');
     return id ? String(state.roleRemarkMap.get(id) || '').trim() : '';
@@ -2425,33 +2523,309 @@
     if (!r) return '未命名角色';
     const remark = getRoleRemark(r.id);
     if (remark) return remark;
-    return String(r.name || '未命名角色');
+    const raw = String(r.name || '').trim();
+    const cloudName = String(state.cloudKnownNames?.characters?.[r.id] || '').trim();
+    const localOrig = String(state.roleOrigNameMap.get(r.id) || '').trim();
+
+    if (cloudName) {
+      if (isGenericRoleName(raw) || isRoleRemovedOrDeleted(r)) {
+        return cloudName === raw ? cloudName : `${cloudName}（已下架）`;
+      }
+      if (raw && raw !== cloudName) return `${cloudName}（现：${raw}）`;
+      return cloudName;
+    }
+    if (localOrig && (isGenericRoleName(raw) || isRoleRemovedOrDeleted(r)) && localOrig !== raw) {
+      return `${localOrig}（已下架）`;
+    }
+    return raw || '未命名角色';
   }
 
   function getRoleTitleTooltip(r) {
     if (!r) return '';
     const remark = getRoleRemark(r.id);
     const orig = String(r.name || '未命名角色');
-    return remark ? `${remark}（平台原名：${orig}）` : orig;
+    const disp = getRoleDisplayName(r);
+    if (remark) return `${remark}（平台原名：${orig}）`;
+    if (disp !== orig) return `${disp}（平台当前：${orig}）`;
+    return orig;
   }
 
-  async function editRoleRemark(role) {
+  function restoreCloudKnownNamesCacheSync() {
+    try {
+      const cached = JSON.parse(W.localStorage.getItem(CLOUD_KNOWN_NAMES_CACHE_KEY) || 'null');
+      if (cached && cached.data && typeof cached.data === 'object') {
+        state.cloudKnownNames = {
+          authors: cached.data.authors && typeof cached.data.authors === 'object' ? cached.data.authors : {},
+          characters: cached.data.characters && typeof cached.data.characters === 'object' ? cached.data.characters : {},
+          updatedAt: String(cached.data.updatedAt || ''),
+        };
+        return Number(cached.fetchedAt || 0);
+      }
+    } catch (_) {}
+    return 0;
+  }
+
+  function getMissingKnownNameTargets() {
+    const needAuthorIds = new Set();
+    const needRoleIds = new Set();
+
+    const checkAuthor = (uid, rawName) => {
+      const id = String(uid || '').trim();
+      if (!id) return;
+      if (!isGenericAuthorName(rawName)) return;
+      if (getAuthorRemark(id)) return;
+      if (state.cloudKnownNames?.authors?.[id]) return;
+      if (state.authorOrigNameMap.get(id)) return;
+      needAuthorIds.add(id);
+    };
+
+    for (const r of state.roles) {
+      if (!r || !r.id) continue;
+      checkAuthor(r.authorId, r.authorName);
+      if (isGenericRoleName(r.name) || isRoleRemovedOrDeleted(r)) {
+        if (!getRoleRemark(r.id) && !state.cloudKnownNames?.characters?.[r.id] && !state.roleOrigNameMap.get(r.id)) {
+          needRoleIds.add(r.id);
+        }
+      }
+    }
+    for (const g of state.orgAuthorGroups) {
+      if (g && g.authorId) checkAuthor(g.authorId, g.authorName);
+    }
+
+    return {
+      authorIds: [...needAuthorIds],
+      roleIds: [...needRoleIds],
+    };
+  }
+
+  async function loadCloudKnownNames(mode = 'auto') {
+    if (state.cloudNamesSyncing) return;
+    const isManual = mode === 'light' || mode === true;
+    const cachedAt = restoreCloudKnownNamesCacheSync();
+    const missingBefore = getMissingKnownNameTargets();
+
+    if (!isManual) {
+      // 自动模式：优先读本地缓存，12 小时内不请求云端；若所有改名作者和下架角色均已有备注/原名也不请求云端
+      if (cachedAt && (Date.now() - cachedAt < CLOUD_KNOWN_NAMES_TTL_MS)) {
+        if (uiReady) renderAll();
+        return;
+      }
+      if (state.roles.length > 0 && !missingBefore.authorIds.length && !missingBefore.roleIds.length) {
+        return;
+      }
+    } else {
+      // 手动轻量同步：先本地核对，如果全都有备注或原名直接提示无需同步（0 次云端请求）
+      if (!missingBefore.authorIds.length && !missingBefore.roleIds.length) {
+        const msg = '当前所有改名作者与已下架角色均已有备注/原名，无需同步云端';
+        setStatus(msg, 'ok');
+        showToast(msg, 'ok');
+        return;
+      }
+    }
+
+    state.cloudNamesSyncing = true;
+    if (isManual) {
+      setStatus(`正在轻量同步云端原名库（待匹配 ${missingBefore.authorIds.length} 位作者 / ${missingBefore.roleIds.length} 个下架角色）...`);
+      renderAll();
+    }
+
+    try {
+      const text = await fetchRemoteUpdateText(`${CLOUD_KNOWN_NAMES_URL}?t=${Date.now()}`);
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object') {
+        state.cloudKnownNames = {
+          authors: parsed.authors && typeof parsed.authors === 'object' ? parsed.authors : {},
+          characters: parsed.characters && typeof parsed.characters === 'object' ? parsed.characters : {},
+          updatedAt: String(parsed.updatedAt || ''),
+        };
+        try {
+          W.localStorage.setItem(CLOUD_KNOWN_NAMES_CACHE_KEY, JSON.stringify({
+            fetchedAt: Date.now(),
+            data: state.cloudKnownNames,
+          }));
+        } catch (_) {}
+
+        const aCnt = Object.keys(state.cloudKnownNames.authors).length;
+        const cCnt = Object.keys(state.cloudKnownNames.characters).length;
+        const matchedAuthors = missingBefore.authorIds.filter((uid) => Boolean(state.cloudKnownNames.authors[uid])).length;
+        const matchedRoles = missingBefore.roleIds.filter((rid) => Boolean(state.cloudKnownNames.characters[rid])).length;
+
+        addDiagLog('info', `已同步云端原名库`, `库内作者 ${aCnt} 条 / 角色 ${cCnt} 条 · 新匹配作者 ${matchedAuthors} / 角色 ${matchedRoles}`);
+        if (isManual) {
+          const tip = (matchedAuthors || matchedRoles)
+            ? `云端同步完成：新恢复 ${matchedAuthors} 位作者、${matchedRoles} 个已下架角色（已缓存本地）`
+            : `云端原名库已同步缓存（共收录作者 ${aCnt} 条、角色 ${cCnt} 条），当前待匹配项暂未收录`;
+          setStatus(tip, 'ok');
+          showToast(tip, 'ok');
+        }
+      }
+    } catch (err) {
+      addDiagLog('warn', '读取云端原名库失败（不影响本地使用）', err?.message || String(err));
+      if (isManual) {
+        const msg = `同步云端原名库失败：${err?.message || err}`;
+        setStatus(msg, 'warn');
+        showToast(msg, 'warn');
+      }
+    } finally {
+      state.cloudNamesSyncing = false;
+      if (uiReady) renderAll();
+    }
+  }
+
+  function submitKnownNameToWorker({ type, id, originalName, currentName }) {
+    const payloadStr = JSON.stringify({ type, id, originalName, currentName });
+    return new Promise((resolve, reject) => {
+      const gmXhr = (typeof GM !== 'undefined' && typeof GM.xmlHttpRequest === 'function')
+        ? GM.xmlHttpRequest
+        : (typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : null);
+
+      if (gmXhr) {
+        try {
+          gmXhr({
+            method: 'POST',
+            url: NAME_SUBMIT_WORKER_URL,
+            timeout: 15000,
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            data: payloadStr,
+            onload: (res) => {
+              let data = null;
+              try { data = JSON.parse(res.responseText || '{}'); } catch (_) {}
+              if (res.status >= 200 && res.status < 300 && data?.ok) resolve(data);
+              else reject(new Error(data?.error || `HTTP ${res.status}`));
+            },
+            onerror: () => reject(new Error('网络请求失败')),
+            ontimeout: () => reject(new Error('提交超时')),
+          });
+          return;
+        } catch (_) {}
+      }
+
+      rawFetch(NAME_SUBMIT_WORKER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: payloadStr,
+        credentials: 'omit',
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data?.ok) resolve(data);
+          else reject(new Error(data?.error || `HTTP ${res.status}`));
+        })
+        .catch(reject);
+    });
+  }
+
+  function openRemarkEditModal({ type, id, currentName, currentRemark, onSaved }) {
+    if (!id) return;
+    const isAuthor = type === 'author';
+    const portal = ensurePreviewPortal();
+    portal.querySelector('.cmh-pvp-mask.remark-edit-mask')?.remove();
+
+    const mask = document.createElement('div');
+    mask.className = 'cmh-pvp-mask remark-edit-mask';
+    mask.style.zIndex = '2147483647';
+    mask.innerHTML = `
+      <div class="cmh-pvp-dialog">
+        <div class="cmh-pvp-head">
+          <span>${isAuthor ? '设置作者备注 / 共享原名' : '设置角色备注 / 共享原名'}</span>
+          <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
+        </div>
+        <div style="font-size:11px;color:#677A8F;background:rgba(255,255,255,0.78);padding:7px 10px;border-radius:10px;border:1px solid rgba(203,216,232,0.55);line-height:1.55;">
+          <div>${isAuthor ? '作者 UID' : '角色 ID'}：<code>${escHtml(id)}</code></div>
+          <div>当前平台显示：<b>${escHtml(currentName || '未知')}</b></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <label style="font-size:11.5px;font-weight:750;color:#3E3431;">备注名 / 平台原名（留空则清除本地备注）：</label>
+          <input type="text" class="cmh-pvp-input" id="rm-input" placeholder="${isAuthor ? '输入该作者的原名或备注...' : '输入该角色的原名或备注...'}" value="${escHtml(currentRemark || '')}">
+        </div>
+        <label style="display:flex;align-items:flex-start;gap:7px;padding:8px 10px;border-radius:11px;background:rgba(237,243,250,0.8);border:1px solid rgba(186,208,234,0.75);font-size:11px;color:#446488;line-height:1.5;cursor:pointer;">
+          <input type="checkbox" id="rm-share-chk" style="margin-top:2px;accent-color:#7EA5D5;" checked>
+          <span><b>同时投稿共享到公共原名库（GitHub 审核）</b><br><span style="color:#6B7F96;">仅上传上方 ID 与填写的原名，不含任何个人账号或聊天隐私。若填写的是私人备注请取消勾选。</span></span>
+        </label>
+        <div style="display:flex;justify-content:flex-end;gap:7px;margin-top:2px;">
+          <button type="button" class="cmh-pvp-btn" data-close>取消</button>
+          <button type="button" class="cmh-pvp-btn primary" id="rm-save-btn">保存并应用</button>
+        </div>
+      </div>
+    `;
+    portal.appendChild(mask);
+
+    const inputEl = mask.querySelector('#rm-input');
+    const shareChk = mask.querySelector('#rm-share-chk');
+    const saveBtn = mask.querySelector('#rm-save-btn');
+    setTimeout(() => { inputEl?.focus(); inputEl?.select(); }, 30);
+
+    mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
+    mask.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => mask.remove(); });
+
+    const doSave = async () => {
+      const nextVal = String(inputEl.value || '').trim();
+      const shouldShare = Boolean(shareChk.checked && nextVal);
+      saveBtn.disabled = true;
+      saveBtn.textContent = shouldShare ? '保存并投稿中...' : '保存中...';
+
+      if (isAuthor) {
+        if (nextVal) state.authorRemarkMap.set(id, nextVal);
+        else state.authorRemarkMap.delete(id);
+      } else {
+        if (nextVal) state.roleRemarkMap.set(id, nextVal);
+        else state.roleRemarkMap.delete(id);
+      }
+      await saveCacheNow();
+
+      let shareMsg = '';
+      if (shouldShare) {
+        try {
+          await submitKnownNameToWorker({
+            type: isAuthor ? 'author' : 'character',
+            id,
+            originalName: nextVal,
+            currentName: String(currentName || ''),
+          });
+          shareMsg = '，已投稿至共享原名库待审核';
+          addDiagLog('info', `共享原名投稿成功 (${type})`, `${id} -> ${nextVal}`);
+        } catch (err) {
+          shareMsg = `（本地已生效，云端投稿失败：${err?.message || err}）`;
+          addDiagLog('warn', `共享原名投稿失败 (${type})`, err?.message || String(err));
+        }
+      }
+
+      mask.remove();
+      const tip = nextVal
+        ? `已备注为「${nextVal}」（全页面同步）${shareMsg}`
+        : `已清除本地${isAuthor ? '作者' : '角色'}备注`;
+      setStatus(tip, 'ok');
+      showToast(tip, 'ok');
+      if (onSaved) onSaved(nextVal);
+      renderAll();
+    };
+
+    saveBtn.onclick = () => void doSave();
+    inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') void doSave(); });
+  }
+
+  function editRoleRemark(role) {
     if (!role || !role.id) return;
-    const cur = getRoleRemark(role.id);
-    const orig = String(role.name || '未命名角色');
-    const input = W.prompt(
-      `为「${orig}」设置自定义备注名（留空则恢复原名）：\n设置后将在角色总览、存档查询、主对话整理、收藏整理与导出中全局同步显示。`,
-      cur
-    );
-    if (input === null) return;
-    const next = input.trim();
-    if (next) state.roleRemarkMap.set(role.id, next);
-    else state.roleRemarkMap.delete(role.id);
-    await saveCacheNow();
-    const tip = next ? `已备注为「${next}」（全页面同步）` : '已清除自定义备注';
-    setStatus(tip, 'ok');
-    showToast(tip, 'ok');
-    renderAll();
+    openRemarkEditModal({
+      type: 'character',
+      id: role.id,
+      currentName: role.name || '未命名角色',
+      currentRemark: getRoleRemark(role.id),
+    });
+  }
+
+  function editAuthorRemark(authorId, currentAuthorName = '') {
+    const uid = String(authorId || '').trim();
+    if (!uid) {
+      showToast('该作者缺少 UID，无法全局备注', 'warn');
+      return;
+    }
+    openRemarkEditModal({
+      type: 'author',
+      id: uid,
+      currentName: currentAuthorName || '未知作者',
+      currentRemark: getAuthorRemark(uid),
+    });
   }
 
   // 主对话柔和提醒阈值（900 条 = 450 轮起以暖黄色胶囊安静提醒，不再弹顶部红条）
@@ -4615,8 +4989,9 @@
   }
 
   function getChatOrganizerRoles(applyAllFilters = true) {
+    if (state.chatScopeFilter === 'public') state.chatScopeFilter = 'all';
+    if (state.chatStatusFilter === 'has-msg') state.chatStatusFilter = 'all';
     const base = state.roles.filter((r) => {
-      if (state.chatScopeFilter === 'public') return !isRoleInvalid(r) && r.visibility === '公开';
       if (state.chatScopeFilter === 'link-only') return !isRoleInvalid(r) && r.visibility === '仅链接';
       if (state.chatScopeFilter === 'removed') return isRoleRemovedOrDeleted(r);
       return true;
@@ -4625,10 +5000,10 @@
 
     const filtered = base.filter((r) => {
       const m = state.chatMetaMap.get(r.id);
-      if (state.chatStatusFilter === 'has-msg') {
-        if (!m || m.error || !(m.total > 0)) return false;
+      if (state.chatStatusFilter === 'attention') {
+        if (!m || m.error || !(Math.floor(m.total / 2) > 450)) return false;
       } else if (state.chatStatusFilter === 'no-msg') {
-        if (!m || m.error || m.total !== 0) return false;
+        if (isRoleInvalid(r) || !m || m.error || m.total !== 0) return false;
       } else if (state.chatStatusFilter === 'unchecked') {
         if (m && !m.error) return false;
       }
@@ -4728,7 +5103,7 @@
       let cooldownUntil = 0;
       let lastRender = 0;
       const total = targets.length;
-      const scopeLabel = state.chatScopeFilter === 'public' ? '公开卡片' : state.chatScopeFilter === 'link-only' ? '仅链接' : state.chatScopeFilter === 'removed' ? '已下架' : '全部角色';
+      const scopeLabel = state.chatScopeFilter === 'link-only' ? '仅链接' : state.chatScopeFilter === 'removed' ? '已下架' : '全部角色';
 
       const worker = async () => {
         while (!state.chatStopRequested && cursor < total) {
@@ -5908,7 +6283,7 @@
     const textTerms = tokens.filter((t) => !t.startsWith('#') && !t.startsWith('-#'));
     if (!textTerms.length) return true;
 
-    const hay = `${getRoleRemark(role.id)} ${role.name} ${role.authorName} ${role.authorId} ${role.id} ${tagsLower.join(' ')} ${getStatusLabel(role)} ${role.visibility}`.toLocaleLowerCase('zh-CN');
+    const hay = `${getRoleDisplayName(role)} ${getRoleRemark(role.id)} ${role.name} ${getAuthorDisplayName(role.authorId, role.authorName)} ${role.authorName} ${role.authorId} ${role.id} ${tagsLower.join(' ')} ${getStatusLabel(role)} ${role.visibility}`.toLocaleLowerCase('zh-CN');
     return textTerms.every((term) => hay.includes(term));
   }
 
@@ -5977,7 +6352,7 @@
       const cells = [
         idx + 1,
         getRoleDisplayName(r),
-        r.authorName || (r.authorId ? `作者(${r.authorId.slice(0, 8)})` : '未知作者'),
+        getAuthorDisplayName(r.authorId, r.authorName),
         r.authorId || '',
         getStatusLabel(r),
         r.visibility || '未知',
@@ -6090,7 +6465,7 @@ tr:nth-child(even) td{background:#f8fbff;}
           totalRows++;
           const roleUrl = getShareUrl(r) || getRoleUrl(r);
           const sessUrl = getSessionUrl(r);
-          const authorDisp = r.authorName || (r.authorId ? `作者(${r.authorId.slice(0, 8)})` : '未知作者');
+          const authorDisp = getAuthorDisplayName(r.authorId, r.authorName);
           trs.push(`<tr>
             <td style="mso-number-format:'\\@';">${escHtml(grp.folderName)}</td>
             <td style="mso-number-format:'\\@';">${escHtml(authorDisp)}</td>
@@ -7582,7 +7957,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ['侧边悬浮条', '拖动至屏幕左右边缘自动贴边，点击可展开或收起面板。'],
           ['角色总览×一键SayHi', '扫描全部卡片状态，支持标签搜索、分类筛选、收藏未聊静默打招呼及有效/失效归档。'],
           ['当前页收藏', '查看当前网页角色，支持只看未收藏、按作者分组及批量一键收藏。'],
-          ['收藏整理', '按作者查询、按UID查询、按角色或标签查询、排查未归夹角色与收藏夹管理。'],
+          ['收藏整理', '按作者查询（支持备注作者与共享原名）、按UID查询、按角色或标签查询、排查未归夹角色与收藏夹管理。'],
           ['主对话整理', '专注检测各角色当前窗口正在进行的主对话，支持预览、双版本导出、星星收藏与无记录排查。'],
           ['存档整理', '专注检测角色已有历史存档，提供官方载入、阅读模式编辑、改名、删除、双版本导出与跨档轮数参考。'],
           ['翻页小工具', '一键召唤常驻半透明悬浮翻页条，支持「连翻」自动上滑加载长对话、「回顶」与「回底」。'],
@@ -9419,24 +9794,27 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     }
 
     if (state.view === 'chat') {
+      if (state.chatScopeFilter === 'public') state.chatScopeFilter = 'all';
+      if (state.chatStatusFilter === 'has-msg') state.chatStatusFilter = 'all';
       const scopeRoles = getChatOrganizerRoles(false);
       const checkedCount = scopeRoles.filter((r) => {
         const m = state.chatMetaMap.get(r.id);
         return m && !m.error;
       }).length;
-      const hasMsgCount = scopeRoles.filter((r) => {
+      const attentionCount = scopeRoles.filter((r) => {
         const m = state.chatMetaMap.get(r.id);
-        return m && !m.error && m.total > 0;
+        return m && !m.error && Math.floor(m.total / 2) > 450;
       }).length;
       const noMsgCount = scopeRoles.filter((r) => {
         const m = state.chatMetaMap.get(r.id);
-        return m && !m.error && m.total === 0;
+        return !isRoleInvalid(r) && m && !m.error && m.total === 0;
       }).length;
       const uncheckedCount = Math.max(0, scopeRoles.length - checkedCount);
       const shownNow = getChatOrganizerRoles(true);
       const greetableNow = shownNow.filter((r) => !isRoleInvalid(r));
       const selGreetN = greetableNow.filter((r) => state.chatSelectedIds.has(r.id)).length;
       const showGreetBox = state.chatStatusFilter === 'no-msg';
+      const showAttentionNotice = state.chatStatusFilter === 'attention';
       const job = state.archiveExportJob;
 
       controlsEl.innerHTML = `
@@ -9450,8 +9828,8 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             </div>
           </div>
         ` : `
-          <div class="cmh-tip-text" style="background:rgba(255,255,255,0.68);padding:6px 9px;border-radius:10px;border:1px solid rgba(255,255,255,0.9);">
-            专注检测各角色<b>当前窗口正在进行的主对话</b>（不含历史存档），可直接预览与导出。超过 <b>450 轮</b>将以暖黄色温和提示：不存档可继续在原窗口聊，若存档后再载入疑似会触发 500 轮限制导致早期记忆截断，建议先通过本页导出保存到本地。
+          <div class="cmh-tip-text" style="background:rgba(255,255,255,0.68);padding:5px 9px;border-radius:10px;border:1px solid rgba(255,255,255,0.9);">
+            检测各角色当前正在进行的主对话，可直接预览与导出。
           </div>
         `}
 
@@ -9468,9 +9846,8 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           </div>
         ` : ''}
 
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
+        <div class="cmh-sub-pills">
           <button type="button" class="cmh-sub-pill ${state.chatScopeFilter === 'all' ? 'active' : ''}" data-chat-scope="all">全部</button>
-          <button type="button" class="cmh-sub-pill ${state.chatScopeFilter === 'public' ? 'active' : ''}" data-chat-scope="public">公开卡片</button>
           <button type="button" class="cmh-sub-pill ${state.chatScopeFilter === 'link-only' ? 'active' : ''}" data-chat-scope="link-only">仅链接</button>
           <button type="button" class="cmh-sub-pill ${state.chatScopeFilter === 'removed' ? 'active' : ''}" data-chat-scope="removed">已下架</button>
         </div>
@@ -9488,14 +9865,22 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
 
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
           <button type="button" class="cmh-sub-pill ${state.chatStatusFilter === 'all' ? 'active' : ''}" data-chat-st="all">全部 (${scopeRoles.length})</button>
-          <button type="button" class="cmh-sub-pill ${state.chatStatusFilter === 'has-msg' ? 'active' : ''}" data-chat-st="has-msg">有记录 (${hasMsgCount})</button>
+          <button type="button" class="cmh-sub-pill ${state.chatStatusFilter === 'attention' ? 'active' : ''}" data-chat-st="attention">需要关注 (${attentionCount})</button>
           <button type="button" class="cmh-sub-pill ${state.chatStatusFilter === 'no-msg' ? 'active' : ''}" data-chat-st="no-msg">无记录 (${noMsgCount})</button>
           <button type="button" class="cmh-sub-pill ${state.chatStatusFilter === 'unchecked' ? 'active' : ''}" data-chat-st="unchecked">未检测 (${uncheckedCount})</button>
         </div>
 
+        ${showAttentionNotice ? `
+          <div class="cmh-soft-box" style="background:rgba(253,236,239,0.92);border-color:rgba(226,152,165,0.75);">
+            <div class="cmh-tip-text" style="color:#A83B4E;font-weight:650;">
+              超过 450 轮会标记提示：通过角色对话页面存档后再载入记录疑似会导致早期对话丢失，若有开新档需求，建议先通过本页导出保存到本地再开启新对话。
+            </div>
+          </div>
+        ` : ''}
+
         ${showGreetBox ? `
           <div class="cmh-soft-box">
-            <div class="cmh-tip-text">此处为检测到实际 0 条消息的角色（含记录已清空的会话），有效角色可直接补发打招呼（${MUMU_MODEL.name}）。</div>
+            <div class="cmh-tip-text">此处仅显示当前有效且实际 0 条消息的角色（已排除链接失效与已下架），可直接补发打招呼（${MUMU_MODEL.name}）。</div>
             <div class="cmh-inline-row">
               <input type="text" class="cmh-input" id="chat-greet-msg" placeholder="默认发送 hi" value="${escHtml(state.silentMessage)}" style="flex:1;min-width:100px;">
               <button type="button" class="cmh-btn" id="chat-sel-all" style="padding:5px 9px;font-size:11px;">
@@ -9762,7 +10147,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 <span class="cmh-menu-badge">${state.orgFolders.length || '整理'}</span>
               </div>
               <div class="cmh-tile-title">收藏整理</div>
-              <div class="cmh-tile-desc">按作者/UID/标签归夹与收藏夹管理</div>
+              <div class="cmh-tile-desc">按作者/UID/标签归夹、支持备注作者与夹管理</div>
             </button>
 
             <button type="button" class="cmh-menu-tile" data-go="chat">
@@ -9812,6 +10197,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             }
           </div>
           <div style="display:flex;gap:5px;flex:0 0 auto;">
+            <button type="button" class="cmh-btn" id="cmh-home-sync-names" style="padding:4px 9px;font-size:11px;" ${state.cloudNamesSyncing ? 'disabled' : ''} title="轻量同步云端共享原名库并缓存本地；若所有改名作者与下架角色均已有备注则不请求云端">${state.cloudNamesSyncing ? '同步中...' : '同步原名'}</button>
             ${state.updateAvailable ? `<button type="button" class="cmh-btn warn" id="cmh-home-install-update" style="padding:4px 10px;font-size:11px;">立即更新</button>` : ''}
             <button type="button" class="cmh-btn" id="cmh-home-check-update" style="padding:4px 10px;font-size:11px;" ${state.updateChecking ? 'disabled' : ''}>${ico('refresh')}<span>检查更新</span></button>
           </div>
@@ -9829,6 +10215,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     listEl.querySelector('#cmh-home-toggle-scroll-dock')?.addEventListener('click', () => {
       setScrollDockVisible(!state.scrollDockVisible);
     });
+    listEl.querySelector('#cmh-home-sync-names')?.addEventListener('click', () => void loadCloudKnownNames('light'));
     listEl.querySelector('#cmh-home-check-update')?.addEventListener('click', () => void checkForScriptUpdate(true));
     listEl.querySelector('#cmh-home-install-update')?.addEventListener('click', openScriptUpdateInstall);
   }
@@ -9934,7 +10321,8 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             <button type="button" class="cmh-btn primary flex1" id="org-scan-authors" ${state.orgBusy ? 'disabled' : ''}>
               ${state.orgBusy ? '处理中...' : `${ico('refresh')}<span>扫描作者列表</span>`}
             </button>
-            <button type="button" class="cmh-btn" id="org-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新收藏夹</button>
+            <button type="button" class="cmh-btn" id="org-sync-cloud-names" ${state.orgBusy || state.cloudNamesSyncing ? 'disabled' : ''} title="轻量同步云端共享原名库（已有备注/原名则跳过，不重复请求）">${state.cloudNamesSyncing ? '同步中...' : '同步原名'}</button>
+            <button type="button" class="cmh-btn" id="org-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新夹</button>
           </div>
         </div>
 
@@ -9946,8 +10334,9 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           ${selectedGroup ? `
             <div class="cmh-soft-box" style="padding:7px 9px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                <span style="font-size:12px;font-weight:700;color:#3E3431;">${escHtml(selectedGroup.authorName)}</span>
-                <div style="display:flex;gap:4px;">
+                <span style="font-size:12px;font-weight:700;color:#3E3431;">${escHtml(getAuthorDisplayName(selectedGroup.authorId, selectedGroup.authorName))}</span>
+                <div style="display:flex;gap:4px;align-items:center;">
+                  ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-edit-author-remark" title="给该作者设置全局备注，可选共享原名至云端原名库">${ico('edit')}<span>改备注</span></button>` : ''}
                   ${selectedGroup.authorId ? `<button type="button" class="cmh-uid-btn" id="org-copy-uid" title="点击复制完整 UID 并跳转按UID查询：${escHtml(selectedGroup.authorId)}">UID:${escHtml(selectedGroup.authorId.slice(0, 8))}</button>` : ''}
                 </div>
               </div>
@@ -9984,14 +10373,16 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
 
       const updateAuthorOptions = () => {
         const q = String(state.orgAuthorSearch || '').trim().toLocaleLowerCase('zh-CN');
-        const filteredGroups = state.orgAuthorGroups.filter((g) =>
-          !q || `${g.authorName} ${g.authorId}`.toLocaleLowerCase('zh-CN').includes(q)
-        );
+        const filteredGroups = state.orgAuthorGroups.filter((g) => {
+          const disp = getAuthorDisplayName(g.authorId, g.authorName);
+          return !q || `${disp} ${g.authorName} ${g.authorId}`.toLocaleLowerCase('zh-CN').includes(q);
+        });
         authorSelectEl.innerHTML = `
           <option value="">${state.orgAuthorGroups.length ? `-- 请选择作者（匹配 ${filteredGroups.length} 位）--` : '（请先点击上方扫描作者列表）'}</option>
           ${filteredGroups.map((g) => {
-            const uidTag = g.authorId ? (g.isDupName ? `同名·UID:${g.authorId.slice(0, 8)}` : `UID:${g.authorId.slice(0, 8)}`) : '无UID';
-            return `<option value="${escHtml(g.key)}" ${g.key === state.orgSelectedAuthorKey ? 'selected' : ''}>${escHtml(g.authorName)} [${uidTag}]（${g.chars.length} 张）</option>`;
+            const disp = getAuthorDisplayName(g.authorId, g.authorName);
+            const uidTag = g.authorId ? `UID:${g.authorId.slice(0, 8)}` : '无UID';
+            return `<option value="${escHtml(g.key)}" ${g.key === state.orgSelectedAuthorKey ? 'selected' : ''}>${escHtml(disp)} [${uidTag}]（${g.chars.length} 张）</option>`;
           }).join('')}
         `;
       };
@@ -10018,6 +10409,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         showToast('范围已切换，请重新点击「扫描作者列表」生效', 'ok');
       };
       listEl.querySelector('#org-scan-authors').onclick = scanAuthorsForOrganize;
+      listEl.querySelector('#org-sync-cloud-names')?.addEventListener('click', () => void loadCloudKnownNames('light'));
       listEl.querySelector('#org-refresh-folders').onclick = async () => {
         await refreshOrgFolders(false);
         updateFolderOptions();
@@ -10036,6 +10428,9 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         renderMainList();
       };
 
+      listEl.querySelector('#org-edit-author-remark')?.addEventListener('click', () => {
+        if (selectedGroup?.authorId) editAuthorRemark(selectedGroup.authorId, selectedGroup.authorName);
+      });
       listEl.querySelector('#org-copy-uid')?.addEventListener('click', () => {
         if (selectedGroup?.authorId) jumpToAuthorUidLookup(selectedGroup.authorId);
       });
@@ -10229,7 +10624,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                 <div style="flex:1;min-width:0;cursor:pointer;" data-single-toggle="${escHtml(c.id)}">
                   <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(getRoleTitleTooltip(c))}">${escHtml(getRoleDisplayName(c))}</div>
                   <div style="font-size:10px;color:#96908E;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
-                    <span>✍️ ${escHtml(c.authorName || (c.authorId ? '未命名作者' : '未知作者'))}</span>
+                    <span>✍️ ${escHtml(getAuthorDisplayName(c.authorId, c.authorName))}</span>
                     ${c.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(c.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(c.authorId)}">UID:${escHtml(c.authorId.slice(0, 6))}</button>` : ''}
                   </div>
                 </div>
@@ -10389,7 +10784,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                   <div style="flex:1;min-width:0;cursor:pointer;" data-orphan-toggle="${escHtml(c.id)}">
                     <div style="font-weight:700;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(getRoleTitleTooltip(c))}">${escHtml(getRoleDisplayName(c))}</div>
                     <div style="font-size:10px;color:#96908E;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
-                      <span>✍️ ${escHtml(c.authorName || (c.authorId ? '未命名作者' : '未知作者'))}</span>
+                      <span>✍️ ${escHtml(getAuthorDisplayName(c.authorId, c.authorName))}</span>
                       ${c.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(c.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(c.authorId)}">UID:${escHtml(c.authorId.slice(0, 6))}</button>` : ''}
                     </div>
                   </div>
@@ -10572,7 +10967,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             <button type="button" class="cmh-star ${r.isFav ? 'fav' : ''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav ? '取消收藏' : '收藏（优先跳转分享页，不加夹）'}">${r.isFav ? '★' : '☆'}</button>
           </div>
           <div class="cmh-meta">
-            <span>✍️ ${escHtml(r.authorName || (r.authorId ? '未命名作者' : '未知作者'))}</span>
+            <span>✍️ ${escHtml(getAuthorDisplayName(r.authorId, r.authorName))}</span>
             ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转查卡：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
             ${!isPageItem ? `<span class="cmh-pill ${statusCls}">${escHtml(getStatusLabel(r))}</span>` : ''}
             ${remark ? `<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>` : ''}
@@ -10646,8 +11041,8 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           chatBadge = '<span class="cmh-pill unchatted">0 轮 · 无记录</span>';
         } else {
           const rds = Math.floor(m.total / 2);
-          if (m.total >= CAPACITY_WARN_MSGS) {
-            chatBadge = `<button type="button" class="cmh-pill expired" style="border:1px solid rgba(224,186,120,0.65);cursor:pointer;" data-chat-exp="${escHtml(r.id)}" title="当前主对话已超过 450 轮。不存档可在原窗口继续聊，若存档后再载入疑似会触发 500 轮限制导致早期记忆截断，建议先点击导出到本地留存一份。">${rds} 轮 · 建议备份</button>`;
+          if (rds > 450) {
+            chatBadge = `<button type="button" class="cmh-pill expired" style="border:1px solid rgba(224,186,120,0.65);cursor:pointer;" data-chat-exp="${escHtml(r.id)}" title="超过 450 轮（当前约 ${rds} 轮）：通过角色对话页面存档后再载入疑似会导致早期对话丢失，点击可直接导出到本地备份。">${rds} 轮</button>`;
           } else {
             const lbl = rds > 0 ? `${rds} 轮` : `不足1轮 (${m.total}条)`;
             chatBadge = `<span class="cmh-pill active" title="一来一回计 1 轮 · 当前会话共 ${m.total} 条消息">${lbl}</span>`;
@@ -10668,7 +11063,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
               <button type="button" class="cmh-star ${r.isFav ? 'fav' : ''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav ? '取消收藏' : '收藏（优先跳转分享页，不加夹）'}">${r.isFav ? '★' : '☆'}</button>
             </div>
             <div class="cmh-meta">
-              <span>✍️ ${escHtml(r.authorName || (r.authorId ? '未命名作者' : '未知作者'))}</span>
+              <span>✍️ ${escHtml(getAuthorDisplayName(r.authorId, r.authorName))}</span>
               ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
               ${isRemoved ? `<span class="cmh-pill deleted">已下架/已删</span>` : (isExpired ? `<span class="cmh-pill expired">链接失效</span>` : (r.visibility && r.visibility !== '未知' ? `<span class="cmh-pill ${visCls}">${escHtml(r.visibility)}</span>` : ''))}
               ${remark ? `<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>` : ''}
@@ -10808,6 +11203,23 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         } else if (cached?.error) {
           expandedHtml = `<div class="cmh-arch-list"><div style="font-size:11px;color:#C25567;padding:4px 2px;">读取失败：${escHtml(cached.error)}</div></div>`;
         } else if (isList) {
+          const mainSid = realSessionId(r.lastSessionId) || realSessionId(state.chatMetaMap.get(id)?.sessionId);
+          const mainMsgs = getRoleMainSessionTotal(r);
+          const mainHint = mainMsgs > 0 ? `进行中 · 约${Math.floor(mainMsgs / 2)}轮` : '进行中的对话';
+          const mainRow = mainSid ? `
+            <div class="cmh-arch-item main-sess">
+              <div class="cmh-arch-top">
+                <div class="cmh-arch-name">当前主对话</div>
+                <div class="cmh-arch-time">${mainHint}</div>
+              </div>
+              <div class="cmh-arch-ops">
+                <a class="cmh-jump-link" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener">${ico('link')}<span>跳转</span></a>
+                <button type="button" class="cmh-jump-link secondary" data-arch-pv-main="${escHtml(id)}" title="预览当前主对话内容">${ico('eye')}<span>预览</span></button>
+                <button type="button" class="cmh-jump-link secondary" data-arch-exp-main="${escHtml(id)}" ${jobBusy ? 'disabled' : ''}>${ico('download')}<span>导出</span></button>
+              </div>
+            </div>
+          ` : '';
+
           const archRows = cached.length
             ? cached.map((a, idx) => {
                 const tCnt = Number(a.__resolvedTotal || 0);
@@ -10835,7 +11247,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
               }).join('')
             : `<div style="font-size:11px;color:#96908E;padding:4px 2px;">该角色暂无历史存档（如需查看或导出正在进行的主对话，请前往「主对话整理」）</div>`;
 
-          expandedHtml = `<div class="cmh-arch-list">${archRows}</div>`;
+          expandedHtml = `<div class="cmh-arch-list">${mainRow}${archRows}</div>`;
         }
       }
 
@@ -10848,7 +11260,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
               ${badge}
             </div>
             <div class="cmh-meta">
-              <span>✍️ ${escHtml(r.authorName || (r.authorId ? '未命名作者' : '未知作者'))}</span>
+              <span>✍️ ${escHtml(getAuthorDisplayName(r.authorId, r.authorName))}</span>
               ${r.authorId ? `<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0, 6))}</button>` : ''}
               ${isRemoved ? `<span class="cmh-pill deleted">已下架/已删</span>` : (isExpired ? `<span class="cmh-pill expired">链接失效</span>` : '')}
               ${remark ? `<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>` : ''}
@@ -10899,6 +11311,18 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         const role = state.roles.find((x) => x.id === btn.dataset.archLoadRole);
         const idx = Number(btn.dataset.archLoadIdx);
         if (role) void loadArchiveAndOpen(role, idx);
+      };
+    });
+    listEl.querySelectorAll('[data-arch-pv-main]').forEach((btn) => {
+      btn.onclick = () => {
+        const role = state.roles.find((x) => x.id === btn.dataset.archPvMain);
+        if (role) void openArchivePreviewModal(role, null, -1);
+      };
+    });
+    listEl.querySelectorAll('[data-arch-exp-main]').forEach((btn) => {
+      btn.onclick = () => {
+        const role = state.roles.find((x) => x.id === btn.dataset.archExpMain);
+        if (role) openArchiveExportChoiceModal(role, null, -1);
       };
     });
     listEl.querySelectorAll('[data-arch-pv-role]').forEach((btn) => {
@@ -11780,6 +12204,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     });
     renderAll();
     setTimeout(() => { void checkForScriptUpdate(false); }, 3000);
+    setTimeout(() => { void loadCloudKnownNames('auto'); }, 1500);
   }
 
   if (document.readyState === 'loading') {
