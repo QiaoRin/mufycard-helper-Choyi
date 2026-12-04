@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.9.8
+// @version      1.9.9
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色标签归夹与收藏夹整理、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV198';
+  const HOOK_FLAG = '__cmhNetworkHookedV199';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.9.8';
+    : '1.9.9';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -84,6 +84,15 @@
   const DIAG_LOG_MAX = 80;
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
+    {
+      version: '1.9.9',
+      date: '2026-12-04',
+      added: [],
+      fixed: [
+        '按作者页面及其他归夹入口新建收藏夹时，默认名称优先使用当前备注或原名',
+        '移除按作者查询页面的「仅显示未归入收藏夹的角色」勾选项',
+      ],
+    },
     {
       version: '1.9.8',
       date: '2026-12-04',
@@ -1436,7 +1445,6 @@
     orgBusy: false,
 
     // 手选作者归夹
-    orgOnlyOrphan: false,
     orgAuthorGroups: [],
     orgAuthorSearch: '',
     orgSelectedAuthorKey: '',
@@ -2525,6 +2533,18 @@
   function getAuthorRemark(authorId) {
     const uid = String(authorId || '').trim();
     return uid ? String(state.authorRemarkMap.get(uid) || '').trim() : '';
+  }
+
+  function getAuthorCleanName(authorId, rawAuthorName = '') {
+    const uid = String(authorId || '').trim();
+    const raw = String(rawAuthorName || '').trim();
+    const localRemark = getAuthorRemark(uid);
+    if (localRemark) return localRemark;
+    const cloudName = uid ? String(state.cloudKnownNames?.authors?.[uid] || '').trim() : '';
+    if (cloudName) return cloudName;
+    const localOrig = uid ? String(state.authorOrigNameMap.get(uid) || '').trim() : '';
+    if (localOrig && isGenericAuthorName(raw)) return localOrig;
+    return raw && !/^(未知作者|未命名作者|无法获取作者)$/.test(raw) ? raw : '';
   }
 
   function getAuthorDisplayName(authorId, rawAuthorName = '') {
@@ -3861,30 +3881,11 @@
         return known ? mergeRoleItem(known, r) : r;
       });
 
-      // 如勾选“只显示不在任何收藏夹的卡”，遍历所有收藏夹过滤
-      if (state.orgOnlyOrphan && folders.length) {
-        const inAnyFolder = new Set();
-        for (let i = 0; i < folders.length; i++) {
-          const f = folders[i];
-          setStatus(`排查收藏夹内容 (${i + 1}/${folders.length})：${f.name || f.id}`);
-          setProgress('核对收藏夹', 15 + Math.round(((i + 1) / folders.length) * 35));
-          try {
-            const items = await requestFolderCharacterItems(f.id);
-            items.forEach((c) => {
-              const cid = String(c?.characterId ?? c?.id ?? '').trim();
-              if (cid) inAnyFolder.add(cid);
-            });
-          } catch (_) {}
-          await sleep(90);
-        }
-        targetChars = targetChars.filter((c) => !inAnyFolder.has(c.id));
-      }
-
       if (!targetChars.length) {
         state.orgAuthorGroups = [];
         state.orgSelectedAuthorKey = '';
         state.orgPickSelectedCardIds.clear();
-        const msg = state.orgOnlyOrphan ? '所有已收藏的卡都已经在收藏夹里了' : '没有已收藏的角色卡';
+        const msg = '没有已收藏的角色卡';
         setStatus(msg, 'ok');
         showToast(msg, 'ok');
         return;
@@ -4017,9 +4018,14 @@
     let needCreate = false;
 
     if (targetVal === '__new__') {
-      const defaultName = group.isDupName && group.authorId
-        ? `${group.authorName}_${group.authorId.slice(0, 6)}`
-        : group.authorName;
+      const cleanName = getAuthorCleanName(group.authorId, group.authorName);
+      const hasRemarkOrKnown = Boolean(
+        getAuthorRemark(group.authorId) ||
+        (group.authorId && state.cloudKnownNames?.authors?.[group.authorId])
+      );
+      const defaultName = cleanName
+        ? ((!hasRemarkOrKnown && group.isDupName && group.authorId) ? `${cleanName}_${group.authorId.slice(0, 6)}` : cleanName)
+        : (group.authorId ? `作者_${group.authorId.slice(0, 6)}` : '新建夹');
       const input = W.prompt('请输入新收藏夹名称：', defaultName);
       if (input === null) return;
       folderName = input.trim();
@@ -4035,7 +4041,7 @@
 
     const uidTip = group.authorId ? ` [UID:${group.authorId.slice(0, 8)}]` : '';
     const ok = W.confirm(
-      `确认将作者「${group.authorName}」${uidTip} 的 ${selectedCards.length} 张角色卡归入${needCreate ? `新建收藏夹「${folderName}」` : `收藏夹「${folderName}」`}吗？`
+      `确认将作者「${getAuthorDisplayName(group.authorId, group.authorName)}」${uidTip} 的 ${selectedCards.length} 张角色卡归入${needCreate ? `新建收藏夹「${folderName}」` : `收藏夹「${folderName}」`}吗？`
     );
     if (!ok) return;
 
@@ -4056,17 +4062,6 @@
         selectedCards.map((c) => c.id),
         (done, total) => setProgress(`归夹进度 (${done}/${total})`, Math.round((done / total) * 100))
       );
-
-      // 若当前勾选了“只显示未归夹”，归夹成功后从当前列表移除已归入的卡
-      if (state.orgOnlyOrphan && res.added + res.skipped > 0) {
-        const doneIds = new Set(selectedCards.map((c) => c.id));
-        group.chars = group.chars.filter((c) => !doneIds.has(c.id));
-        state.orgPickSelectedCardIds.clear();
-        if (!group.chars.length) {
-          state.orgAuthorGroups = state.orgAuthorGroups.filter((g) => g.key !== group.key);
-          state.orgSelectedAuthorKey = '';
-        }
-      }
 
       await refreshOrgFolders(true);
       const summary = `归夹完成「${folderName}」：新归入 ${res.added} 张${res.skipped ? `，已在夹内跳过 ${res.skipped} 张` : ''}${res.failed ? `，失败 ${res.failed} 张` : ''}`;
@@ -4234,7 +4229,7 @@
     let needCreate = false;
 
     if (targetVal === '__new__') {
-      const input = W.prompt('请输入新收藏夹名称：', targets[0]?.authorName || '新建夹');
+      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(targets[0]?.authorId, targets[0]?.authorName) || '新建夹');
       if (input === null) return;
       folderName = input.trim();
       if (!folderName) {
@@ -4536,7 +4531,7 @@
     let needCreate = false;
 
     if (targetVal === '__new__') {
-      const input = W.prompt('请输入新收藏夹名称：', targets[0]?.authorName || '新建夹');
+      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(targets[0]?.authorId, targets[0]?.authorName) || '新建夹');
       if (input === null) return;
       folderName = input.trim();
       if (!folderName) {
@@ -4601,7 +4596,7 @@
     let needCreate = false;
 
     if (targetVal === '__new__') {
-      const input = W.prompt('请输入新收藏夹名称：', state.orgUidAuthorName || '新建夹');
+      const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(state.orgUidInput, state.orgUidAuthorName) || '新建夹');
       if (input === null) return;
       folderName = input.trim();
       if (!folderName) {
@@ -9710,7 +9705,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           let fid = selectedFid;
           let fname = '';
           if (selectedFid === '__new__') {
-            const input = W.prompt('请输入新收藏夹名称：', role.authorName || '新建夹');
+            const input = W.prompt('请输入新收藏夹名称：', getAuthorCleanName(role.authorId, role.authorName) || '新建夹');
             if (input === null) return;
             fname = input.trim();
             if (!fname) { showToast('收藏夹名称不能为空', 'warn'); return; }
@@ -10776,10 +10771,6 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       listEl.innerHTML = `
         <div class="cmh-org-card">
           <div class="cmh-tip-text">按作者 <b>UID</b> 筛选分组；已收藏或失效的角色不会被取消收藏。</div>
-          <label class="cmh-chk-label">
-            <input type="checkbox" class="cmh-chk" id="org-only-orphan" style="margin:0;" ${state.orgOnlyOrphan ? 'checked' : ''} ${state.orgBusy ? 'disabled' : ''}>
-            <span>仅显示未归入收藏夹的角色（逐个核对收藏夹，耗时略长）</span>
-          </label>
           <div class="cmh-btn-row">
             <button type="button" class="cmh-btn primary flex1" id="org-scan-authors" ${state.orgBusy ? 'disabled' : ''}>
               ${state.orgBusy ? '处理中...' : `${ico('refresh')}<span>扫描作者列表</span>`}
@@ -10867,10 +10858,6 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       updateAuthorOptions();
       updateFolderOptions();
 
-      listEl.querySelector('#org-only-orphan').onchange = (e) => {
-        state.orgOnlyOrphan = e.target.checked;
-        showToast('范围已切换，请重新点击「扫描作者列表」生效', 'ok');
-      };
       listEl.querySelector('#org-scan-authors').onclick = scanAuthorsForOrganize;
       listEl.querySelector('#org-sync-cloud-names')?.addEventListener('click', () => void loadCloudKnownNames('light'));
       listEl.querySelector('#org-refresh-folders').onclick = async () => {
