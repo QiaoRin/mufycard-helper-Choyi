@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      1.9.10
+// @version      2.0.0
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV1910';
+  const HOOK_FLAG = '__cmhNetworkHookedV200';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '1.9.10';
+    : '2.0.0';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -85,11 +85,13 @@
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
     {
-      version: '1.9.10',
+      version: '2.0.0',
       date: '2026-12-04',
       added: [],
       fixed: [
-        '全面统一界面与提示文案：「未归夹卡片」更名为「不在收藏夹的角色」，「刷新夹」精简为「刷新」，并替换所有生硬或不自然用语',
+        '移除「收藏未聊」中的按收藏夹筛选',
+        '主对话整理支持按当前子分类重新检测',
+        '精简「已删/下架」操作按钮与界面文案',
       ],
     },
     {
@@ -97,44 +99,19 @@
       date: '2026-12-04',
       added: [],
       fixed: [
-        '按作者页面及其他收藏夹入口新建收藏夹时，默认名称优先使用当前备注或原名',
-        '移除按作者查询页面的「仅显示未归入收藏夹的角色」勾选项',
+        '新建收藏夹默认使用备注或原名',
+        '精简按作者查询顶部选项',
       ],
     },
     {
       version: '1.9.8',
       date: '2026-12-04',
       added: [
-        '阅读模式「隐藏/折叠」管理拆分为「已隐藏」与「已折叠」两栏，支持分栏清空与手动清理全部缓存',
-        '新增阅读模式本地缓存超量预警与防丢失提示',
+        '阅读模式管理拆分为「已隐藏」与「已折叠」两栏',
+        '新增阅读模式缓存预警与防丢失提示',
       ],
       fixed: [
-        '精简对话导出弹窗文案与按钮显示',
-        '优化存档整理卡片统计展示文案（初次见面、距今、跨会话累计轮数）',
-      ],
-    },
-    {
-      version: '1.9.7',
-      date: '2026-12-04',
-      added: [
-        '主对话整理顶部补充最后一次聊天时间说明',
-      ],
-      fixed: [
-        '角色原名同步不再附加已下架后缀',
-        '当前页按作者收藏按钮精简为「收藏」',
-        '优化角色卡片排版与标签字号',
-        '存档重扫弹窗「重算轮数与初识」更名为「估算轮数」',
-      ],
-    },
-    {
-      version: '1.9.6',
-      date: '2026-12-04',
-      added: [
-        '存档整理支持按当前分类与搜索结果局部扫描、更新存档及估算轮数',
-        '阅读模式新增「折叠」功能，保留首行标题并折叠后续内容',
-      ],
-      fixed: [
-        '调整存档整理分类排列并精简日志弹窗界面',
+        '精简对话导出弹窗与存档统计显示',
       ],
     },
   ];
@@ -1439,8 +1416,6 @@
     // 收藏未聊复查 & 静默打招呼
     recheckingUnchatted: false,
     recheckStopRequested: false,
-    folderFilterIds: null,
-    folderFilterCount: 0,
     silentMessage: 'hi',
     silentDelayMin: 1.2,
     silentDelayMax: 2.5,
@@ -3481,7 +3456,6 @@
   function getFavUnchattedList() {
     return state.roles.filter((r) => {
       if (!r.isFav || isRoleInvalid(r) || r.hasChatHistory) return false;
-      if (state.folderFilterIds && !state.folderFilterIds.has(r.id)) return false;
       return true;
     });
   }
@@ -5259,7 +5233,47 @@
     return filtered;
   }
 
-  async function scanChatOrganizerMeta(onlyUnchecked = false) {
+  function getChatScanContext() {
+    const shown = getChatOrganizerRoles(true);
+    const unchecked = shown.filter((r) => {
+      const m = state.chatMetaMap.get(r.id);
+      return !m || Boolean(m.error);
+    });
+    const hasQuery = Boolean(String(state.chatSearchQuery || '').trim());
+    const topName = state.chatScopeFilter === 'link-only' ? '仅链接'
+      : state.chatScopeFilter === 'removed' ? '已下架'
+      : '全部';
+    let subName = '全部';
+    if (state.chatStatusFilter === 'attention') subName = '需要关注';
+    else if (state.chatStatusFilter === 'no-msg') subName = '无记录';
+    else if (state.chatStatusFilter === 'unchecked') subName = '未检测';
+
+    let labelName = topName;
+    if (hasQuery) {
+      labelName = '筛选结果';
+    } else if (state.chatStatusFilter !== 'all') {
+      labelName = topName === '全部' ? subName : `${topName}·${subName}`;
+    }
+
+    const onlyUncheckedDefault = state.chatStatusFilter === 'unchecked' || (state.chatStatusFilter === 'all' && unchecked.length > 0);
+    const primaryTargets = onlyUncheckedDefault ? unchecked : shown;
+    let primaryLabel = '';
+    if (!state.roles.length) {
+      primaryLabel = '请先去角色总览扫描全部角色';
+    } else if (!shown.length) {
+      primaryLabel = `当前${labelName}无角色`;
+    } else if (state.chatStatusFilter === 'unchecked') {
+      primaryLabel = `检测${labelName} (${unchecked.length})`;
+    } else if (state.chatStatusFilter === 'all' && unchecked.length > 0) {
+      primaryLabel = `检测未测项 (${unchecked.length})`;
+    } else {
+      primaryLabel = labelName === '全部' ? `重新检测 (${shown.length})` : `重新检测「${labelName}」(${shown.length})`;
+    }
+    const showFullRetestBtn = state.chatStatusFilter === 'all' && unchecked.length > 0 && shown.length > unchecked.length;
+    return { shown, unchecked, labelName, onlyUncheckedDefault, primaryTargets, primaryLabel, showFullRetestBtn };
+  }
+
+  async function scanChatOrganizerMeta(onlyUnchecked = false, customTargets = null, customLabel = '') {
     if (state.chatScanning || state.chatGreetRunning) return;
     scanStoredAuth();
     if (!authToken) {
@@ -5271,13 +5285,30 @@
       return;
     }
 
+    const ctx = getChatScanContext();
+    const baseTargets = Array.isArray(customTargets) ? customTargets.slice() : ctx.shown.slice();
+    const targets = onlyUnchecked
+      ? baseTargets.filter((r) => {
+          const m = state.chatMetaMap.get(r.id);
+          return !m || Boolean(m.error);
+        })
+      : baseTargets;
+    const scopeLabel = customLabel || ctx.labelName || '全部';
+
+    if (!targets.length) {
+      showToast(onlyUnchecked ? `当前「${scopeLabel}」已全部检测完成` : `当前「${scopeLabel}」没有可检测的角色`, 'ok');
+      return;
+    }
+
     state.chatScanning = true;
     state.chatStopRequested = false;
     renderControls();
 
     try {
-      // 全量重测时先同步最新会话列表的 lastSessionId（涵盖刚载入的旧存档）
-      if (!onlyUnchecked) {
+      const syncPerRole = !onlyUnchecked && targets.length <= 3;
+
+      // 重新检测数量较多时，先统一同步一次最新会话列表的 lastSessionId（涵盖刚载入的旧存档）
+      if (!onlyUnchecked && !syncPerRole) {
         setStatus('正在同步各角色最新会话 ID...');
         try {
           const [chattedRows, favRows] = await Promise.all([
@@ -5298,19 +5329,6 @@
         } catch (_) {}
       }
 
-      const scopeRoles = getChatOrganizerRoles(false);
-      const targets = onlyUnchecked
-        ? scopeRoles.filter((r) => {
-            const m = state.chatMetaMap.get(r.id);
-            return !m || Boolean(m.error);
-          })
-        : scopeRoles;
-
-      if (!targets.length) {
-        showToast(onlyUnchecked ? '当前范围已全部检测完成' : '当前分类下没有可检测的角色', 'ok');
-        return;
-      }
-
       let cursor = 0;
       let done = 0;
       let emptyCount = 0;
@@ -5318,7 +5336,6 @@
       let cooldownUntil = 0;
       let lastRender = 0;
       const total = targets.length;
-      const scopeLabel = state.chatScopeFilter === 'link-only' ? '仅链接' : state.chatScopeFilter === 'removed' ? '已下架' : '全部角色';
 
       const worker = async () => {
         while (!state.chatStopRequested && cursor < total) {
@@ -5331,7 +5348,7 @@
           let success = false;
           for (let attempt = 0; attempt < 2 && !state.chatStopRequested; attempt++) {
             try {
-              const meta = await inspectSingleRoleChatMeta(r, false);
+              const meta = await inspectSingleRoleChatMeta(r, syncPerRole);
               if (meta.total === 0) emptyCount++;
               success = true;
               break;
@@ -5362,8 +5379,8 @@
           const now = Date.now();
           if (now - lastRender > 320 || done === total) {
             lastRender = now;
-            setProgress(`检测「${scopeLabel}」聊天记录 (${done}/${total})`, Math.round((done / total) * 100));
-            setStatus(`检测进度 ${done}/${total} · 发现无记录 ${emptyCount} 张${errCount ? ` · 失败 ${errCount} 张` : ''}`);
+            setProgress(`检测「${scopeLabel}」主对话 (${done}/${total})`, Math.round((done / total) * 100));
+            setStatus(`检测「${scopeLabel}」进度 ${done}/${total} · 发现无记录 ${emptyCount} 张${errCount ? ` · 失败 ${errCount} 张` : ''}`);
             if (state.view === 'chat') renderAll();
           }
           await sleep(110);
@@ -5372,7 +5389,7 @@
 
       await Promise.all([worker(), worker()]);
       await saveCacheNow();
-      const summary = `${state.chatStopRequested ? '已停止检测' : '聊天记录检测完成'}：已核对 ${done} 张，无记录 ${emptyCount} 张${errCount ? `，失败 ${errCount} 张` : ''}`;
+      const summary = `${state.chatStopRequested ? '已停止检测' : `「${scopeLabel}」检测完成`}：已核对 ${done} 张，无记录 ${emptyCount} 张${errCount ? `，失败 ${errCount} 张` : ''}`;
       setStatus(summary, errCount ? 'warn' : 'ok');
       showToast(summary, errCount ? 'warn' : 'ok');
     } catch (err) {
@@ -6509,7 +6526,6 @@
           break;
         case 'fav-unchatted':
           if (!r.isFav || isRoleInvalid(r) || r.hasChatHistory) return false;
-          if (state.folderFilterIds && !state.folderFilterIds.has(r.id)) return false;
           break;
         case 'link-only':
           if (isRoleInvalid(r) || r.visibility !== '仅链接') return false;
@@ -8183,7 +8199,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         items: [
           ['扫描全部角色 / 增量更新', '「扫描全部角色」会刷新全部角色的状态、可见性与标签；「增量更新」只检查新增角色，速度更快。'],
           ['分类筛选', '可按全部、公开卡片、仅链接、聊过未收藏、收藏未聊、已经失效快速切换；「全部」下支持一键将有效角色加入「有效卡」收藏夹。'],
-          ['收藏未聊 · 静默打招呼', '可先点「复查未聊」排除已有存档的角色，支持按收藏夹筛选并自定义内容和间隔，后台使用 MUMU-1.5 发送。'],
+          ['收藏未聊 · 静默打招呼', '可先点「复查未聊」排除已有存档的角色，支持自定义内容和间隔，后台使用 MUMU-1.5 发送。'],
           ['已经失效', '区分「分享失效」与「已删/下架」；支持复查链接是否恢复，或将分享失效角色加入「链接已失效」收藏夹。'],
           ['搜索与卡片操作', '支持按角色名、作者、UID、#标签 或 -#排除标签 筛选；卡片底部可打开原卡、加入指定收藏夹，点 UID 可查看该作者全部公开角色。'],
         ],
@@ -8269,7 +8285,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const bodyHtml = tab === 'changelog'
         ? (SCRIPT_CHANGELOG.length
             ? `<div class="cmh-log-box" style="font-family:inherit;">
-                ${SCRIPT_CHANGELOG.map((item) => `
+                ${SCRIPT_CHANGELOG.slice(0, 3).map((item) => `
                   <div class="cmh-log-entry" style="padding:8px 9px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
                       <b style="font-size:12px;color:#3E3431;">v${escHtml(item.version)}</b>
@@ -8341,92 +8357,6 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
     renderLogBody();
   }
-
-  async function openFolderFilterModal() {
-    const old = panel.querySelector('.cmh-modal-mask');
-    if (old) old.remove();
-    const mask = document.createElement('div');
-    mask.className = 'cmh-modal-mask';
-    mask.innerHTML = `
-      <div class="cmh-modal">
-        <div class="cmh-modal-head">
-          <span>按收藏夹筛选「收藏未聊」</span>
-          <button type="button" class="cmh-close" data-close>✕</button>
-        </div>
-        <div style="font-size:11px;color:#96908E;">正在读取收藏夹列表...</div>
-      </div>
-    `;
-    panel.appendChild(mask);
-    mask.querySelector('[data-close]').onclick = () => mask.remove();
-    mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
-
-    try {
-      const folders = await requestFavoriteFolders();
-      const memberMap = new Map();
-      for (const f of folders) {
-        try {
-          const items = await requestFolderCharacterItems(f.id);
-          memberMap.set(String(f.id), new Set(items.map((x) => String(x?.characterId ?? x?.id ?? '')).filter(Boolean)));
-        } catch (_) {
-          memberMap.set(String(f.id), new Set());
-        }
-      }
-
-      const modal = mask.querySelector('.cmh-modal');
-      modal.innerHTML = `
-        <div class="cmh-modal-head">
-          <span>选择要筛选的收藏夹（${folders.length}）</span>
-          <button type="button" class="cmh-close" data-close>✕</button>
-        </div>
-        <div class="cmh-btn-row">
-          <button type="button" class="cmh-btn" data-all>全选</button>
-          <button type="button" class="cmh-btn" data-none>清空</button>
-          <button type="button" class="cmh-btn" data-reset>恢复全部</button>
-        </div>
-        <div class="cmh-modal-list">
-          ${folders.map((f) => `
-            <label class="cmh-folder-row">
-              <input type="checkbox" class="cmh-chk" data-fid="${escHtml(f.id)}" checked>
-              <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(f.name || '未命名收藏夹')}</span>
-              <span style="color:#96908E;font-size:11px;">${memberMap.get(String(f.id))?.size || 0} 张</span>
-            </label>
-          `).join('') || '<div class="cmh-empty">暂无收藏夹</div>'}
-        </div>
-        <div class="cmh-btn-row" style="justify-content:flex-end;">
-          <button type="button" class="cmh-btn primary" data-apply>应用筛选并勾选</button>
-        </div>
-      `;
-      modal.querySelector('[data-close]').onclick = () => mask.remove();
-      const boxes = [...modal.querySelectorAll('[data-fid]')];
-      modal.querySelector('[data-all]').onclick = () => boxes.forEach((b) => { b.checked = true; });
-      modal.querySelector('[data-none]').onclick = () => boxes.forEach((b) => { b.checked = false; });
-      modal.querySelector('[data-reset]').onclick = () => {
-        state.folderFilterIds = null;
-        state.folderFilterCount = 0;
-        mask.remove();
-        renderAll();
-        showToast('已恢复显示全部收藏夹', 'ok');
-      };
-      modal.querySelector('[data-apply]').onclick = () => {
-        const pickedFids = boxes.filter((b) => b.checked).map((b) => b.dataset.fid);
-        const charIds = new Set();
-        pickedFids.forEach((fid) => {
-          (memberMap.get(fid) || []).forEach((cid) => charIds.add(cid));
-        });
-        state.folderFilterIds = charIds;
-        state.folderFilterCount = pickedFids.length;
-        state.selectedRoleIds.clear();
-        getFavUnchattedList().forEach((r) => state.selectedRoleIds.add(r.id));
-        mask.remove();
-        renderAll();
-        showToast(`已筛选 ${pickedFids.length} 个收藏夹，匹配 ${state.selectedRoleIds.size} 张未聊卡`, 'ok');
-      };
-    } catch (err) {
-      mask.remove();
-      showToast(`读取收藏夹失败：${err?.message || err}`, 'err');
-    }
-  }
-
 
   // 独立文档层阅读模式与导出弹窗容器（兼容移动端原生文本选区）
   const PV_PORTAL_CSS = `
@@ -9914,14 +9844,16 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
                   ? '<b>已删除/下架</b>：角色已被移除但仍保留历史记录，不会自动取消收藏。'
                   : '<b>分享已失效</b>：角色可能仍在平台，仅分享链接暂时不可访问，可随时点击复查。'}
               </div>
-              <div class="cmh-btn-row">
-                <button type="button" class="cmh-btn primary flex1" id="btn-recheck-invalid" ${state.recheckingInvalid || state.scanning || !invalidN ? 'disabled' : ''}>
-                  ${state.recheckingInvalid ? '⏳ 正在复查...' : `${ico('refresh')}<span>复查是否恢复</span>`}
-                </button>
-                <button type="button" class="cmh-btn warn flex1" id="btn-quick-invalid" ${state.quickArchiveBusy || state.scanning || !expiredN ? 'disabled' : ''} title="将分享已失效的角色加入「链接已失效」收藏夹（已删除的角色无法写入收藏夹）">
-                  ${ico('ban')}<span>失效卡加入收藏夹 (${expiredN})</span>
-                </button>
-              </div>
+              ${state.invalidSubFilter !== 'deleted' ? `
+                <div class="cmh-btn-row">
+                  <button type="button" class="cmh-btn primary flex1" id="btn-recheck-invalid" ${state.recheckingInvalid || state.scanning || !invalidN ? 'disabled' : ''}>
+                    ${state.recheckingInvalid ? '⏳ 正在复查...' : `${ico('refresh')}<span>复查是否恢复</span>`}
+                  </button>
+                  <button type="button" class="cmh-btn warn flex1" id="btn-quick-invalid" ${state.quickArchiveBusy || state.scanning || !expiredN ? 'disabled' : ''} title="将分享已失效的角色加入「链接已失效」收藏夹（已删除的角色无法写入收藏夹）">
+                    ${ico('ban')}<span>失效卡加入收藏夹 (${expiredN})</span>
+                  </button>
+                </div>
+              ` : ''}
             </div>
           `;
         })() : ''}
@@ -9934,9 +9866,6 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
               ` : `
                 <button type="button" class="cmh-btn primary flex1" id="roles-recheck" ${state.silentRunning || state.scanning ? 'disabled' : ''}>🔄 复查未聊</button>
               `}
-              <button type="button" class="cmh-btn" id="roles-folder-filter" ${state.recheckingUnchatted || state.silentRunning ? 'disabled' : ''}>
-                📁 ${state.folderFilterIds ? `已选 ${state.folderFilterCount} 个` : '按收藏夹筛选'}
-              </button>
               <button type="button" class="cmh-btn" id="roles-unchatted-all">
                 ${filteredNow.length && unchattedSelN === filteredNow.length ? '☐ 取消全选' : `☑ 全选 (${filteredNow.length})`}
               </button>
@@ -10002,7 +9931,6 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         state.recheckStopRequested = true;
         setStatus('正在停止复查...', 'warn');
       });
-      controlsEl.querySelector('#roles-folder-filter')?.addEventListener('click', openFolderFilterModal);
       controlsEl.querySelector('#roles-greet-msg')?.addEventListener('input', (e) => {
         state.silentMessage = e.target.value;
       });
@@ -10159,6 +10087,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       const showGreetBox = state.chatStatusFilter === 'no-msg';
       const showAttentionNotice = state.chatStatusFilter === 'attention';
       const job = state.archiveExportJob;
+      const scanCtx = getChatScanContext();
 
       controlsEl.innerHTML = `
         ${!state.roles.length ? `
@@ -10199,10 +10128,10 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
           ${state.chatScanning ? `
             <button type="button" class="cmh-btn danger flex1" id="chat-scan-stop">停止检测</button>
           ` : `
-            <button type="button" class="cmh-btn primary flex1" id="chat-scan-unchecked" ${state.chatGreetRunning || !scopeRoles.length ? 'disabled' : ''}>
-              ${ico('clock')}<span>${!state.roles.length ? '请先去角色总览扫描全部角色' : (uncheckedCount ? `检测未测项 (${uncheckedCount})` : `重新检测 (${scopeRoles.length})`)}</span>
+            <button type="button" class="cmh-btn primary flex1" id="chat-scan-unchecked" ${state.chatGreetRunning || !scanCtx.primaryTargets.length ? 'disabled' : ''}>
+              ${ico('clock')}<span>${escHtml(scanCtx.primaryLabel)}</span>
             </button>
-            ${uncheckedCount > 0 && checkedCount > 0 ? `<button type="button" class="cmh-btn" id="chat-scan-all" ${state.chatGreetRunning ? 'disabled' : ''}>全量重测</button>` : ''}
+            <button type="button" class="cmh-btn" id="chat-scan-all" style="${scanCtx.showFullRetestBtn ? '' : 'display:none;'}" ${state.chatGreetRunning || !scanCtx.shown.length ? 'disabled' : ''}>重新检测 (${scanCtx.shown.length})</button>
           `}
         </div>
 
@@ -10266,11 +10195,28 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       controlsEl.querySelectorAll('[data-chat-st]').forEach((b) => {
         b.onclick = () => { state.chatStatusFilter = b.dataset.chatSt; renderAll(); };
       });
+      const refreshChatScanButtons = () => {
+        const cur = getChatScanContext();
+        const btnPrimary = controlsEl.querySelector('#chat-scan-unchecked');
+        if (btnPrimary) {
+          btnPrimary.disabled = state.chatGreetRunning || !cur.primaryTargets.length;
+          btnPrimary.innerHTML = `${ico('clock')}<span>${escHtml(cur.primaryLabel)}</span>`;
+        }
+        const btnAll = controlsEl.querySelector('#chat-scan-all');
+        if (btnAll) {
+          btnAll.style.display = cur.showFullRetestBtn ? '' : 'none';
+          btnAll.disabled = state.chatGreetRunning || !cur.shown.length;
+          btnAll.textContent = `重新检测 (${cur.shown.length})`;
+        }
+      };
+
       controlsEl.querySelector('#chat-scan-unchecked')?.addEventListener('click', () => {
-        void scanChatOrganizerMeta(uncheckedCount > 0);
+        const cur = getChatScanContext();
+        void scanChatOrganizerMeta(cur.onlyUncheckedDefault, cur.primaryTargets, cur.labelName);
       });
       controlsEl.querySelector('#chat-scan-all')?.addEventListener('click', () => {
-        void scanChatOrganizerMeta(false);
+        const cur = getChatScanContext();
+        void scanChatOrganizerMeta(false, cur.shown, cur.labelName);
       });
       controlsEl.querySelector('#chat-scan-stop')?.addEventListener('click', () => {
         state.chatStopRequested = true;
@@ -10299,8 +10245,8 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       const cInput = controlsEl.querySelector('#chat-search-input');
       let cComp = false;
       cInput.addEventListener('compositionstart', () => { cComp = true; });
-      cInput.addEventListener('compositionend', () => { cComp = false; state.chatSearchQuery = cInput.value || ''; renderMainList(); });
-      cInput.addEventListener('input', () => { if (cComp) return; state.chatSearchQuery = cInput.value || ''; renderMainList(); });
+      cInput.addEventListener('compositionend', () => { cComp = false; state.chatSearchQuery = cInput.value || ''; refreshChatScanButtons(); renderMainList(); });
+      cInput.addEventListener('input', () => { if (cComp) return; state.chatSearchQuery = cInput.value || ''; refreshChatScanButtons(); renderMainList(); });
       return;
     }
 
