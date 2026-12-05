@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.1.5
+// @version      2.1.8
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV215';
+  const HOOK_FLAG = '__cmhNetworkHookedV218';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '2.1.5';
+    : '2.1.8';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -90,57 +90,49 @@
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
     {
+      version: '2.1.8',
+      date: '2026-12-05',
+      added: [],
+      fixed: [
+        '修复静默一键签到与单号签到报错「登录信息已过期」的问题',
+        '优化当前登录账号识别，避免手动添加的主号重复参与后台登录签到',
+      ],
+    },
+    {
+      version: '2.1.7',
+      date: '2026-12-05',
+      added: [],
+      fixed: [
+        '修复广场各分类下拉加载更多时首批角色被覆盖或顺序错乱的问题',
+        '修复推荐页多区块角色互相覆盖与重复记录的问题',
+      ],
+    },
+    {
+      version: '2.1.6',
+      date: '2026-12-05',
+      added: [],
+      fixed: [
+        '修复「当前页收藏」切换分类、标签筛选时不自动刷新与混入历史角色的问题',
+      ],
+    },
+    {
       version: '2.1.5',
       date: '2026-12-05',
       added: [
-        '账号卡片左上角新增账号头像展示，并精简剩余口粮显示',
-        '阅读模式气泡旁新增整条隐藏与恢复快捷按钮',
+        '账号卡片左上角新增头像，阅读模式气泡旁新增整条隐藏与恢复按钮',
       ],
       fixed: [
-        '修复阅读模式与新页放大折叠、隐藏后的位置偏移',
-        '修复手机端新页放大选中操作栏挤压变形与顶栏露缝',
-        '修复更新日志只显示三个版本的问题，并优化提示文案',
+        '修复阅读模式折叠定位偏移、手机端操作栏变形及日志显示条数',
       ],
     },
     {
       version: '2.1.4',
       date: '2026-12-05',
       added: [
-        '主页说明新增「同步原名」指引并补齐图标',
-        '账号卡片右侧支持多会员并列展示与「无会员」标识',
+        '主页说明新增「同步原名」指引，账号卡片右侧支持多会员并列显示',
       ],
       fixed: [
         '优化剩余口粮及细则文案',
-      ],
-    },
-    {
-      version: '2.1.3',
-      date: '2026-12-05',
-      added: [
-        '密码框新增明文切换，保存当前号支持自动填入邮箱',
-      ],
-      fixed: [
-        '修复添加账号弹窗未关闭、横幅悬停时长与主对话无记录统计',
-      ],
-    },
-    {
-      version: '2.1.2',
-      date: '2026-12-05',
-      added: [
-        '存档整理支持当前在聊置顶，主页底部新增反馈邮箱',
-      ],
-      fixed: [
-        '修复新页放大正文同步与划选编辑',
-      ],
-    },
-    {
-      version: '2.1.1',
-      date: '2026-12-05',
-      added: [
-        '新页放大支持完整编辑与翻页',
-      ],
-      fixed: [
-        '恢复主页三项数据总览与进度条自动收起',
       ],
     },
   ];
@@ -796,8 +788,17 @@
   }
 
   // ══════════════════════════════════════════════════════
-  // 4. 当前页角色自动捕获（拦截 fetch + XHR）
+  // 4. 当前页角色自动捕获（拦截 fetch + XHR + 可见节点同步）
   // ══════════════════════════════════════════════════════
+  let activePageFeedKey = '';
+  let lastPageFeedReq = null; // { url, method, body, feedKey, scope, ts }
+  let lastNetworkPageUpdateAt = 0;
+  let lastFilterClickAt = 0;
+  let lastCapturedSig = '';
+  let lastCapturedSigAt = 0;
+  const fiberScanWaiters = new Map();
+  let fiberScanSeq = 0;
+
   function getPageScopeKey() {
     try {
       const u = new URL(W.location.href);
@@ -812,14 +813,48 @@
     }
   }
 
-  function shouldCaptureSiteUrl(reqUrl) {
+  function isAuthorProfilePage(urlLike = W.location.href) {
     try {
+      const u = new URL(String(urlLike || ''), location.href);
+      return /^\/profile/i.test(u.pathname) && Boolean(u.searchParams.get('id') || u.searchParams.get('userId') || u.searchParams.get('creatorId'));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getMainScrollTop() {
+    let top = 0;
+    try {
+      top = Math.max(
+        top,
+        Number(W.scrollY || 0),
+        Number(document.documentElement?.scrollTop || 0),
+        Number(document.body?.scrollTop || 0)
+      );
+      const mainEl = document.querySelector('main');
+      if (mainEl) {
+        let cur = mainEl;
+        for (let i = 0; cur && i < 4; i++, cur = cur.parentElement) {
+          if (cur.scrollTop > top) top = cur.scrollTop;
+        }
+        mainEl.querySelectorAll('div, section').forEach((el) => {
+          if (el.scrollTop > top && el.scrollHeight > el.clientHeight + 80) top = el.scrollTop;
+        });
+      }
+    } catch (_) {}
+    return top;
+  }
+
+  function shouldCaptureSiteUrl(reqUrl, method = 'GET') {
+    try {
+      const m = String(method || 'GET').toUpperCase();
+      if (m !== 'GET' && m !== 'POST') return false;
       const u = new URL(String(reqUrl || ''), location.href);
       if (u.origin !== location.origin || !/\/api\//i.test(u.pathname)) return false;
-      if (/query_session|\/characters\/get(?:\/|$)|share_code|favorite|follow|mask|conversation|message|token|auth|users?\/profiles?/i.test(u.pathname)) {
+      if (/query_session|\/characters\/get(?:\/|$)|share_code|\/favorites?(?:\/|$)|\/characters\/follow(?:\/|$)|\/follow(?:\/|$)|mask|conversation|message|dialog|archive|transaction|token|auth|login|logout|users?\/profiles?|users?\/current|check.?in/i.test(u.pathname)) {
         return false;
       }
-      return /character|role|explore|discover|recommend|rank|trend|search|home|list|feed|hot|new/i.test(u.pathname);
+      return /character|role|explore|discover|recommend|rank|trend|search|home|list|feed|hot|new|following|followed/i.test(u.pathname);
     } catch (_) {
       return false;
     }
@@ -832,6 +867,116 @@
     } catch (_) {
       return false;
     }
+  }
+
+  function parsePageFeedMeta(reqUrl, method = 'GET', reqBody = null) {
+    const m = String(method || 'GET').toUpperCase();
+    const oneBasedPageKeys = new Set(['page', 'pagenum', 'pageno', 'pagenumber', 'current', 'currentpage']);
+    const zeroBasedPageKeys = new Set(['pageindex', 'offset', 'skip', 'start']);
+    const noiseKeys = new Set(['pagesize', 'limit', 'size', 'count', 't', '_', 'ts', 'timestamp', 'requestid', 'traceid', 'nonce', 'topicid', 'sectionid', 'moduleid']);
+    const isCursorOrExcludeKey = (kl) => (
+      /^(cursor|next|last|after|before|since|until|exclude|seen|viewed|shown|ignore|scroll|seed|rand|pagetoken|searchafter|sortval)/i.test(kl) ||
+      /(cursor|token|lastid|lasttime|lastcreated|lastupdated|lastscore|excludeids|seenids|scrollid|seed)$/i.test(kl)
+    );
+    const isLikelyDynamicValue = (val) => {
+      if (Array.isArray(val) && val.length >= 6 && val.every((x) => typeof x === 'string' && x.length >= 16)) return true;
+      if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(val)) return true;
+      return false;
+    };
+
+    let pathname = '';
+    let hasExplicitFirstPage = false;
+    let isNextPage = false;
+    const filterPairs = [];
+    const diagParts = [];
+
+    const inspectKV = (k, val, prefix = '') => {
+      const kl = String(k || '').toLowerCase();
+      if (!kl) return;
+
+      if (val && typeof val === 'object' && !Array.isArray(val) && /^(pagination|pageinfo|paging|pageparam)$/i.test(kl)) {
+        Object.keys(val).sort().forEach((sk) => inspectKV(sk, val[sk], `${kl}.`));
+        return;
+      }
+
+      if (oneBasedPageKeys.has(kl)) {
+        const n = Number(val);
+        if (Number.isFinite(n)) {
+          if (n > 1) isNextPage = true;
+          else if (n === 1) hasExplicitFirstPage = true;
+          diagParts.push(`${k}=${n}`);
+        }
+        return;
+      }
+      if (zeroBasedPageKeys.has(kl)) {
+        const n = Number(val);
+        if (Number.isFinite(n)) {
+          if (n > 0) isNextPage = true;
+          else if (n === 0) hasExplicitFirstPage = true;
+          diagParts.push(`${k}=${n}`);
+        }
+        return;
+      }
+      if (isCursorOrExcludeKey(kl)) {
+        const hasCursorVal = Array.isArray(val)
+          ? val.length > 0
+          : (typeof val === 'number' ? val > 0 : Boolean(String(val ?? '').trim() && String(val).trim() !== '0' && String(val).trim() !== 'null'));
+        if (hasCursorVal) isNextPage = true;
+        if (hasCursorVal) diagParts.push(`${k}=${Array.isArray(val) ? `arr(${val.length})` : String(val).slice(0, 16)}`);
+        return;
+      }
+      if (noiseKeys.has(kl)) return;
+      if (isLikelyDynamicValue(val)) {
+        isNextPage = true;
+        return;
+      }
+
+      const normVal = Array.isArray(val) ? [...val].map(String).sort().join(',') : String(val ?? '');
+      filterPairs.push([`${prefix}${kl}`, normVal]);
+      if (/^(sort|sortby|orderby|tab|type|category|gender|gendertext|tags|tag|search|keyword|creatorid)$/i.test(kl) && normVal) {
+        diagParts.push(`${k}=${normVal.slice(0, 24)}`);
+      }
+    };
+
+    try {
+      const u = new URL(String(reqUrl || ''), location.href);
+      pathname = u.pathname;
+      u.searchParams.forEach((v, k) => inspectKV(k, v));
+    } catch (_) {
+      pathname = String(reqUrl || '');
+    }
+
+    if (reqBody != null && m === 'POST') {
+      try {
+        const obj = typeof reqBody === 'string' ? JSON.parse(reqBody) : reqBody;
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          Object.keys(obj).sort().forEach((k) => inspectKV(k, obj[k]));
+        }
+      } catch (_) {}
+    }
+
+    filterPairs.sort((a, b) => `${a[0]}=${a[1]}`.localeCompare(`${b[0]}=${b[1]}`));
+    const isRecommendGroup = /^\/api\/recommend(?:\/|$)/i.test(pathname);
+    const feedGroup = isRecommendGroup ? 'recommend' : `${m}:${pathname}`;
+    const filterSig = filterPairs.map(([k, v]) => `${k}=${v}`).join('&');
+
+    return {
+      feedGroup,
+      feedKey: `${feedGroup}?${filterSig}`,
+      hasExplicitFirstPage,
+      isNextPage,
+      diagSummary: diagParts.join(', '),
+    };
+  }
+
+  function looksLikeEmptyListPayload(body) {
+    if (Array.isArray(body)) return body.length === 0;
+    if (!body || typeof body !== 'object') return false;
+    const candidates = [
+      body.data, body.list, body.rows, body.items, body.records, body.characters,
+      body.data?.list, body.data?.rows, body.data?.items, body.data?.records, body.data?.characters, body.data?.data,
+    ];
+    return candidates.some((v) => Array.isArray(v) && v.length === 0);
   }
 
   function extractSiteCharacters(body, options = {}) {
@@ -869,31 +1014,121 @@
     return [...found.values()];
   }
 
-  function onCapturedPageRows(rows, scope) {
-    if (!rows || !rows.length) return;
+  function onCapturedPageRows(rows, scope, meta = {}) {
+    if (!Array.isArray(rows)) return;
+    if (!rows.length && !meta.allowEmpty) return;
     if (scope !== getPageScopeKey()) return;
     if (!uiReady) {
-      pendingPageCaptures.push({ rows, scope });
+      pendingPageCaptures.push({ rows, scope, meta });
       return;
     }
     syncPageCaptureScope(scope);
-    mergeCapturedPageRows(rows);
+
+    let shouldReplace = Boolean(meta.replace);
+    if (meta.feedKey) {
+      const now = Date.now();
+      lastNetworkPageUpdateAt = now;
+      if (meta.url) {
+        try {
+          const u = new URL(String(meta.url), location.href);
+          lastPageFeedReq = {
+            url: u.pathname + u.search,
+            method: String(meta.method || 'GET').toUpperCase(),
+            body: meta.reqBody || null,
+            feedKey: meta.feedKey,
+            scope,
+            ts: now,
+          };
+        } catch (_) {}
+      }
+
+      const scrolledDown = getMainScrollTop() > 140;
+      const existingIds = new Set(state.pageRoles.map((r) => r.id));
+      const hasAnyOverlap = rows.some((r) => existingIds.has(r.id));
+
+      if (activePageFeedKey && meta.feedKey !== activePageFeedKey) {
+        // 切换到了不同的分类、排序、性别、标签或搜索条件 -> 清空旧列表并替换
+        shouldReplace = true;
+      } else if (!activePageFeedKey) {
+        shouldReplace = !meta.isNextPage && !scrolledDown;
+      } else if (meta.isNextPage) {
+        // 明确为第 2 页及以后、或带游标/排除列表的翻页 -> 按顺序追加，绝不覆盖首批
+        shouldReplace = false;
+      } else if (meta.feedGroup === 'recommend') {
+        // 推荐页由 preference / personal / topic 多个接口共同组成，同组内始终累加，切走再切回时由上方分支清空
+        shouldReplace = false;
+      } else if (meta.hasExplicitFirstPage) {
+        // 明确请求第 1 页：若页面正处于下拉滚动状态且返回全新一批（如 0 基页码或无游标加载更多），按追加处理；否则在顶部刷新替换
+        shouldReplace = !(scrolledDown && state.pageRoles.length > 0 && !hasAnyOverlap);
+      } else {
+        // 无分页参数的同源请求（如无限流下一批）：若刚刚在顶部点过筛选则替换，否则累加
+        const justClickedTopFilter = (now - lastFilterClickAt < 1200) && !scrolledDown;
+        shouldReplace = justClickedTopFilter && !hasAnyOverlap;
+      }
+      activePageFeedKey = meta.feedKey;
+    }
+
+    if (shouldReplace) {
+      replaceCapturedPageRows(rows);
+    } else {
+      mergeCapturedPageRows(rows);
+    }
   }
 
   const BRIDGE_EVENT_TYPE = '__CMH_PAGE_BRIDGE_V17__';
-  const capturedRecentApiUrls = new Set();
 
-  function rememberCapturedUrl(url) {
-    try {
-      const u = new URL(String(url || ''), location.href);
-      if (u.origin === location.origin && shouldCaptureSiteUrl(u.href)) {
-        capturedRecentApiUrls.add(u.pathname + u.search);
-        if (capturedRecentApiUrls.size > 30) {
-          const first = capturedRecentApiUrls.values().next().value;
-          capturedRecentApiUrls.delete(first);
-        }
+  function requestFiberScanAsync(timeoutMs = 450) {
+    return new Promise((resolve) => {
+      const reqId = `fs_${++fiberScanSeq}_${Date.now()}`;
+      const timer = setTimeout(() => {
+        fiberScanWaiters.delete(reqId);
+        resolve([]);
+      }, timeoutMs);
+      fiberScanWaiters.set(reqId, (items) => {
+        clearTimeout(timer);
+        fiberScanWaiters.delete(reqId);
+        resolve(Array.isArray(items) ? items : []);
+      });
+      try {
+        W.postMessage({ type: BRIDGE_EVENT_TYPE, kind: 'request-fiber-scan', reqId }, '*');
+      } catch (_) {
+        clearTimeout(timer);
+        fiberScanWaiters.delete(reqId);
+        resolve([]);
       }
-    } catch (_) {}
+    });
+  }
+
+  function handleCapturedApiPayload(reqUrl, method, reqBody, scope, body) {
+    if (!shouldCaptureSiteUrl(reqUrl, method)) return;
+    const feedMeta = parsePageFeedMeta(reqUrl, method, reqBody);
+    const rows = extractSiteCharacters(body, { ignoreFavoriteState: isAuthorListUrl(reqUrl) });
+    const now = Date.now();
+    const firstId = rows[0]?.id || '';
+    const lastId = rows[rows.length - 1]?.id || '';
+    const sig = `${method}|${reqUrl}|${rows.length}|${firstId}|${lastId}|${feedMeta.diagSummary}`;
+    if (sig === lastCapturedSig && now - lastCapturedSigAt < 1200) return;
+    lastCapturedSig = sig;
+    lastCapturedSigAt = now;
+
+    if (rows.length) {
+      addDiagLog('info', `页面捕获 ${rows.length} 个角色`, `${reqUrl}${feedMeta.diagSummary ? ` [${feedMeta.diagSummary}]` : ''}`);
+      onCapturedPageRows(rows, scope || getPageScopeKey(), {
+        url: reqUrl,
+        method,
+        reqBody,
+        ...feedMeta,
+      });
+    } else if (looksLikeEmptyListPayload(body) && !feedMeta.isNextPage) {
+      onCapturedPageRows([], scope || getPageScopeKey(), {
+        url: reqUrl,
+        method,
+        reqBody,
+        allowEmpty: true,
+        replace: true,
+        ...feedMeta,
+      });
+    }
   }
 
   function installPageContextBridge() {
@@ -911,19 +1146,19 @@
           return;
         }
         if (d.kind === 'response' && d.body) {
-          rememberCapturedUrl(d.url);
-          const rows = extractSiteCharacters(d.body, { ignoreFavoriteState: isAuthorListUrl(d.url) });
-          if (rows.length) {
-            addDiagLog('info', `页面捕获 ${rows.length} 个角色`, d.url);
-            onCapturedPageRows(rows, d.scope || getPageScopeKey());
-          }
+          handleCapturedApiPayload(d.url, d.method || 'GET', d.reqBody || null, d.scope || getPageScopeKey(), d.body);
           return;
         }
-        if (d.kind === 'fiber-scan-result' && Array.isArray(d.items) && d.items.length) {
-          const rows = extractSiteCharacters(d.items);
+        if (d.kind === 'fiber-scan-result') {
+          const items = Array.isArray(d.items) ? d.items : [];
+          const rows = items.length ? extractSiteCharacters(items) : [];
+          if (d.reqId && fiberScanWaiters.has(d.reqId)) {
+            fiberScanWaiters.get(d.reqId)(rows);
+            return;
+          }
           if (rows.length) {
             addDiagLog('info', `页面节点扫描读取 ${rows.length} 个角色`);
-            onCapturedPageRows(rows, getPageScopeKey());
+            onCapturedPageRows(rows, getPageScopeKey(), { replace: true });
           }
           return;
         }
@@ -948,12 +1183,14 @@
             return u.pathname+(qs?'?'+qs:'');
           }catch(_){ return location.pathname||''; }
         }
-        function isSiteUrl(raw){
+        function isSiteUrl(raw,method){
           try{
+            var m=String(method||'GET').toUpperCase();
+            if(m!=='GET'&&m!=='POST') return false;
             var u=new URL(String(raw||''),location.href);
             if(u.origin!==location.origin||!/\\/api\\//i.test(u.pathname)) return false;
-            if(/query_session|\\/characters\\/get(?:\\/|$)|share_code|favorite|follow|mask|conversation|message|token|auth|users?\\/profiles?/i.test(u.pathname)) return false;
-            return /character|role|explore|discover|recommend|rank|trend|search|home|list|feed|hot|new/i.test(u.pathname);
+            if(/query_session|\\/characters\\/get(?:\\/|$)|share_code|\\/favorites?(?:\\/|$)|\\/characters\\/follow(?:\\/|$)|\\/follow(?:\\/|$)|mask|conversation|message|dialog|archive|transaction|token|auth|login|logout|users?\\/profiles?|users?\\/current|check.?in/i.test(u.pathname)) return false;
+            return /character|role|explore|discover|recommend|rank|trend|search|home|list|feed|hot|new|following|followed/i.test(u.pathname);
           }catch(_){ return false; }
         }
         function emitAuth(h,rawUrl){
@@ -968,28 +1205,19 @@
         if(typeof window.fetch==='function'){
           var of=window.fetch;
           window.fetch=function(input,init){
-            var reqUrl=''; var sc=scopeKey();
+            var reqUrl=''; var reqMethod='GET'; var reqBody=null; var sc=scopeKey();
             try{ reqUrl=typeof input==='string'?input:(input&&input.url)||''; }catch(_){}
-            try{ emitAuth((init&&init.headers)||(input&&input.headers),reqUrl); }catch(_){}
+            try{ reqMethod=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase(); }catch(_){}
             try{
-              var tu=new URL(String(reqUrl||''),location.href);
-              if(tu.origin===location.origin && /\/api\/(?:sessions|archives?|dialogs)\//i.test(tu.pathname) && !/query_archives|query_session|\/dialogs\/query$/i.test(tu.pathname)){
-                var tMethod=(init&&init.method)||(input&&input.method)||'GET';
-                var tKeys='';
-                try{
-                  if(init&&typeof init.body==='string'&&init.body.trim().charAt(0)==='{'){
-                    tKeys='bodyKeys='+Object.keys(JSON.parse(init.body)).join(',');
-                  }
-                }catch(_){}
-                window.postMessage({type:EV,kind:'archive-api-trace',method:String(tMethod).toUpperCase(),path:tu.pathname+tu.search,meta:tKeys},'*');
-              }
+              if(init&&typeof init.body==='string'&&init.body.length<=20000) reqBody=init.body;
             }catch(_){}
+            try{ emitAuth((init&&init.headers)||(input&&input.headers),reqUrl); }catch(_){}
             var p=of.apply(this,arguments);
-            if(isSiteUrl(reqUrl)){
+            if(isSiteUrl(reqUrl,reqMethod)){
               Promise.resolve(p).then(function(res){
                 if(!res||!res.ok||typeof res.clone!=='function') return;
                 res.clone().json().then(function(body){
-                  window.postMessage({type:EV,kind:'response',url:reqUrl,scope:sc,body:body},'*');
+                  window.postMessage({type:EV,kind:'response',url:reqUrl,method:reqMethod,reqBody:reqBody,scope:sc,body:body},'*');
                 }).catch(function(){});
               }).catch(function(){});
             }
@@ -999,59 +1227,122 @@
         if(window.XMLHttpRequest){
           var oo=XMLHttpRequest.prototype.open;
           var os=XMLHttpRequest.prototype.setRequestHeader;
+          var oSend=XMLHttpRequest.prototype.send;
           XMLHttpRequest.prototype.open=function(m,url){
-            this.__cmhU=String(url||''); this.__cmhM=String(m||'GET').toUpperCase(); this.__cmhS=scopeKey();
-            try{
-              var xu=new URL(this.__cmhU,location.href);
-              if(xu.origin===location.origin && /\/api\/(?:sessions|archives?|dialogs)\//i.test(xu.pathname) && !/query_archives|query_session|\/dialogs\/query$/i.test(xu.pathname)){
-                window.postMessage({type:EV,kind:'archive-api-trace',method:this.__cmhM,path:xu.pathname+xu.search,meta:'via=XHR'},'*');
-              }
-            }catch(_){}
+            this.__cmhU=String(url||''); this.__cmhM=String(m||'GET').toUpperCase(); this.__cmhS=scopeKey(); this.__cmhBody=null;
             if(!this.__cmhB){
               this.__cmhB=true;
               this.addEventListener('loadend',function(){
                 try{
-                  if(this.status<200||this.status>=300||!isSiteUrl(this.__cmhU)) return;
+                  if(this.status<200||this.status>=300||!isSiteUrl(this.__cmhU,this.__cmhM)) return;
                   var b=(this.responseType==='json'&&this.response)?this.response:JSON.parse(String(this.responseText||''));
-                  window.postMessage({type:EV,kind:'response',url:this.__cmhU,scope:this.__cmhS,body:b},'*');
+                  window.postMessage({type:EV,kind:'response',url:this.__cmhU,method:this.__cmhM,reqBody:this.__cmhBody,scope:this.__cmhS,body:b},'*');
                 }catch(_){}
               });
             }
             return oo.apply(this,arguments);
+          };
+          XMLHttpRequest.prototype.send=function(body){
+            try{
+              if(typeof body==='string'&&body.length<=20000) this.__cmhBody=body;
+            }catch(_){}
+            return oSend.apply(this,arguments);
           };
           XMLHttpRequest.prototype.setRequestHeader=function(k,v){
             if(/^authorization$/i.test(String(k))) emitAuth({authorization:v},this.__cmhU);
             return os.apply(this,arguments);
           };
         }
-        // 监听主动扫描请求：从页面上下文 React 组件树与 __NEXT_DATA__ 中提取当前已渲染的角色卡
+        // 监听主动扫描请求：严格按页面 DOM 从上到下、从左到右的真实视觉顺序读取可见角色卡
         window.addEventListener('message',function(ev){
           if(!ev||!ev.data||ev.data.type!==EV||ev.data.kind!=='request-fiber-scan') return;
+          var reqId=ev.data.reqId||'';
           var found=[];
-          try{
-            if(window.__NEXT_DATA__) found.push(window.__NEXT_DATA__);
-            var els=document.querySelectorAll('a,button,article,section,li,div');
-            var lim=Math.min(els.length,600);
-            for(var i=0;i<lim;i++){
+          var seenIds={};
+          function isCharObj(c){
+            if(!c||typeof c!=='object'||Array.isArray(c)) return false;
+            var n=c.character||c.characterInfo||c.characterData||c.role;
+            var id=c.characterId||c.roleId||c.character_id||c.id||(n&&(n.characterId||n.id));
+            if(!id||String(id).length<6) return false;
+            var nm=c.name||c.characterName||c.title||(n&&(n.name||n.characterName));
+            var av=c.avatar||c.avatarUrl||c.coverUrl||c.imageUrl||(n&&(n.avatar||n.avatarUrl||n.coverUrl));
+            var hasRoleMeta=Boolean(av||c.creatorId||c.authorId||c.author||c.creator||c.greeting||c.tags||(n&&n.name));
+            return Boolean(nm&&hasRoleMeta);
+          }
+          function pushCand(c){
+            if(!isCharObj(c)) return;
+            var n=c.character||c.characterInfo||c.characterData||c.role;
+            var id=String(c.characterId||c.roleId||c.character_id||c.id||(n&&(n.characterId||n.id))||'');
+            if(!id||seenIds[id]) return;
+            seenIds[id]=true;
+            try{
+              found.push(JSON.parse(JSON.stringify(c)));
+            }catch(_){
+              found.push({
+                id:id,
+                name:c.name||c.characterName||c.title||(n&&(n.name||n.characterName))||'',
+                avatarUrl:c.avatarUrl||c.avatar||c.coverUrl||c.imageUrl||(n&&(n.avatarUrl||n.avatar))||'',
+                authorId:c.authorId||c.creatorId||(c.author&&c.author.id)||(c.creator&&c.creator.id)||'',
+                authorName:c.authorName||c.creatorName||(c.author&&(c.author.username||c.author.nickname||c.author.name))||(c.creator&&(c.creator.username||c.creator.nickname||c.creator.name))||'',
+                visibility:c.visibility,
+                tags:Array.isArray(c.tags)?c.tags:undefined,
+                isFavorite:c.isFavorite,
+                isFollowed:c.isFollowed
+              });
+            }
+          }
+          function inspectProps(p){
+            if(!p||typeof p!=='object') return false;
+            var hit=false;
+            if(isCharObj(p)){ pushCand(p); hit=true; }
+            var keys=['character','role','item','card','data','char','characterInfo'];
+            for(var k=0;k<keys.length;k++){
+              var v=p[keys[k]];
+              if(v&&typeof v==='object'&&isCharObj(v)){ pushCand(v); hit=true; }
+            }
+            return hit;
+          }
+          function isHiddenHost(el){
+            if(!el||el.nodeType!==1) return false;
+            var id=el.id||'';
+            if(id==='cmh-host'||id==='cmh-pv-portal') return true;
+            if(el.hidden) return true;
+            var st=el.style;
+            if(st&&(st.display==='none'||st.visibility==='hidden')) return true;
+            try{
+              var r=el.getBoundingClientRect();
+              if(r.width===0&&r.height===0) return true;
+            }catch(_){}
+            return false;
+          }
+          function scanDomInVisualOrder(rootEl){
+            if(!rootEl) return;
+            var els=rootEl.querySelectorAll('a,article,section,li,div');
+            var lim=Math.min(els.length,3500);
+            for(var i=0;i<lim&&found.length<300;i++){
               var el=els[i];
-              var keys=Object.keys(el);
-              for(var j=0;j<keys.length;j++){
-                var k=keys[j];
-                if(k.indexOf('__reactProps')===0||k.indexOf('__reactFiber')===0){
-                  var obj=el[k];
-                  if(!obj||typeof obj!=='object') continue;
-                  var props=k.indexOf('__reactFiber')===0?(obj.memoizedProps||obj.pendingProps):obj;
-                  if(props&&typeof props==='object'){
-                    var cand=props.character||props.role||props.item||props.card||props.data;
-                    if(cand&&typeof cand==='object'&&(cand.id||cand.characterId||cand.roleId)&&(cand.name||cand.characterName||cand.avatar||cand.avatarUrl)){
-                      found.push(cand);
-                    }
+              if(el.closest&&(el.closest('#cmh-host')||el.closest('#cmh-pv-portal'))) continue;
+              if(isHiddenHost(el)) continue;
+              var ks=Object.keys(el);
+              for(var j=0;j<ks.length;j++){
+                var k=ks[j];
+                if(k.indexOf('__reactProps')===0){
+                  inspectProps(el[k]);
+                }else if(k.indexOf('__reactFiber')===0){
+                  var fb=el[k];
+                  for(var depth=0;fb&&depth<4;depth++,fb=fb.return){
+                    if(fb.memoizedProps&&inspectProps(fb.memoizedProps)) break;
                   }
                 }
               }
             }
+          }
+          try{
+            var mainEl=document.querySelector('main');
+            if(mainEl) scanDomInVisualOrder(mainEl);
+            if(!found.length) scanDomInVisualOrder(document.getElementById('__next')||document.body);
           }catch(_){}
-          window.postMessage({type:EV,kind:'fiber-scan-result',items:found.slice(0,300)},'*');
+          window.postMessage({type:EV,kind:'fiber-scan-result',reqId:reqId,items:found.slice(0,300)},'*');
         });
         window.postMessage({type:EV,kind:'ready'},'*');
       })();`;
@@ -1082,17 +1373,21 @@
       const origFetch = W.fetch;
       const wrapped = function (input, init) {
         let reqUrl = '';
+        let reqMethod = 'GET';
+        let reqBody = null;
         const scope = getPageScopeKey();
         try { reqUrl = typeof input === 'string' ? input : input?.url || ''; } catch (_) {}
+        try { reqMethod = String(init?.method || input?.method || 'GET').toUpperCase(); } catch (_) {}
+        try { if (init && typeof init.body === 'string' && init.body.length <= 20000) reqBody = init.body; } catch (_) {}
         try { captureAuthHeader(init?.headers || input?.headers, reqUrl); } catch (_) {}
         const p = origFetch.apply(this, arguments);
-        if (shouldCaptureSiteUrl(reqUrl)) {
-          rememberCapturedUrl(reqUrl);
+        // 若主世界页面监听已激活则交由主世界统一捕获，避免重复记录与状态竞争
+        if (pageBridgeStatus !== 'active' && shouldCaptureSiteUrl(reqUrl, reqMethod)) {
           Promise.resolve(p).then((res) => {
             if (!res || !res.ok || typeof res.clone !== 'function') return;
             res.clone().json().then((body) => {
-              const rows = extractSiteCharacters(body, { ignoreFavoriteState: isAuthorListUrl(reqUrl) });
-              if (rows.length) onCapturedPageRows(rows, scope);
+              if (pageBridgeStatus === 'active') return;
+              handleCapturedApiPayload(reqUrl, reqMethod, reqBody, scope, body);
             }).catch(() => {});
           }).catch(() => {});
         }
@@ -1105,26 +1400,32 @@
     const XHR = W.XMLHttpRequest;
     if (XHR && !XHR.prototype[HOOK_FLAG]) {
       const origOpen = XHR.prototype.open;
+      const origSend = XHR.prototype.send;
       const origSetHeader = XHR.prototype.setRequestHeader;
       XHR.prototype.open = function (method, url) {
         this.__cmhUrl = String(url || '');
+        this.__cmhMethod = String(method || 'GET').toUpperCase();
         this.__cmhScope = getPageScopeKey();
+        this.__cmhBody = null;
         if (!this.__cmhBound) {
           this.__cmhBound = true;
           this.addEventListener('loadend', function () {
             try {
+              if (pageBridgeStatus === 'active') return;
               if (this.status < 200 || this.status >= 300) return;
-              if (!shouldCaptureSiteUrl(this.__cmhUrl)) return;
-              rememberCapturedUrl(this.__cmhUrl);
+              if (!shouldCaptureSiteUrl(this.__cmhUrl, this.__cmhMethod)) return;
               const body = this.responseType === 'json' && this.response
                 ? this.response
                 : JSON.parse(String(this.responseText || ''));
-              const rows = extractSiteCharacters(body, { ignoreFavoriteState: isAuthorListUrl(this.__cmhUrl) });
-              if (rows.length) onCapturedPageRows(rows, this.__cmhScope);
+              handleCapturedApiPayload(this.__cmhUrl, this.__cmhMethod, this.__cmhBody, this.__cmhScope, body);
             } catch (_) {}
           });
         }
         return origOpen.apply(this, arguments);
+      };
+      XHR.prototype.send = function (body) {
+        try { if (typeof body === 'string' && body.length <= 20000) this.__cmhBody = body; } catch (_) {}
+        return origSend.apply(this, arguments);
       };
       XHR.prototype.setRequestHeader = function (name, value) {
         if (/^authorization$/i.test(String(name))) {
@@ -2257,15 +2558,46 @@
   function syncPageCaptureScope(scope = getPageScopeKey()) {
     if (pageCaptureScopeKey === scope) return false;
     pageCaptureScopeKey = scope;
+    activePageFeedKey = '';
+    lastPageFeedReq = null;
     state.pageRoles = [];
     state.selectedPageIds.clear();
     return true;
   }
 
+  function normalizeCapturedPageBatch(rows) {
+    const knownMap = new Map(state.roles.map((r) => [r.id, r]));
+    const outMap = new Map();
+    for (const r of rows || []) {
+      if (!r || !r.id) continue;
+      const existing = outMap.get(r.id);
+      const known = knownMap.get(r.id);
+      let merged = existing ? mergeRoleItem(existing, r) : r;
+      if (!merged.favoriteKnown && known?.favoriteKnown) {
+        merged.isFav = known.isFav;
+        merged.favoriteKnown = true;
+      }
+      outMap.set(merged.id, merged);
+    }
+    return [...outMap.values()];
+  }
+
+  function replaceCapturedPageRows(rows) {
+    state.pageRoles = normalizeCapturedPageBatch(rows);
+    const validIds = new Set(state.pageRoles.map((r) => r.id));
+    for (const id of [...state.selectedPageIds]) {
+      if (!validIds.has(id)) state.selectedPageIds.delete(id);
+    }
+    if (uiReady && (state.view === 'page' || state.view === 'home')) {
+      renderAll();
+    }
+  }
+
   function mergeCapturedPageRows(rows) {
     const knownMap = new Map(state.roles.map((r) => [r.id, r]));
     const pageMap = new Map(state.pageRoles.map((r) => [r.id, r]));
-    for (const r of rows) {
+    for (const r of rows || []) {
+      if (!r || !r.id) continue;
       const existing = pageMap.get(r.id);
       const known = knownMap.get(r.id);
       let merged = existing ? mergeRoleItem(existing, r) : r;
@@ -2285,115 +2617,85 @@
     if (state.pageBusy) return;
     state.pageBusy = true;
     renderAll();
-    const beforeCount = state.pageRoles.length;
     addDiagLog('info', '开始主动扫描当前页', `url=${W.location.pathname}${W.location.search}, bridge=${pageBridgeStatus}`);
 
     try {
       const u = new URL(W.location.href);
-      const found = [];
+      const curScope = getPageScopeKey();
+      syncPageCaptureScope(curScope);
 
-      // 1) 触发页面上下文组件树与 __NEXT_DATA__ 扫描（兼容 Safari 隔离环境）
-      try {
-        W.postMessage({ type: BRIDGE_EVENT_TYPE, kind: 'request-fiber-scan' }, '*');
-        await sleep(180);
-      } catch (_) {}
-
-      // 2) 作者主页直连拉取
-      if (/^\/profile/i.test(u.pathname) && (u.searchParams.get('id') || u.searchParams.get('userId') || u.searchParams.get('creatorId'))) {
+      // 1) 作者主页：直连拉取该作者全部公开作品并完整替换
+      if (isAuthorProfilePage(u.href)) {
         const cid = u.searchParams.get('id') || u.searchParams.get('userId') || u.searchParams.get('creatorId');
         setStatus('检测到作者主页，正在拉取该作者公开作品...');
         const rows = await requestCreatorPublicCards(cid);
-        rows.forEach((item) => {
-          const norm = normalizeRoleItem(item, { ignoreFavoriteState: true });
-          if (norm) found.push(norm);
-        });
-        addDiagLog('info', `作者主页直连拉取 ${rows.length} 张`, `creatorId=${cid}`);
+        const found = rows
+          .map((item) => normalizeRoleItem(item, { ignoreFavoriteState: true }))
+          .filter(Boolean);
+        addDiagLog('info', `作者主页直连拉取 ${found.length} 张`, `creatorId=${cid}`);
+        replaceCapturedPageRows(found);
+        showToast(found.length ? `已刷新当前作者页 ${state.pageRoles.length} 张角色卡` : '该作者暂无公开角色卡', found.length ? 'ok' : 'warn');
+        setStatus(`当前页已刷新 ${state.pageRoles.length} 张角色卡`, found.length ? 'ok' : 'warn');
+        return;
       }
 
-      // 3) 当前打开的单个角色页（roleId / characterId / shareCode）
+      // 2) 当前打开的单个角色聊天页
       const currentRoleId = u.searchParams.get('roleId') || u.searchParams.get('characterId');
-      if (currentRoleId) {
+      if (currentRoleId && /^\/chat/i.test(u.pathname)) {
         try {
           const detail = await apiRequest(`/api/characters/get?id=${encodeURIComponent(currentRoleId)}`);
           const norm = normalizeRoleItem(detail?.data || detail?.character || detail, { id: currentRoleId });
-          if (norm) found.push(norm);
+          if (norm) {
+            replaceCapturedPageRows([norm]);
+            showToast(`已捕获当前角色「${norm.name}」`, 'ok');
+            setStatus(`当前页已捕获角色「${norm.name}」`, 'ok');
+            return;
+          }
         } catch (e) {
           addDiagLog('warn', `角色信息拉取失败: ${currentRoleId}`, e?.message || String(e));
         }
       }
 
-      // 4) 读取 Performance Resource Timing 中当前页已请求的列表接口并重新拉取
-      const replayCandidates = new Set([...capturedRecentApiUrls]);
-      try {
-        const entries = W.performance?.getEntriesByType?.('resource') || [];
-        for (let i = entries.length - 1; i >= 0 && replayCandidates.size < 12; i--) {
-          const name = String(entries[i]?.name || '');
-          if (!name) continue;
-          if (shouldCaptureSiteUrl(name)) {
-            const pu = new URL(name, location.href);
-            replayCandidates.add(pu.pathname + pu.search);
+      // 3) 广场 / 探索 / 搜索页：优先读取当前屏幕上真实可见的 React 渲染节点（与所选分类/标签 100% 同步，绝不混入旧标签页缓存）
+      setStatus('正在同步当前页面展示的角色卡...');
+      const fiberRows = await requestFiberScanAsync(450);
+      if (fiberRows.length) {
+        replaceCapturedPageRows(fiberRows);
+        addDiagLog('info', `当前页可见节点同步 ${state.pageRoles.length} 张`);
+        showToast(`已刷新当前页 ${state.pageRoles.length} 张角色卡`, 'ok');
+        setStatus(`当前页已同步 ${state.pageRoles.length} 张角色卡`, 'ok');
+        return;
+      }
+
+      // 4) 兜底 1：若页面隔离阻止了节点扫描，仅重放当前页面「最近一条」列表请求（绝不重放历史多条或作者主页接口）
+      if (lastPageFeedReq && lastPageFeedReq.scope === curScope && lastPageFeedReq.url) {
+        setStatus('正在重新读取当前筛选列表...');
+        try {
+          let parsedBody = null;
+          if (lastPageFeedReq.body && lastPageFeedReq.method === 'POST') {
+            try { parsedBody = JSON.parse(lastPageFeedReq.body); } catch (_) {}
           }
-        }
-      } catch (e) {
-        addDiagLog('warn', '读取 Performance 资源记录失败', e?.message || String(e));
-      }
-
-      if (replayCandidates.size) {
-        addDiagLog('info', `发现 ${replayCandidates.size} 条页面列表记录，开始读取`, [...replayCandidates].slice(0, 4).join(' | '));
-        let replayedCount = 0;
-        for (const apiPath of replayCandidates) {
-          if (replayedCount >= 6) break;
-          replayedCount++;
-          setStatus(`正在读取当前页列表接口 (${replayedCount}/${Math.min(6, replayCandidates.size)})...`);
-          try {
-            const data = await apiRequest(apiPath);
-            const rows = extractSiteCharacters(data, { ignoreFavoriteState: isAuthorListUrl(apiPath) });
-            if (rows.length) {
-              found.push(...rows);
-              addDiagLog('info', `页面列表读取 ${rows.length} 个角色`, apiPath);
-            }
-          } catch (err) {
-            addDiagLog('warn', `页面列表读取失败: ${apiPath}`, err?.message || String(err));
+          const data = await apiRequest(lastPageFeedReq.url, lastPageFeedReq.method, parsedBody);
+          const rows = extractSiteCharacters(data, { ignoreFavoriteState: isAuthorListUrl(lastPageFeedReq.url) });
+          if (rows.length || looksLikeEmptyListPayload(data)) {
+            activePageFeedKey = lastPageFeedReq.feedKey || '';
+            replaceCapturedPageRows(rows);
+            showToast(rows.length ? `已刷新当前页 ${state.pageRoles.length} 张角色卡` : '当前筛选条件下暂无角色卡', rows.length ? 'ok' : 'warn');
+            setStatus(`当前页已刷新 ${state.pageRoles.length} 张角色卡`, 'ok');
+            return;
           }
-          await sleep(100);
+        } catch (err) {
+          addDiagLog('warn', `重读当前列表失败: ${lastPageFeedReq.url}`, err?.message || String(err));
         }
       }
 
-      // 5) 兜底：若在探索/首页/搜索页且还没拉到，尝试直接读取标准公开列表或搜索接口
-      if (!found.length && !state.pageRoles.length) {
-        const kw = u.searchParams.get('keyword') || u.searchParams.get('q') || u.searchParams.get('search') || u.searchParams.get('tag') || '';
-        const fallbackApis = [];
-        if (kw) {
-          fallbackApis.push(`/api/characters/list?keyword=${encodeURIComponent(kw)}&pageNum=1&pageSize=30`);
-          fallbackApis.push(`/api/characters/search?keyword=${encodeURIComponent(kw)}&pageNum=1&pageSize=30`);
-        } else if (/^\/($|explore|discover|home|recommend)/i.test(u.pathname)) {
-          fallbackApis.push('/api/characters/list?pageNum=1&pageSize=30');
-        }
-        for (const fp of fallbackApis) {
-          try {
-            const data = await apiRequest(fp);
-            const rows = extractSiteCharacters(data);
-            if (rows.length) {
-              found.push(...rows);
-              addDiagLog('info', `兜底接口拉取命中 ${rows.length} 张`, fp);
-              break;
-            }
-          } catch (_) {}
-        }
-      }
-
-      // 6) 深度 DOM 扫描（链接 / data-* / 图片 URL 中的 UUID / __NEXT_DATA__）
-      try {
-        const nextEl = document.getElementById('__NEXT_DATA__');
-        if (nextEl && nextEl.textContent) {
-          const parsedNext = JSON.parse(nextEl.textContent);
-          const nextRows = extractSiteCharacters(parsedNext);
-          if (nextRows.length) found.push(...nextRows);
-        }
-      } catch (_) {}
-
+      // 5) 兜底 2：扫描当前 <main> 区域内的可见角色链接
+      const domRoot = document.querySelector('main') || document.body;
       const domIds = new Set();
-      document.querySelectorAll('a[href*="roleId="], a[href*="characterId="], a[href*="/chat/"], [data-character-id], [data-role-id]').forEach((el) => {
+      domRoot.querySelectorAll('a[href*="roleId="], a[href*="characterId="], a[href*="/chat/"], [data-character-id], [data-role-id]').forEach((el) => {
+        if (el.closest('#cmh-host, #cmh-pv-portal')) return;
+        const r = el.getBoundingClientRect?.();
+        if (r && r.width === 0 && r.height === 0) return;
         const attrId = el.getAttribute('data-character-id') || el.getAttribute('data-role-id');
         if (attrId) domIds.add(attrId.trim());
         const href = el.getAttribute('href') || '';
@@ -2401,10 +2703,8 @@
         if (m && m[1]) domIds.add(decodeURIComponent(m[1]));
       });
 
-      const existingIds = new Set([...state.pageRoles.map((r) => r.id), ...found.map((r) => r.id)]);
-      for (const id of domIds) {
-        if (existingIds.has(id)) continue;
-        found.push({
+      if (domIds.size) {
+        const domRows = [...domIds].map((id) => ({
           id,
           name: `角色 ${id.slice(0, 8)}`,
           avatarUrl: '',
@@ -2422,22 +2722,21 @@
           detailScanned: false,
           detailError: '',
           checkedAt: 0,
-        });
+        }));
+        activePageFeedKey = '';
+        replaceCapturedPageRows(domRows);
+        showToast(`已捕获当前页 ${state.pageRoles.length} 张角色卡（可点「核对收藏状态」补全名称）`, 'ok');
+        setStatus(`当前页已捕获 ${state.pageRoles.length} 张角色卡`, 'ok');
+        return;
       }
 
-      if (found.length) {
-        mergeCapturedPageRows(found);
-        showToast(`已捕获当前页 ${state.pageRoles.length} 张角色卡`, 'ok');
-        setStatus(`当前页已捕获 ${state.pageRoles.length} 张角色卡`, 'ok');
-      } else if (state.pageRoles.length > beforeCount) {
-        showToast(`已通过页面监听捕获 ${state.pageRoles.length} 张角色卡`, 'ok');
-        setStatus(`当前页已捕获 ${state.pageRoles.length} 张角色卡`, 'ok');
-      } else if (state.pageRoles.length) {
-        showToast(`当前页已自动捕获 ${state.pageRoles.length} 张角色卡（滚动页面会继续补充）`, 'ok');
+      // 6) 若当前已有监听捕获的角色则保留，否则提示刷新
+      if (state.pageRoles.length) {
+        showToast(`当前页已捕获 ${state.pageRoles.length} 张角色卡（切换筛选或滚动页面会自动同步）`, 'ok');
       } else {
-        addDiagLog('warn', '当前页主动扫描未命中任何角色卡', `url=${W.location.href}, replayCount=${replayCandidates.size}, domIds=${domIds.size}`);
-        showToast('暂未读取到角色卡，请点击下方「刷新网页重试」或轻滑页面列表后再扫', 'warn');
-        setStatus('当前页暂未捕获到角色卡，可点「刷新网页」或滚动页面后重试', 'warn');
+        addDiagLog('warn', '当前页主动扫描未命中任何角色卡', `url=${W.location.href}, hasLastReq=${Boolean(lastPageFeedReq)}`);
+        showToast('暂未读取到角色卡，请点击任意分类标签或轻滑页面后再试', 'warn');
+        setStatus('当前页暂未捕获到角色卡，可切换筛选或滚动页面后重试', 'warn');
       }
     } catch (err) {
       addDiagLog('error', `扫描当前页失败: ${err?.message || err}`, W.location.href);
@@ -7569,14 +7868,47 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     await gmVaultDelete(ACCOUNT_CRED_PREFIX + String(accountId));
   }
 
+  function emailMatchesMaskedPattern(email, masked) {
+    const e = String(email || '').trim().toLowerCase();
+    const m = String(masked || '').trim().toLowerCase();
+    if (!e || !m) return false;
+    if (!m.includes('*')) return e === m;
+    const [mLocal, mDomain] = m.split('@');
+    const [eLocal, eDomain] = e.split('@');
+    if (!mDomain || eDomain !== mDomain) return false;
+    const firstStar = mLocal.indexOf('*');
+    const lastStar = mLocal.lastIndexOf('*');
+    const prefix = mLocal.slice(0, firstStar);
+    const suffix = mLocal.slice(lastStar + 1);
+    if (prefix && !eLocal.startsWith(prefix)) return false;
+    if (suffix && !eLocal.endsWith(suffix)) return false;
+    return true;
+  }
+
   function findMatchedSavedAccount(userInfo = state.currentAccountInfo) {
     const curUid = String(userInfo?.userId || '').trim();
     const curScope = curUid ? computeScopeFromUid(curUid) : (accountScope !== 'default' ? accountScope : '');
-    if (!curUid && !curScope) return null;
-    return state.savedAccounts.find((a) =>
-      (curUid && a.userId && a.userId === curUid) ||
-      (curScope && a.scope && a.scope === curScope)
-    ) || null;
+    const byId = (curUid || curScope)
+      ? state.savedAccounts.find((a) =>
+          (curUid && a.userId && a.userId === curUid) ||
+          (curScope && a.scope && a.scope === curScope)
+        )
+      : null;
+    if (byId) return byId;
+
+    if (userInfo) {
+      const fullEmail = extractFullEmailForCurrentAccount(userInfo).toLowerCase();
+      if (fullEmail) {
+        const byEmail = state.savedAccounts.find((a) => String(a.email || '').trim().toLowerCase() === fullEmail);
+        if (byEmail) return byEmail;
+      }
+      const masked = String(userInfo.maskedEmail || '').trim();
+      if (masked) {
+        const maskHits = state.savedAccounts.filter((a) => emailMatchesMaskedPattern(a.email, masked));
+        if (maskHits.length === 1) return maskHits[0];
+      }
+    }
+    return null;
   }
 
   function applySnapshotToSavedAccount(acc, userObj, checkInHit) {
@@ -7709,11 +8041,48 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     return { ok: res.ok, status: res.status, json, text, isCfBlock, headerTok };
   }
 
+  function isAuthExpiredResponse(resObj) {
+    if (!resObj) return false;
+    if (resObj.isCfBlock || resObj.status === 401 || resObj.status === 403) return true;
+    const codeNum = Number(resObj.json?.code);
+    if (codeNum === 401 || codeNum === 403 || codeNum === 40100 || codeNum === 40101) return true;
+    const msg = String(resObj.json?.reason || resObj.json?.message || resObj.json?.error || '').trim();
+    if (/expired|log\s*in\s*again|unauthorized|not\s*logged|invalid\s*token|token.*expired|登录.*(?:过期|失效)|重新登录|请先登录|未登录/i.test(msg)) {
+      return true;
+    }
+    return false;
+  }
+
   function extractTokenFromAuthResponse(resObj) {
     const j = resObj?.json || {};
-    const d = j?.data?.data || j?.data || j || {};
-    const cand = String(d?.accessToken || d?.access_token || d?.token || j?.accessToken || j?.token || resObj?.headerTok || '').trim();
+    if (typeof j?.data === 'string' && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(j.data.trim())) {
+      return j.data.trim();
+    }
+    const d = (j?.data?.data && typeof j.data.data === 'object')
+      ? j.data.data
+      : ((j?.data && typeof j.data === 'object') ? j.data : (j && typeof j === 'object' ? j : {}));
+    const cand = String(
+      d?.accessToken || d?.access_token || d?.token || d?.jwt || d?.authToken || d?.bearerToken ||
+      j?.accessToken || j?.access_token || j?.token ||
+      resObj?.headerTok || ''
+    ).trim();
     return cand.replace(/^Bearer\s+/i, '');
+  }
+
+  async function requestSessionRefreshToken(existingTok = '', credentials = 'include') {
+    try {
+      const refRes = await rawAccountApiCall('/api/users/refresh', {
+        method: 'POST',
+        body: {},
+        token: existingTok,
+        credentials,
+      });
+      if (refRes.ok && (refRes.json?.code == null || Number(refRes.json.code) === 200)) {
+        const t = extractTokenFromAuthResponse(refRes);
+        if (t) return t;
+      }
+    } catch (_) {}
+    return '';
   }
 
   // 读取当前登录账号信息 + 余额 + 今日签到流水
@@ -7800,12 +8169,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     if (loginRes.isCfBlock) return { needCookieFallback: true, reason: '需要浏览器验证 Cookie' };
     if (!loginRes.ok || (loginRes.json?.code != null && Number(loginRes.json.code) !== 200)) {
       const reason = loginRes.json?.reason || loginRes.json?.message || `HTTP ${loginRes.status}`;
-      if (loginRes.status === 403) return { needCookieFallback: true, reason };
+      if (loginRes.status === 403 || isAuthExpiredResponse(loginRes)) return { needCookieFallback: true, reason };
       return { ok: false, reason };
     }
 
-    const tok = extractTokenFromAuthResponse(loginRes);
-    if (!tok) return { needCookieFallback: true, reason: '登录响应未返回令牌，需走会话模式' };
+    let tok = extractTokenFromAuthResponse(loginRes);
+    if (!tok) return { needCookieFallback: true, reason: '登录依赖会话 Cookie，需走会话模式' };
 
     const readStatus = async () => {
       const curRes = await rawAccountApiCall('/api/users/current', {
@@ -7813,18 +8182,19 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         token: tok,
         credentials: 'omit',
       });
-      if (curRes.isCfBlock || curRes.status === 401 || curRes.status === 403) {
-        return { needCookieFallback: true, reason: `HTTP ${curRes.status}` };
+      if (isAuthExpiredResponse(curRes)) {
+        return { needCookieFallback: true, reason: curRes.json?.reason || curRes.json?.message || `HTTP ${curRes.status}` };
       }
       if (!curRes.ok || Number(curRes.json?.code) !== 200 || !curRes.json?.data) {
         return { ok: false, reason: curRes.json?.reason || curRes.json?.message || `HTTP ${curRes.status}` };
       }
       let checkInHit = null;
+      const latestTok = curRes.json.data.accessToken || curRes.json.data.token || tok;
       try {
         const hRes = await rawAccountApiCall('/api/transactions/history', {
           method: 'POST',
           body: { pageNum: 1, pageSize: 10 },
-          token: curRes.json.data.accessToken || tok,
+          token: latestTok,
           credentials: 'omit',
         });
         if (hRes.ok && Number(hRes.json?.code) === 200) {
@@ -7848,12 +8218,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     return { ok: true, reward: acc.lastCheckInReward, totalGem: acc.totalGem };
   }
 
-  // 使用带 Cookie 会话模式完成单个账号登录并获取最新余额与签到状态
-  async function probeSingleAccountWithCookie(acc, pwd) {
+  // 使用带 Cookie 会话模式完成单个账号登录、刷新令牌并获取最新余额与签到状态
+  async function probeSingleAccountWithCookie(acc, pwd, prevToken = '') {
     try {
-      await rawAccountApiCall('/api/users/logout', { method: 'POST', credentials: 'include' });
+      await rawAccountApiCall('/api/users/logout', { method: 'POST', token: prevToken, credentials: 'include' });
     } catch (_) {}
-    await sleep(220);
+    await sleep(260);
 
     const loginRes = await rawAccountApiCall('/api/users/login', {
       method: 'POST',
@@ -7862,20 +8232,58 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     });
     if (!loginRes.ok || (loginRes.json?.code != null && Number(loginRes.json.code) !== 200)) {
       const reason = loginRes.json?.reason || loginRes.json?.message || `HTTP ${loginRes.status}`;
+      addDiagLog('warn', `账号「${acc.note}」登录未通过`, `status=${loginRes.status}, code=${loginRes.json?.code ?? ''}`);
       return { ok: false, reason };
     }
-    const tok = extractTokenFromAuthResponse(loginRes);
+
+    let tok = extractTokenFromAuthResponse(loginRes);
+    let refreshedOnce = false;
+    if (!tok) {
+      await sleep(160);
+      tok = await requestSessionRefreshToken('', 'include');
+      refreshedOnce = true;
+    }
 
     const fetchInfo = async () => {
-      const curRes = await rawAccountApiCall('/api/users/current', {
+      let curRes = await rawAccountApiCall('/api/users/current', {
         method: 'GET',
         token: tok,
         credentials: 'include',
       });
-      if (!curRes.ok || Number(curRes.json?.code) !== 200 || !curRes.json?.data) {
-        return { ok: false, reason: curRes.json?.reason || curRes.json?.message || `HTTP ${curRes.status}` };
+
+      // 若首次查询提示登录过期，立即通过官方 /api/users/refresh 换取最新访问令牌并重试
+      if (isAuthExpiredResponse(curRes) && !refreshedOnce) {
+        refreshedOnce = true;
+        await sleep(220);
+        const newTok = await requestSessionRefreshToken(tok, 'include');
+        if (newTok) tok = newTok;
+        curRes = await rawAccountApiCall('/api/users/current', {
+          method: 'GET',
+          token: tok,
+          credentials: 'include',
+        });
       }
-      const latestTok = curRes.json.data.accessToken || tok;
+
+      // 兜底：若携带旧样式令牌仍报过期，再尝试纯 Cookie 读取一次
+      if (isAuthExpiredResponse(curRes) && tok) {
+        const cookieOnlyRes = await rawAccountApiCall('/api/users/current', {
+          method: 'GET',
+          token: '',
+          credentials: 'include',
+        });
+        if (cookieOnlyRes.ok && Number(cookieOnlyRes.json?.code) === 200 && cookieOnlyRes.json?.data) {
+          curRes = cookieOnlyRes;
+          tok = cookieOnlyRes.json.data.accessToken || cookieOnlyRes.json.data.token || tok;
+        }
+      }
+
+      if (!curRes.ok || Number(curRes.json?.code) !== 200 || !curRes.json?.data) {
+        const reason = curRes.json?.reason || curRes.json?.message || `HTTP ${curRes.status}`;
+        addDiagLog('warn', `账号「${acc.note}」读取余额失败`, `status=${curRes.status}, code=${curRes.json?.code ?? ''}, hasTok=${Boolean(tok)}`);
+        return { ok: false, reason };
+      }
+
+      const latestTok = curRes.json.data.accessToken || curRes.json.data.token || tok;
       let checkInHit = null;
       try {
         const hRes = await rawAccountApiCall('/api/transactions/history', {
@@ -7948,11 +8356,14 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           return;
         }
         const slot = locateSiteTokenSlot();
-        const ckRes = await probeSingleAccountWithCookie(acc, pwd);
-        const backRes = await probeSingleAccountWithCookie(curAcc, curPwd);
-        if (backRes.ok && backRes.token) {
-          writeTokenToSiteStorage(backRes.token, slot);
-          authToken = normalizeBearer(backRes.token);
+        const ckRes = await probeSingleAccountWithCookie(acc, pwd, authToken);
+        const backRes = await probeSingleAccountWithCookie(curAcc, curPwd, ckRes.token || '');
+        if (backRes.ok) {
+          if (backRes.token) {
+            writeTokenToSiteStorage(backRes.token, slot);
+            authToken = normalizeBearer(backRes.token);
+          }
+          await syncCurrentAccountSnapshot(true);
         }
         if (ckRes.ok) {
           await saveAccountVault();
@@ -8058,12 +8469,14 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         );
         if (allowFallback) {
           const slot = locateSiteTokenSlot();
+          let lastStepTok = authToken;
           for (let i = 0; i < needCookieQueue.length; i++) {
             if (state.accountCheckinStopRequested) break;
             const { acc, pwd } = needCookieQueue[i];
             setProgress(`轮询签到 (${i + 1}/${needCookieQueue.length})`, Math.round(((i + 1) / (needCookieQueue.length + 1)) * 100));
             setStatus(`正在签到 (${i + 1}/${needCookieQueue.length})：${acc.note}...`);
-            const res = await probeSingleAccountWithCookie(acc, pwd);
+            const res = await probeSingleAccountWithCookie(acc, pwd, lastStepTok);
+            if (res.token) lastStepTok = res.token;
             if (res.ok) okCount++;
             else {
               acc.lastErr = res.reason || '登录失败';
@@ -8075,10 +8488,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           }
           // 无论中途是否手动停止，最后务必切回原主号
           setStatus(`正在自动切回原主号「${curMatched.note}」...`);
-          const back = await probeSingleAccountWithCookie(curMatched, curPwd);
-          if (back.ok && back.token) {
-            writeTokenToSiteStorage(back.token, slot);
-            authToken = normalizeBearer(back.token);
+          const back = await probeSingleAccountWithCookie(curMatched, curPwd, lastStepTok);
+          if (back.ok) {
+            if (back.token) {
+              writeTokenToSiteStorage(back.token, slot);
+              authToken = normalizeBearer(back.token);
+            }
             await syncCurrentAccountSnapshot(true);
           } else {
             showToast(`切回原主号「${curMatched.note}」时出现异常，请手动点切换`, 'warn');
@@ -8175,16 +8590,31 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       }
 
       let newTok = extractTokenFromAuthResponse(loginRes);
+      if (!newTok) {
+        await sleep(160);
+        newTok = await requestSessionRefreshToken('', 'include');
+      }
       let userObj = null;
       let checkInHit = null;
 
       // 顺带拉一次 /api/users/current 拿到准确 userId、余额、签到状态和最新 accessToken
       try {
-        const curRes = await rawAccountApiCall('/api/users/current', {
+        let curRes = await rawAccountApiCall('/api/users/current', {
           method: 'GET',
           token: newTok,
           credentials: 'include',
         });
+        if (isAuthExpiredResponse(curRes)) {
+          const refTok = await requestSessionRefreshToken(newTok, 'include');
+          if (refTok) {
+            newTok = refTok;
+            curRes = await rawAccountApiCall('/api/users/current', {
+              method: 'GET',
+              token: newTok,
+              credentials: 'include',
+            });
+          }
+        }
         if (curRes.ok && Number(curRes.json?.code) === 200 && curRes.json?.data) {
           userObj = curRes.json.data;
           if (userObj.accessToken) newTok = String(userObj.accessToken);
@@ -9674,6 +10104,13 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     state.view = viewName;
     if (viewName === 'accounts') {
       void syncCurrentAccountSnapshot(true);
+    }
+    if (viewName === 'page' && !state.pageRoles.length && !isAuthorProfilePage() && !/^\/chat(?:\/|$)/i.test(W.location.pathname) && !state.pageBusy) {
+      void requestFiberScanAsync(400).then((rows) => {
+        if (rows.length && !state.pageRoles.length) {
+          replaceCapturedPageRows(rows);
+        }
+      });
     }
     if (viewName === 'organize' && !state.orgFolders.length) {
       void refreshOrgFolders(true).then(() => renderAll());
@@ -15159,10 +15596,41 @@ button,input{font-family:inherit;}
       }
     }, 800);
 
+    // 监听网页顶部分类/标签切换点击：仅在命中前端缓存且未发新请求时同步可见角色（绝不干扰下拉翻页）
+    let pageClickSyncTimer = 0;
+    document.addEventListener('click', (ev) => {
+      try {
+        const target = ev?.target;
+        if (!target || target.closest?.('#cmh-host, #cmh-pv-portal')) return;
+        if (isAuthorProfilePage() || /^\/chat(?:\/|$)/i.test(W.location.pathname)) return;
+        const interactive = target.closest?.('button, [role="tab"], [role="option"], [role="menuitem"]');
+        if (!interactive) return;
+        const txt = String(interactive.textContent || '').trim();
+        if (!txt || txt.length > 24) return;
+        if (getMainScrollTop() > 260) return;
+
+        const clickTs = Date.now();
+        lastFilterClickAt = clickTs;
+        clearTimeout(pageClickSyncTimer);
+        pageClickSyncTimer = setTimeout(async () => {
+          if (state.pageBusy || isAuthorProfilePage() || /^\/chat(?:\/|$)/i.test(W.location.pathname)) return;
+          if (lastNetworkPageUpdateAt >= clickTs) return;
+          if (getMainScrollTop() > 260) return;
+          const fiberRows = await requestFiberScanAsync(420);
+          if (!fiberRows.length || lastNetworkPageUpdateAt >= clickTs) return;
+          const nextHead = fiberRows.slice(0, 4).map((x) => x.id).join(',');
+          const curHead = state.pageRoles.slice(0, 4).map((x) => x.id).join(',');
+          if (nextHead && nextHead !== curHead) {
+            replaceCapturedPageRows(fiberRows);
+          }
+        }, 680);
+      } catch (_) {}
+    }, true);
+
     uiReady = true;
     pageCaptureScopeKey = getPageScopeKey();
     if (pendingPageCaptures.length) {
-      pendingPageCaptures.splice(0).forEach((item) => onCapturedPageRows(item.rows, item.scope));
+      pendingPageCaptures.splice(0).forEach((item) => onCapturedPageRows(item.rows, item.scope, item.meta || {}));
     }
 
     scanStoredAuth();
