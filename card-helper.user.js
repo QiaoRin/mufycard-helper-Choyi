@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.1.9
+// @version      2.2.2
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV219';
+  const HOOK_FLAG = '__cmhNetworkHookedV222';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '2.1.9';
+    : '2.2.2';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -82,6 +82,7 @@
     plus: '<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
     bolt: '<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
     cloudSync: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 13 12 17 16 13"/><line x1="12" y1="9" x2="12" y2="17"/></svg>',
+    arrowRight: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',
   };
   const ico = (name) => SVG_ICONS[name] || '';
 
@@ -90,14 +91,39 @@
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
     {
+      version: '2.2.2',
+      date: '2026-12-05',
+      added: [],
+      fixed: [
+        '恢复主页正常排版，修复紧凑小窗底部文字显示不全问题',
+      ],
+    },
+    {
+      version: '2.2.1',
+      date: '2026-12-05',
+      added: [],
+      fixed: [
+        '移除主页重复提示，恢复翻页小工具独立整行，检查更新改为右下角小按钮',
+      ],
+    },
+    {
+      version: '2.2.0',
+      date: '2026-12-05',
+      added: [
+        '按作者查询新增 mufyer 快捷筛选，收藏夹整理新增单张移出按钮',
+      ],
+      fixed: [
+        '优化窄屏排版、找回原名指路卡片及部分按钮文案与显示范围',
+      ],
+    },
+    {
       version: '2.1.9',
       date: '2026-12-05',
       added: [
-        '主页新增「找回原名」快捷入口，同步后弹出带一键直达的备注指路卡片',
+        '主页新增找回原名入口与一键直达指路卡片',
       ],
       fixed: [
-        '修复角色总览「聊过未收藏」包含已下架角色的问题',
-        '精简主页说明与投稿提示文案',
+        '修复聊过未收藏包含已下架角色的问题',
       ],
     },
     {
@@ -105,33 +131,7 @@
       date: '2026-12-05',
       added: [],
       fixed: [
-        '修复静默一键签到报错登录过期及当前主号识别问题',
-      ],
-    },
-    {
-      version: '2.1.7',
-      date: '2026-12-05',
-      added: [],
-      fixed: [
-        '修复广场下拉加载首批角色丢失、顺序错乱及推荐页覆盖问题',
-      ],
-    },
-    {
-      version: '2.1.6',
-      date: '2026-12-05',
-      added: [],
-      fixed: [
-        '修复「当前页收藏」切换分类不自动刷新与混入历史角色的问题',
-      ],
-    },
-    {
-      version: '2.1.5',
-      date: '2026-12-05',
-      added: [
-        '账号卡片新增头像，阅读模式气泡旁新增整条隐藏与恢复按钮',
-      ],
-      fixed: [
-        '修复阅读模式折叠定位偏移、手机端操作栏变形及日志条数',
+        '修复静默一键签到与当前主号识别问题',
       ],
     },
   ];
@@ -1665,6 +1665,16 @@
       if (i + BATCH < toAdd.length) await jitterSleep(500, 900);
     }
     return { added, skipped, failed };
+  }
+
+  async function removeCharFromFolderApi(folderId, charId) {
+    const fid = /^\d+$/.test(String(folderId)) ? Number(folderId) : String(folderId);
+    const cid = String(charId || '').trim();
+    if (!cid) throw new Error('无效的角色 ID');
+    return safeApiWrite('/api/favorites/characters', 'PUT', {
+      folderId: fid,
+      removeCharacterIds: [cid],
+    });
   }
 
   async function requestCreatorPublicCards(creatorId) {
@@ -4886,6 +4896,38 @@
     }
   }
 
+
+  async function removeCharFromFolderInManager(folder, charItem) {
+    if (!folder || !charItem || state.orgBusy) return;
+    const fid = String(folder.id);
+    const cid = String(charItem.id);
+    const folderLabel = String(folder.name || `收藏夹 ${fid}`);
+    const charLabel = getRoleDisplayName(charItem);
+
+    if (!W.confirm(`确认将「${charLabel}」从收藏夹「${folderLabel}」移出吗？\n\n仅移出该收藏夹，不会取消角色收藏。`)) return;
+
+    state.orgBusy = true;
+    try {
+      setStatus(`正在将「${charLabel}」移出「${folderLabel}」...`);
+      await removeCharFromFolderApi(folder.id, cid);
+      const members = state.folderMgrMembers.get(fid);
+      if (Array.isArray(members)) {
+        state.folderMgrMembers.set(fid, members.filter((x) => String(x.id) !== cid));
+      }
+      if (typeof folder.characterCnt === 'number' && folder.characterCnt > 0) {
+        folder.characterCnt -= 1;
+      }
+      const msg = `已从「${folderLabel}」移出「${charLabel}」（保留角色收藏）`;
+      setStatus(msg, 'ok');
+      showToast(msg, 'ok');
+      renderFolderMgrListOnly();
+    } catch (err) {
+      setStatus(`移出失败：${err?.message || err}`, 'err');
+      showToast(`移出失败：${err?.message || err}`, 'err');
+    } finally {
+      state.orgBusy = false;
+    }
+  }
 
   async function scanOrphanRoles() {
     if (state.orphanScanning || state.orgBusy) return;
@@ -9085,8 +9127,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     #cmh-panel {
       position: fixed; right: 18px; top: 7vh; z-index: 2147483646;
       width: min(456px, calc(100vw - 20px));
-      height: min(740px, 84vh);
+      height: min(640px, 84vh);
       min-width: 280px; min-height: 280px;
+      container-type: inline-size;
+      container-name: cmhpanel;
       display: flex; flex-direction: column; overflow: hidden;
       border-radius: 24px;
       background: var(--bg-glass);
@@ -9188,31 +9232,66 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       transition: width .2s ease;
     }
 
-    /* 主页功能菜单 */
+    /* 主页功能菜单（正常顶对齐排版 + 自由缩放） */
+    .cmh-list.is-home { padding: 0; }
     .cmh-home-wrap {
       flex: 1 0 auto; min-height: 100%;
-      padding: 10px 13px 12px;
-      display: flex; flex-direction: column; gap: 10px;
+      padding: 10px 11px 14px;
+      display: flex; flex-direction: column; gap: 8px;
     }
+    .cmh-home-main {
+      margin: 0;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .cmh-home-footer {
+      margin-top: auto;
+      padding-top: 4px;
+      flex-shrink: 0;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .cmh-home-update-float-row {
+      display: flex; justify-content: flex-end; align-items: center;
+    }
+    .cmh-home-update-pill {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.90);
+      border: 1px solid rgba(190, 210, 234, 0.85);
+      box-shadow: 0 3px 10px rgba(96, 120, 148, 0.14);
+      color: #4A71A3; font-size: 10.5px; font-weight: 700; line-height: 1.2;
+      cursor: pointer; transition: all .16s ease; white-space: nowrap;
+    }
+    .cmh-home-update-pill:hover:not(:disabled) {
+      background: #ffffff; color: #3D6599; transform: translateY(-1px);
+      box-shadow: 0 5px 14px rgba(96, 120, 148, 0.20);
+    }
+    .cmh-home-update-pill:disabled { opacity: 0.65; cursor: wait; }
+    .cmh-home-update-pill.is-update-new {
+      background: linear-gradient(135deg, #FBF0DC, #FFF8EC);
+      border-color: rgba(230, 184, 118, 0.92);
+      color: #A66B22;
+    }
+    .cmh-home-update-pill .cmh-svg { width: 11px; height: 11px; flex: 0 0 11px; }
+    .cmh-home-footer .cmh-author-credit { margin-top: 0; }
     .cmh-home-top-row {
-      display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(110px, 1fr); gap: 8px; align-items: stretch;
+      display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(106px, 1fr); gap: 7px; align-items: stretch;
     }
     .cmh-home-summary {
-      padding: 10px 6px; border-radius: 18px;
+      padding: 7px 5px; border-radius: 16px;
       background: rgba(255, 255, 255, 0.84);
       border: 1px solid rgba(255, 255, 255, 0.95);
       box-shadow: var(--shadow-card);
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; text-align: center;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; text-align: center;
       align-items: center;
     }
-    .cmh-sum-num { font-size: 14.5px; font-weight: 800; color: var(--oreo-title); line-height: 1.2; }
+    .cmh-sum-num { font-size: 14px; font-weight: 800; color: var(--oreo-title); line-height: 1.15; }
     .cmh-sum-lbl { font-size: 9px; color: var(--oreo-muted); margin-top: 2px; white-space: nowrap; }
     .cmh-home-acc-card {
-      border-radius: 18px; padding: 10px 11px;
+      border-radius: 16px; padding: 7px 10px;
       background: linear-gradient(145deg, rgba(232, 241, 251, 0.95), rgba(255, 255, 255, 0.92));
       border: 1px solid rgba(176, 202, 232, 0.85);
       box-shadow: var(--shadow-card);
-      display: flex; flex-direction: column; justify-content: center; gap: 4px;
+      display: flex; flex-direction: column; justify-content: center; gap: 3px;
       text-align: left; cursor: pointer; transition: all .18s ease; min-width: 0;
     }
     .cmh-home-acc-card:hover {
@@ -9285,16 +9364,16 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     .cmh-vip-pill.mid { background: #EFEFF9; color: #6B72A8; }
     .cmh-vip-pill.adv { background: #FDF3E1; color: #A6732C; }
     .cmh-vip-pill.none { background: #F0F1F4; color: #8F8B89; font-weight: 600; }
-    .cmh-menu-list { display: flex; flex-direction: column; gap: 9px; }
+    .cmh-menu-list { display: flex; flex-direction: column; gap: 7px; }
     .cmh-home-mid-row {
-      display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; align-items: stretch;
+      display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 7px; align-items: stretch;
     }
     .cmh-home-sync-tile {
-      border-radius: 18px; padding: 9px 6px;
+      border-radius: 16px; padding: 7px 5px;
       background: linear-gradient(155deg, rgba(232, 241, 251, 0.96), rgba(255, 255, 255, 0.94));
       border: 1px solid rgba(176, 202, 232, 0.88);
       box-shadow: var(--shadow-card);
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
       text-align: center; cursor: pointer; transition: all .18s ease; min-width: 0;
     }
     .cmh-home-sync-tile:hover:not(:disabled) {
@@ -9303,26 +9382,71 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       box-shadow: 0 8px 20px rgba(105, 130, 160, 0.16);
     }
     .cmh-home-sync-tile:disabled { opacity: 0.65; cursor: wait; }
+    .cmh-home-sync-tile.is-update-new {
+      background: linear-gradient(155deg, rgba(253, 243, 225, 0.98), rgba(255, 252, 245, 0.96));
+      border-color: rgba(230, 184, 118, 0.92);
+    }
+    .cmh-home-sync-tile.is-update-new .cmh-home-sync-ico {
+      border-color: rgba(232, 190, 130, 0.85);
+      color: #B47832;
+    }
+    .cmh-home-sync-tile.is-update-new .cmh-home-sync-lbl { color: #A66B22; }
+    .cmh-home-sync-tile.is-update-new .cmh-home-sync-sub { color: #B9833C; font-weight: 700; }
     .cmh-home-sync-ico {
-      width: 30px; height: 30px; border-radius: 11px;
+      width: 26px; height: 26px; border-radius: 9px;
       background: rgba(255, 255, 255, 0.92);
       border: 1px solid rgba(192, 214, 238, 0.85);
       color: #557CAB;
       display: flex; align-items: center; justify-content: center;
     }
-    .cmh-home-sync-ico .cmh-svg { width: 16px; height: 16px; flex: 0 0 16px; }
-    .cmh-home-sync-lbl { font-size: 11.5px; font-weight: 800; color: #446B9C; line-height: 1.2; white-space: nowrap; }
-    .cmh-home-sync-sub { font-size: 9px; color: #788FA8; line-height: 1.2; white-space: nowrap; }
+    .cmh-home-sync-ico .cmh-svg { width: 14px; height: 14px; flex: 0 0 14px; }
+    .cmh-home-sync-lbl { font-size: 11px; font-weight: 800; color: #446B9C; line-height: 1.2; white-space: nowrap; }
+    .cmh-home-sync-sub { font-size: 8.5px; color: #788FA8; line-height: 1.15; white-space: nowrap; }
+
+    /* 角色总览×一键SayHi（宽窄屏均上下分层，标题永不挤断、不拉长左方块） */
+    .cmh-roles-hero-card {
+      width: 100%; text-align: left;
+      display: flex; flex-direction: column; justify-content: center; gap: 5px;
+      padding: 9px 11px; border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: var(--shadow-card);
+      cursor: pointer; transition: all .18s ease; min-width: 0;
+    }
+    .cmh-roles-hero-card:hover {
+      background: var(--bg-card-hover);
+      transform: translateY(-1.5px);
+      box-shadow: 0 8px 22px rgba(105, 130, 160, 0.13);
+    }
+    .cmh-roles-hero-top {
+      display: flex; align-items: center; gap: 7px; min-width: 0; width: 100%;
+    }
+    .cmh-roles-hero-ico {
+      width: 28px; height: 28px; border-radius: 10px; flex: 0 0 28px;
+      background: linear-gradient(145deg, #E8F0F9, #F5F8FC);
+      border: 1px solid rgba(214, 227, 242, 0.75);
+      color: #6B93C4;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cmh-roles-hero-ico .cmh-svg { width: 15px; height: 15px; flex: 0 0 15px; }
+    .cmh-roles-hero-title {
+      flex: 1; min-width: 0; font-size: 13px; font-weight: 800; color: var(--oreo-title);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cmh-roles-hero-desc {
+      font-size: 10px; color: var(--oreo-muted); line-height: 1.35;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
 
     /* 找回原名悬浮指路卡片 */
     .cmh-guide-float {
-      position: absolute; left: 12px; right: 12px; top: 52px; z-index: 28;
-      padding: 11px 12px; border-radius: 17px;
+      position: absolute; left: 10px; right: 10px; top: 48px; z-index: 28;
+      padding: 10px 11px; border-radius: 16px;
       background: rgba(252, 253, 255, 0.97);
       backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       border: 1.5px solid rgba(176, 202, 232, 0.92);
       box-shadow: 0 14px 36px rgba(72, 94, 122, 0.24);
-      display: flex; flex-direction: column; gap: 7px;
+      display: flex; flex-direction: column; gap: 6px;
       opacity: 0; transform: translateY(-8px);
       transition: opacity .28s ease, transform .28s ease;
     }
@@ -9330,21 +9454,26 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     .cmh-guide-float.hiding { opacity: 0; transform: translateY(-8px); pointer-events: none; }
     .cmh-gf-head {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      font-size: 12px; font-weight: 800; color: #3E3431;
+      font-size: 11.5px; font-weight: 800; color: #3E3431;
     }
     .cmh-gf-status {
-      font-size: 10.5px; font-weight: 650; color: #4A71A3;
+      font-size: 10px; font-weight: 650; color: #4A71A3;
       background: #EDF3FA; border: 1px solid rgba(196, 214, 236, 0.8);
-      border-radius: 9px; padding: 5px 8px; line-height: 1.45;
+      border-radius: 8px; padding: 4px 8px; line-height: 1.4;
     }
     .cmh-gf-status.warn { background: #FDF3E1; border-color: rgba(232, 198, 146, 0.8); color: #9A6824; }
     .cmh-gf-item {
-      font-size: 10.5px; color: #4C4340; line-height: 1.5;
-      background: rgba(244, 247, 252, 0.82); border: 1px solid rgba(214, 226, 240, 0.72);
-      border-radius: 11px; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;
+      font-size: 10px; color: #4C4340; line-height: 1.45;
+      background: rgba(244, 247, 252, 0.84); border: 1px solid rgba(214, 226, 240, 0.72);
+      border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;
     }
     .cmh-gf-btns { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .cmh-gf-btns .cmh-jump-link .cmh-svg { width: 11px; height: 11px; flex: 0 0 11px; }
     .cmh-gf-foot { font-size: 9.5px; color: #949BA3; text-align: right; }
+    .cmh-jump-link.fm-remove-btn {
+      background: #FDECEF; border-color: rgba(236, 178, 188, 0.82); color: #B94A5C;
+    }
+    .cmh-jump-link.fm-remove-btn:hover { background: #F9D9DF; color: #9F3748; }
     .cmh-menu-card {
       width: 100%; text-align: left;
       display: flex; align-items: center; gap: 12px;
@@ -9378,12 +9507,12 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
     .cmh-menu-arrow { font-size: 16px; color: #B4C7DC; font-weight: 700; }
     .cmh-menu-grid-2 {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px;
     }
     .cmh-menu-tile {
       width: 100%; text-align: left;
-      display: flex; flex-direction: column; gap: 6px;
-      padding: 11px 12px; border-radius: 17px;
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 8px 10px; border-radius: 15px;
       background: var(--bg-card);
       border: 1px solid rgba(255, 255, 255, 0.95);
       box-shadow: var(--shadow-card);
@@ -9399,29 +9528,29 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
     }
     .cmh-tile-icon {
-      width: 32px; height: 32px; border-radius: 11px; flex: 0 0 32px;
+      width: 28px; height: 28px; border-radius: 10px; flex: 0 0 28px;
       background: linear-gradient(145deg, #E8F0F9, #F5F8FC);
       border: 1px solid rgba(214, 227, 242, 0.75);
       color: #6B93C4;
       display: flex; align-items: center; justify-content: center;
     }
-    .cmh-tile-icon .cmh-svg { width: 15px; height: 15px; flex: 0 0 15px; }
+    .cmh-tile-icon .cmh-svg { width: 14px; height: 14px; flex: 0 0 14px; }
     .cmh-tile-title {
       font-size: 12.5px; font-weight: 800; color: var(--oreo-title);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .cmh-tile-desc {
-      font-size: 10px; color: var(--oreo-muted); line-height: 1.4;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      font-size: 10px; color: var(--oreo-muted); line-height: 1.3;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .cmh-home-tool-row {
       width: 100%; text-align: left;
       display: flex; align-items: center; justify-content: space-between; gap: 9px;
-      padding: 9px 12px; border-radius: 15px;
-      background: rgba(255, 255, 255, 0.84);
+      padding: 8px 11px; border-radius: 15px;
+      background: rgba(255, 255, 255, 0.86);
       border: 1px solid rgba(255, 255, 255, 0.95);
       box-shadow: var(--shadow-card);
-      cursor: pointer; transition: all .16s ease;
+      cursor: pointer; transition: all .16s ease; min-width: 0;
     }
     .cmh-home-tool-row:hover {
       background: var(--bg-card-hover);
@@ -9434,10 +9563,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       box-shadow: 0 0 0 2px rgba(212, 120, 136, 0.18);
     }
     .cmh-home-note {
-      padding: 8px 11px; border-radius: 13px;
+      padding: 5px 9px; border-radius: 11px;
       background: rgba(255, 255, 255, 0.62);
       border: 1px dashed rgba(176, 198, 222, 0.75);
-      font-size: 10px; color: #677E99; line-height: 1.5;
+      font-size: 9.5px; color: #677E99; line-height: 1.38;
     }
 
     /* 控制区按钮与操作栏样式 */
@@ -9736,8 +9865,8 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     .cmh-fm-mark { background: #D7E6F7; color: #3D5E86; border-radius: 3px; padding: 0 2px; }
     .cmh-author-credit {
       margin-top: auto;
-      text-align: center; font-size: 10px; line-height: 1.55; color: var(--oreo-muted);
-      padding: 7px 11px; border-radius: 14px;
+      text-align: center; font-size: 9px; line-height: 1.45; color: var(--oreo-muted);
+      padding: 6px 10px; border-radius: 11px;
       background: rgba(255, 255, 255, 0.66); border: 1px solid rgba(255, 255, 255, 0.88);
     }
     .cmh-author-credit b { color: var(--oreo-title); }
@@ -10061,18 +10190,35 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
 
     /* 手机端默认布局（允许自由拖拽和缩放！） */
+    @container cmhpanel (max-width: 410px) {
+      .cmh-header { padding: 9px 10px 7px; gap: 4px; }
+      .cmh-title-box { gap: 4px; }
+      .cmh-title { font-size: 12px; letter-spacing: 0; }
+      .cmh-ver-btn { padding: 1.5px 5px; font-size: 9px; }
+      .cmh-head-actions { gap: 3px; }
+      .cmh-icon-btn { padding: 3px 6px; font-size: 10px; }
+      .cmh-icon-btn.sq, .cmh-close { width: 23px; height: 23px; flex: 0 0 23px; }
+      .cmh-home-wrap { padding: 9px 10px 13px; gap: 7px; }
+      .cmh-home-main { gap: 7px; }
+      .cmh-home-mid-row { grid-template-columns: 70px minmax(0, 1fr); }
+      .cmh-roles-hero-title { font-size: 12px; }
+    }
+
     @media (max-width: 640px) {
       #cmh-panel {
-        left: 10px; right: auto; top: 8vh;
-        width: calc(100vw - 20px); height: 76vh;
+        left: 10px; right: auto; top: 5vh;
+        width: calc(100vw - 20px); height: min(560px, 84vh);
         border-radius: 22px;
       }
-      .cmh-header { padding: 10px 11px 8px; gap: 5px; }
-      .cmh-title { font-size: 13px; }
-      .cmh-icon-btn { padding: 4px 7px; font-size: 10.5px; }
-      .cmh-input { font-size: 12.5px; padding: 6px 11px; }
+      .cmh-header { padding: 9px 10px 7px; gap: 4px; }
+      .cmh-title { font-size: 12px; }
+      .cmh-ver-btn { padding: 1.5px 5px; font-size: 9px; }
+      .cmh-head-actions { gap: 3px; }
+      .cmh-icon-btn { padding: 3px 6px; font-size: 10px; }
+      .cmh-icon-btn.sq, .cmh-close { width: 24px; height: 24px; flex: 0 0 24px; }
+      .cmh-input { font-size: 12px; padding: 6px 10px; }
       .cmh-select { font-size: 12px; padding: 5px 8px; }
-      .cmh-btn { font-size: 11.5px; padding: 6px 10px; }
+      .cmh-btn { font-size: 11px; padding: 5px 9px; }
       #cmh-fab.is-ball { width: 44px; height: 44px; }
     }
   `;
@@ -10187,20 +10333,20 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         <button type="button" class="cmh-close" data-gf-close style="width:22px;height:22px;flex:0 0 22px;" title="关闭">${ico('close')}</button>
       </div>
       <div class="cmh-gf-status" data-gf-status>${escHtml(initialStatus)}</div>
-      <div style="font-size:10.5px;color:#5D6E82;line-height:1.5;">
-        <b>关于共享投稿：</b>不确定的原名可取消勾选「共享投稿」仅本地自用；参与投稿后，换设备或切账号只需一键同步即可还原，无需重复备注，也能帮其他同好快速辨认。
+      <div style="font-size:10px;color:#5D6E82;line-height:1.48;">
+        <b>关于共享投稿：</b><b style="color:#C25567;">不确定的原名请勿投稿</b>，可取消勾选「共享投稿」仅本地自用；云端已储存的作者名和角色名，换设备或切账号只需一键同步即可快速查看。
       </div>
       <div class="cmh-gf-item">
-        <div><b>已下架角色：</b>全站支持备注。推荐在「主对话整理 / 存档整理 → 已下架」预览对话辨认后，直接点击「改备注」（可自选是否共享投稿）。</div>
+        <div><b>已下架角色：</b>推荐在「主对话整理 / 存档整理 · 已下架」预览对话辨认后，点击「改备注」（自选是否共享）。</div>
         <div class="cmh-gf-btns">
-          <button type="button" class="cmh-jump-link" data-gf-jump="chat-removed">主对话·已下架 →</button>
-          <button type="button" class="cmh-jump-link" data-gf-jump="arch-removed">存档·已下架 →</button>
+          <button type="button" class="cmh-jump-link" data-gf-jump="chat-removed"><span>主对话·已下架</span>${ico('arrowRight')}</button>
+          <button type="button" class="cmh-jump-link" data-gf-jump="arch-removed"><span>存档·已下架</span>${ico('arrowRight')}</button>
         </div>
       </div>
       <div class="cmh-gf-item">
-        <div><b>默认名作者（mufyer）：</b>前往「收藏整理 → 按作者整理 → 扫描作者列表」，找到对应作者点击「改备注」（可自选是否共享投稿）。</div>
+        <div><b>默认名作者（mufyer）：</b>前往「收藏整理 · 按作者查询 → 扫描作者列表」，辨认后点击「改备注」（自选是否共享）。</div>
         <div class="cmh-gf-btns">
-          <button type="button" class="cmh-jump-link" data-gf-jump="org-authors">收藏·按作者 →</button>
+          <button type="button" class="cmh-jump-link" data-gf-jump="org-authors"><span>收藏·按作者</span>${ico('arrowRight')}</button>
         </div>
       </div>
       <div class="cmh-gf-foot">约 14 秒后自动渐隐（鼠标悬停可暂停）</div>
@@ -10381,7 +10527,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ['分类筛选', '可按全部、公开卡片、仅链接、聊过未收藏、收藏未聊、已经失效快速切换；「全部」下支持一键将有效角色加入「有效卡」收藏夹。'],
           ['收藏未聊 · 静默打招呼', '可先点「复查未聊」排除已有存档的角色，支持自定义内容和间隔，后台使用 MUMU-1.5 发送。'],
           ['已经失效', '区分「分享失效」与「已删/下架」；支持复查链接是否恢复，或将分享失效角色加入「链接已失效」收藏夹。'],
-          ['搜索与卡片操作', '支持按角色名、作者、UID、#标签 或 -#排除标签 筛选；卡片底部可打开原卡、加入指定收藏夹，点 UID 可查看该作者全部公开角色。'],
+          ['搜索与卡片操作', '支持按角色名、作者、UID、#标签 或 -#排除标签 筛选；卡片底部可打开对话、加入指定收藏夹，点 UID 可查看该作者全部公开角色。'],
         ],
       },
       page: {
@@ -12804,11 +12950,13 @@ button,input{font-family:inherit;}
               <div class="cmh-tip-text">
                 ${state.invalidSubFilter === 'deleted'
                   ? '<b>已删除/下架</b>：角色已被移除但仍保留历史记录，不会自动取消收藏。'
-                  : '<b>分享已失效</b>：角色可能仍在平台，仅分享链接暂时不可访问，可随时点击复查。'}
+                  : state.invalidSubFilter === 'expired'
+                    ? '<b>分享已失效</b>：角色可能仍在平台，仅分享链接暂时不可访问，可随时点击复查或归入收藏夹。'
+                    : '<b>全部失效</b>：汇总分享失效与已删/下架角色；切至「分享失效」可复查恢复或批量加夹。'}
               </div>
-              ${state.invalidSubFilter !== 'deleted' ? `
+              ${state.invalidSubFilter === 'expired' ? `
                 <div class="cmh-btn-row">
-                  <button type="button" class="cmh-btn primary flex1" id="btn-recheck-invalid" ${state.recheckingInvalid || state.scanning || !invalidN ? 'disabled' : ''}>
+                  <button type="button" class="cmh-btn primary flex1" id="btn-recheck-invalid" ${state.recheckingInvalid || state.scanning || !expiredN ? 'disabled' : ''}>
                     ${state.recheckingInvalid ? '⏳ 正在复查...' : `${ico('refresh')}<span>复查是否恢复</span>`}
                   </button>
                   <button type="button" class="cmh-btn warn flex1" id="btn-quick-invalid" ${state.quickArchiveBusy || state.scanning || !expiredN ? 'disabled' : ''} title="将分享已失效的角色加入「链接已失效」收藏夹（已删除的角色无法写入收藏夹）">
@@ -13490,115 +13638,103 @@ button,input{font-family:inherit;}
 
     listEl.innerHTML = `
       <div class="cmh-home-wrap">
-        <div class="cmh-home-top-row">
-          <div class="cmh-home-summary">
-            <div><div class="cmh-sum-num">${total}</div><div class="cmh-sum-lbl">角色卡数量</div></div>
-            <div><div class="cmh-sum-num" style="color:#6B72A8;">${linkOnlyN}</div><div class="cmh-sum-lbl">仅链接数量</div></div>
-            <div><div class="cmh-sum-num" style="color:${invalidN ? '#C25567' : '#3E3431'};">${invalidN}</div><div class="cmh-sum-lbl">已失效数量</div></div>
-          </div>
-          <button type="button" class="cmh-home-acc-card" data-go="accounts" title="点击进入账号管理：切换账号、备注与静默一键签到">
-            <div class="cmh-home-acc-top">
-              <span style="display:inline-flex;align-items:center;gap:4px;">${ico('user')}<span>账号管理</span></span>
-              <span style="font-size:14px;color:#8FB0D6;font-weight:700;">›</span>
+        <div class="cmh-home-main">
+          <div class="cmh-home-top-row">
+            <div class="cmh-home-summary">
+              <div><div class="cmh-sum-num">${total}</div><div class="cmh-sum-lbl">角色卡数量</div></div>
+              <div><div class="cmh-sum-num" style="color:#6B72A8;">${linkOnlyN}</div><div class="cmh-sum-lbl">仅链接数量</div></div>
+              <div><div class="cmh-sum-num" style="color:${invalidN ? '#C25567' : '#3E3431'};">${invalidN}</div><div class="cmh-sum-lbl">已失效数量</div></div>
             </div>
-            <div class="cmh-home-acc-sub">${escHtml(accSubText)}</div>
-          </button>
-        </div>
-
-        <div class="cmh-menu-list">
-          <div class="cmh-home-mid-row">
-            <button type="button" class="cmh-home-sync-tile" id="cmh-home-sync-names" ${state.cloudNamesSyncing ? 'disabled' : ''} title="一键同步共享原名库，自动还原默认名作者（mufyer）与已下架角色原名">
-              <div class="cmh-home-sync-ico">${ico('cloudSync')}</div>
-              <div class="cmh-home-sync-lbl">${state.cloudNamesSyncing ? '同步中...' : '找回原名'}</div>
-              <div class="cmh-home-sync-sub">作者·角色</div>
-            </button>
-            <button type="button" class="cmh-menu-card" data-go="roles" style="padding:12px 13px;">
-              <div class="cmh-menu-icon">${ico('scan')}</div>
-              <div class="cmh-menu-info">
-                <div class="cmh-menu-title">角色总览×一键SayHi</div>
-                <div class="cmh-menu-desc">扫描全部卡片状态，支持标签搜索、收藏未聊静默打招呼与有效/失效归档</div>
+            <button type="button" class="cmh-home-acc-card" data-go="accounts" title="点击进入账号管理：切换账号、备注与静默一键签到">
+              <div class="cmh-home-acc-top">
+                <span style="display:inline-flex;align-items:center;gap:4px;">${ico('user')}<span>账号管理</span></span>
+                <span style="font-size:14px;color:#8FB0D6;font-weight:700;">›</span>
               </div>
-              <div class="cmh-menu-right">
-                <span class="cmh-menu-badge">${total}</span>
-                <span class="cmh-menu-arrow">›</span>
-              </div>
+              <div class="cmh-home-acc-sub">${escHtml(accSubText)}</div>
             </button>
           </div>
 
-          <div class="cmh-menu-grid-2">
-            <button type="button" class="cmh-menu-tile" data-go="page">
-              <div class="cmh-tile-top">
-                <div class="cmh-tile-icon">${ico('radar')}</div>
-                <span class="cmh-menu-badge">${state.pageRoles.length}</span>
-              </div>
-              <div class="cmh-tile-title">当前页收藏</div>
-              <div class="cmh-tile-desc">当前网页角色查看与批量一键收藏</div>
-            </button>
-
-            <button type="button" class="cmh-menu-tile" data-go="organize">
-              <div class="cmh-tile-top">
-                <div class="cmh-tile-icon">${ico('folder')}</div>
-                <span class="cmh-menu-badge">${state.orgFolders.length || '整理'}</span>
-              </div>
-              <div class="cmh-tile-title">收藏整理</div>
-              <div class="cmh-tile-desc">按作者/UID/标签整理收藏夹，支持备注作者</div>
-            </button>
-
-            <button type="button" class="cmh-menu-tile" data-go="chat">
-              <div class="cmh-tile-top">
-                <div class="cmh-tile-icon">${ico('clock')}</div>
-                <span class="cmh-menu-badge">${state.chatMetaMap.size || '检测'}</span>
-              </div>
-              <div class="cmh-tile-title">主对话整理</div>
-              <div class="cmh-tile-desc">当前主对话轮数、预览、导出与无记录</div>
-            </button>
-
-            <button type="button" class="cmh-menu-tile" data-go="archives">
-              <div class="cmh-tile-top">
-                <div class="cmh-tile-icon">${ico('archive')}</div>
-                <span class="cmh-menu-badge">${totalArchCnt || '存档'}</span>
-              </div>
-              <div class="cmh-tile-title">存档整理</div>
-              <div class="cmh-tile-desc">历史存档载入、阅读模式、管理与导出</div>
-            </button>
-          </div>
-
-          <button type="button" class="cmh-home-tool-row" id="cmh-home-toggle-scroll-dock">
-            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-              <div class="cmh-tile-icon" style="width:30px;height:30px;flex:0 0 30px;border-radius:10px;">${ico('scrollTool')}</div>
-              <div style="min-width:0;">
-                <div style="font-size:12.5px;font-weight:800;color:var(--oreo-title);">翻页小工具</div>
-                <div style="font-size:10px;color:var(--oreo-muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">悬浮常驻连翻、一键回顶与回底</div>
-              </div>
+          <div class="cmh-menu-list">
+            <div class="cmh-home-mid-row">
+              <button type="button" class="cmh-home-sync-tile" id="cmh-home-sync-names" ${state.cloudNamesSyncing ? 'disabled' : ''} title="一键同步共享原名库，自动还原默认名作者（mufyer）与已下架角色原名">
+                <div class="cmh-home-sync-ico">${ico('cloudSync')}</div>
+                <div class="cmh-home-sync-lbl">${state.cloudNamesSyncing ? '同步中...' : '找回原名'}</div>
+                <div class="cmh-home-sync-sub">作者·角色</div>
+              </button>
+              <button type="button" class="cmh-roles-hero-card" data-go="roles">
+                <div class="cmh-roles-hero-top">
+                  <div class="cmh-roles-hero-ico">${ico('scan')}</div>
+                  <div class="cmh-roles-hero-title">角色总览×一键SayHi</div>
+                  <div class="cmh-menu-right">
+                    <span class="cmh-menu-badge">${total}</span>
+                    <span class="cmh-menu-arrow">›</span>
+                  </div>
+                </div>
+                <div class="cmh-roles-hero-desc">扫描状态、标签搜索、静默打招呼与归档</div>
+              </button>
             </div>
-            <span class="cmh-menu-badge" style="flex:0 0 auto;${state.scrollDockVisible ? 'background:var(--salt-blue);color:#fff;' : ''}">${state.scrollDockVisible ? '已开启 ✓' : '点击开启'}</span>
-          </button>
-        </div>
 
-        <div class="cmh-home-note">
-          <b>提示：</b>新增收藏默认不加入收藏夹；已收藏角色不会重复取消；卡片底部支持打开原卡或加入指定收藏夹。
-        </div>
+            <div class="cmh-menu-grid-2">
+              <button type="button" class="cmh-menu-tile" data-go="page">
+                <div class="cmh-tile-top">
+                  <div class="cmh-tile-icon">${ico('radar')}</div>
+                  <span class="cmh-menu-badge">${state.pageRoles.length}</span>
+                </div>
+                <div class="cmh-tile-title">当前页收藏</div>
+                <div class="cmh-tile-desc">网页角色查看与批量一键收藏</div>
+              </button>
 
-        <div class="cmh-home-update-row" style="margin-top:auto;">
-          <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-            ${state.updateChecking
-              ? '正在检查新版本...'
-              : state.updateAvailable
-                ? `发现新版本 <b style="color:#B47832;">v${escHtml(state.latestVersion)}</b>（当前 v${escHtml(SCRIPT_VERSION)}）`
-                : state.latestVersion
-                  ? `已是最新版本 <b>v${escHtml(SCRIPT_VERSION)}</b>`
-                  : `当前版本 <b>v${escHtml(SCRIPT_VERSION)}</b>`
-            }
+              <button type="button" class="cmh-menu-tile" data-go="organize">
+                <div class="cmh-tile-top">
+                  <div class="cmh-tile-icon">${ico('folder')}</div>
+                  <span class="cmh-menu-badge">${state.orgFolders.length || '整理'}</span>
+                </div>
+                <div class="cmh-tile-title">收藏整理</div>
+                <div class="cmh-tile-desc">按作者/UID/标签与收藏夹管理</div>
+              </button>
+
+              <button type="button" class="cmh-menu-tile" data-go="chat">
+                <div class="cmh-tile-top">
+                  <div class="cmh-tile-icon">${ico('clock')}</div>
+                  <span class="cmh-menu-badge">${state.chatMetaMap.size || '检测'}</span>
+                </div>
+                <div class="cmh-tile-title">主对话整理</div>
+                <div class="cmh-tile-desc">轮数检测、预览、导出与无记录</div>
+              </button>
+
+              <button type="button" class="cmh-menu-tile" data-go="archives">
+                <div class="cmh-tile-top">
+                  <div class="cmh-tile-icon">${ico('archive')}</div>
+                  <span class="cmh-menu-badge">${totalArchCnt || '存档'}</span>
+                </div>
+                <div class="cmh-tile-title">存档整理</div>
+                <div class="cmh-tile-desc">历史存档载入、阅读与导出</div>
+              </button>
+            </div>
+
+            <button type="button" class="cmh-home-tool-row" id="cmh-home-toggle-scroll-dock">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                <div class="cmh-tile-icon" style="width:28px;height:28px;flex:0 0 28px;border-radius:10px;">${ico('scrollTool')}</div>
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px;font-weight:800;color:var(--oreo-title);">翻页小工具</div>
+                  <div style="font-size:10px;color:var(--oreo-muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">悬浮常驻连翻、一键回顶与回底</div>
+                </div>
+              </div>
+              <span class="cmh-menu-badge" style="flex:0 0 auto;${state.scrollDockVisible ? 'background:var(--salt-blue);color:#fff;' : ''}">${state.scrollDockVisible ? '已开启 ✓' : '点击开启'}</span>
+            </button>
           </div>
-          <div style="display:flex;gap:5px;flex:0 0 auto;">
-            ${state.updateAvailable ? `<button type="button" class="cmh-btn warn" id="cmh-home-install-update" style="padding:4px 10px;font-size:11px;">立即更新</button>` : ''}
-            <button type="button" class="cmh-btn" id="cmh-home-check-update" style="padding:4px 10px;font-size:11px;" ${state.updateChecking ? 'disabled' : ''}>${ico('refresh')}<span>检查更新</span></button>
-          </div>
         </div>
 
-        <div class="cmh-author-credit" style="margin-top:0;">
-          <div>角色卡小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · 反馈 <button type="button" class="cmh-credit-mail" id="cmh-copy-feedback-mail" title="点击复制反馈邮箱">choyi62ll@gmail.com</button></div>
-          <div><b>禁止二传二改，仅限交流学习使用</b></div>
+        <div class="cmh-home-footer">
+          <div class="cmh-home-update-float-row">
+            <button type="button" class="cmh-home-update-pill ${state.updateAvailable ? 'is-update-new' : ''}" id="cmh-home-update-tile" ${state.updateChecking ? 'disabled' : ''} title="${state.updateAvailable ? `发现新版本 v${escHtml(state.latestVersion)}，点击立即更新` : '检查云端脚本更新'}">
+              ${ico('refresh')}<span>${state.updateChecking ? '检查中...' : (state.updateAvailable ? '立即更新' : '检查更新')}</span>
+            </button>
+          </div>
+          <div class="cmh-author-credit">
+            <div>角色卡小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · 反馈 <button type="button" class="cmh-credit-mail" id="cmh-copy-feedback-mail" style="font-size:8.5px;" title="点击复制反馈邮箱">choyi62ll@gmail.com</button></div>
+            <div><b>禁止二传二改，仅限交流学习使用</b></div>
+          </div>
         </div>
       </div>
     `;
@@ -13616,8 +13752,10 @@ button,input{font-family:inherit;}
         pop.setStatusText(res.message, !res.ok);
       }
     });
-    listEl.querySelector('#cmh-home-check-update')?.addEventListener('click', () => void checkForScriptUpdate(true));
-    listEl.querySelector('#cmh-home-install-update')?.addEventListener('click', openScriptUpdateInstall);
+    listEl.querySelector('#cmh-home-update-tile')?.addEventListener('click', () => {
+      if (state.updateAvailable) openScriptUpdateInstall();
+      else void checkForScriptUpdate(true);
+    });
     listEl.querySelector('#cmh-copy-feedback-mail')?.addEventListener('click', () => {
       void copyToClipboard('choyi62ll@gmail.com').then((ok) => {
         showToast(ok ? '已复制问题反馈邮箱：choyi62ll@gmail.com' : '反馈邮箱：choyi62ll@gmail.com', 'ok');
@@ -13696,7 +13834,10 @@ button,input{font-family:inherit;}
                     ? shown.map((c) => `
                         <div class="cmh-fm-card-item">
                           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;" title="${escHtml(getRoleTitleTooltip(c))}">${hl(getRoleDisplayName(c))}</span>
-                          <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
+                          <div style="display:flex;align-items:center;gap:4px;flex:0 0 auto;">
+                            <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">查看</a>
+                            <button type="button" class="cmh-jump-link fm-remove-btn" data-fm-remove-fid="${escHtml(fid)}" data-fm-remove-cid="${escHtml(c.id)}" title="仅从该收藏夹移出，不会取消角色收藏">移出</button>
+                          </div>
                         </div>
                       `).join('')
                     : `<div style="font-size:11px;color:#96908E;padding:4px;">空收藏夹</div>`
@@ -13729,7 +13870,10 @@ button,input{font-family:inherit;}
 
         <div class="cmh-org-card">
           <div class="cmh-org-label">① 筛选并选择作者（共 ${state.orgAuthorGroups.length} 位）</div>
-          <input type="text" class="cmh-input" id="org-author-search" autocomplete="off" placeholder="输入作者名或 UID 快速筛选..." value="${escHtml(state.orgAuthorSearch)}">
+          <div class="cmh-search-row">
+            <input type="text" class="cmh-input" id="org-author-search" autocomplete="off" placeholder="输入作者名或 UID 快速筛选..." value="${escHtml(state.orgAuthorSearch)}">
+            <button type="button" class="cmh-btn ${String(state.orgAuthorSearch || '').trim().toLowerCase() === 'mufyer' ? 'active-toggle' : ''}" id="org-quick-mufyer" style="padding:5px 10px;font-size:11px;flex:0 0 auto;" title="一键填入 mufyer 快速筛选默认名作者">mufyer</button>
+          </div>
           <select class="cmh-select" id="org-author-select" style="width:100%;"></select>
 
           ${selectedGroup ? `
@@ -13751,7 +13895,7 @@ button,input{font-family:inherit;}
                   <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
                     <input type="checkbox" class="cmh-chk" style="margin:0;" data-org-card="${escHtml(c.id)}" ${state.orgPickSelectedCardIds.has(c.id) ? 'checked' : ''}>
                     <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(getRoleTitleTooltip(c))}">${escHtml(getRoleDisplayName(c))}</span>
-                    <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
+                    <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">查看</a>
                   </label>
                 `).join('')}
               </div>
@@ -13813,10 +13957,41 @@ button,input{font-family:inherit;}
       };
 
       const authorSearchEl = listEl.querySelector('#org-author-search');
+      const mufyerBtnEl = listEl.querySelector('#org-quick-mufyer');
+      const syncMufyerBtnState = () => {
+        if (mufyerBtnEl) {
+          mufyerBtnEl.classList.toggle('active-toggle', String(state.orgAuthorSearch || '').trim().toLowerCase() === 'mufyer');
+        }
+      };
       let aComp = false;
       authorSearchEl.addEventListener('compositionstart', () => { aComp = true; });
-      authorSearchEl.addEventListener('compositionend', () => { aComp = false; state.orgAuthorSearch = authorSearchEl.value || ''; updateAuthorOptions(); });
-      authorSearchEl.addEventListener('input', () => { if (aComp) return; state.orgAuthorSearch = authorSearchEl.value || ''; updateAuthorOptions(); });
+      authorSearchEl.addEventListener('compositionend', () => { aComp = false; state.orgAuthorSearch = authorSearchEl.value || ''; syncMufyerBtnState(); updateAuthorOptions(); });
+      authorSearchEl.addEventListener('input', () => { if (aComp) return; state.orgAuthorSearch = authorSearchEl.value || ''; syncMufyerBtnState(); updateAuthorOptions(); });
+
+      mufyerBtnEl?.addEventListener('click', () => {
+        if (!state.orgAuthorGroups.length) {
+          showToast('请先点击上方「扫描作者列表」', 'warn');
+          return;
+        }
+        const isActive = String(state.orgAuthorSearch || '').trim().toLowerCase() === 'mufyer';
+        state.orgAuthorSearch = isActive ? '' : 'mufyer';
+        authorSearchEl.value = state.orgAuthorSearch;
+        syncMufyerBtnState();
+        updateAuthorOptions();
+        if (!isActive) {
+          const firstMufyer = state.orgAuthorGroups.find((g) => {
+            const disp = getAuthorDisplayName(g.authorId, g.authorName);
+            return `${disp} ${g.authorName} ${g.authorId}`.toLocaleLowerCase('zh-CN').includes('mufyer');
+          });
+          if (firstMufyer) {
+            state.orgSelectedAuthorKey = firstMufyer.key;
+            state.orgPickSelectedCardIds = new Set((firstMufyer.chars || []).map((c) => c.id));
+            renderMainList();
+          } else {
+            showToast('当前作者列表中没有 mufyer 默认名作者', 'ok');
+          }
+        }
+      });
 
       authorSelectEl.onchange = (e) => {
         state.orgSelectedAuthorKey = e.target.value;
@@ -13909,7 +14084,7 @@ button,input{font-family:inherit;}
                     <input type="checkbox" class="cmh-chk" style="margin:0;" data-uid-card="${escHtml(c.id)}" ${state.orgUidSelectedIds.has(c.id) ? 'checked' : ''}>
                     <span class="cmh-name" style="flex:1;font-size:12px;cursor:pointer;" data-uid-toggle-row="${escHtml(c.id)}" title="${escHtml(getRoleTitleTooltip(c))}">${escHtml(getRoleDisplayName(c))}</span>
                     ${tagHtml}
-                    <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener" title="打开原卡">原卡 ↗</a>
+                    <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">查看</a>
                   </div>
                 `;
               }).join('')}
@@ -14026,7 +14201,7 @@ button,input{font-family:inherit;}
                   </div>
                 </div>
                 ${c.isFav ? '<span class="cmh-pill active">已藏</span>' : '<span class="cmh-pill unchatted">未藏</span>'}
-                <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
+                <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">查看</a>
               </div>
               ${tags.length ? `
                 <div class="cmh-tags" style="margin-top:0;padding-left:24px;">
@@ -14186,7 +14361,7 @@ button,input{font-family:inherit;}
                       ${isRoleLinkExpired(c) ? '<span class="cmh-pill expired">分享失效</span>' : ''}
                     </div>
                   </div>
-                  <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">原卡 ↗</a>
+                  <a class="cmh-jump-link" href="${escHtml(getRoleUrl(c))}" target="_blank" rel="noopener">查看</a>
                 </div>
                 ${tags.length ? `
                   <div class="cmh-tags" style="margin-top:0;padding-left:24px;">
@@ -14288,7 +14463,7 @@ button,input{font-family:inherit;}
           <input type="text" class="cmh-input" id="fm-new-name" autocomplete="off" maxlength="60" placeholder="输入新收藏夹名称..." value="${escHtml(state.folderMgrNewName)}">
           <button type="button" class="cmh-btn primary" id="fm-create-btn">新增</button>
         </div>
-        <div class="cmh-tip-text">删除收藏夹仅移除分组，不会取消角色收藏。</div>
+        <div class="cmh-tip-text">删除收藏夹或移出角色仅操作分组，不会取消角色收藏。</div>
       </div>
 
       <div class="cmh-org-card">
@@ -14329,6 +14504,16 @@ button,input{font-family:inherit;}
         if (state.folderMgrExpanded.has(fid)) state.folderMgrExpanded.delete(fid);
         else state.folderMgrExpanded.add(fid);
         renderFolderMgrListOnly();
+        return;
+      }
+      const rmBtn = e.target.closest('[data-fm-remove-cid]');
+      if (rmBtn) {
+        const fid = rmBtn.dataset.fmRemoveFid;
+        const cid = rmBtn.dataset.fmRemoveCid;
+        const folder = state.orgFolders.find((x) => String(x.id) === fid);
+        const members = state.folderMgrMembers.get(fid);
+        const charItem = Array.isArray(members) ? members.find((x) => String(x.id) === cid) : null;
+        if (folder && charItem) void removeCharFromFolderInManager(folder, charItem);
         return;
       }
       const delBtn = e.target.closest('[data-fm-del]');
@@ -14382,7 +14567,7 @@ button,input{font-family:inherit;}
             </div>
           ` : ''}
           <div class="cmh-card-footer">
-            <a class="cmh-jump-link" href="${escHtml(getRoleUrl(r))}" target="_blank" rel="noopener">${ico('link')}<span>打开原卡</span></a>
+            <a class="cmh-jump-link" href="${escHtml(isPageItem ? getRoleUrl(r) : getSessionUrl(r))}" target="_blank" rel="noopener">${ico('link')}<span>${isPageItem ? '查看角色' : '打开对话'}</span></a>
             ${(!isPageItem && (isRemoved || remark)) ? `<button type="button" class="cmh-jump-link secondary" data-edit-remark="${escHtml(r.id)}" title="为已下架/已删除角色设置自定义备注，全页面同步显示">${ico('edit')}<span>改备注</span></button>` : ''}
             <button type="button" class="cmh-jump-link secondary" data-quick-folder="${escHtml(r.id)}" style="margin-left:auto;">${ico('folder')}<span>加入指定收藏夹</span></button>
           </div>
@@ -14910,6 +15095,7 @@ button,input{font-family:inherit;}
 
   function renderMainList() {
     if (!listEl) return;
+    listEl.classList.toggle('is-home', state.view === 'home');
 
     if (state.view === 'home') {
       renderHomeView();
@@ -15231,11 +15417,11 @@ button,input{font-family:inherit;}
     const isMobile = W.innerWidth <= 640;
     let w, h, l, t, label;
     if (panelSizePresetIdx === 1) {
-      // 紧凑半屏小窗
+      // 紧凑半屏小窗（保证首页底部文字完整展示）
       w = isMobile ? Math.max(290, W.innerWidth - 28) : 370;
-      h = Math.round(W.innerHeight * 0.50);
+      h = Math.min(Math.max(548, Math.round(W.innerHeight * 0.62)), W.innerHeight - 28);
       l = Math.round((W.innerWidth - w) / 2);
-      t = Math.max(12, Math.round(W.innerHeight - h - 24));
+      t = Math.max(12, Math.round(W.innerHeight - h - 20));
       label = '已切换为紧凑小窗（可拖右下角自由调节）';
     } else if (panelSizePresetIdx === 2) {
       // 展开大屏
