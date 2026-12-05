@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.0.1
+// @version      2.1.5
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV201';
+  const HOOK_FLAG = '__cmhNetworkHookedV215';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '2.0.1';
+    : '2.1.5';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -59,6 +59,7 @@
     radar: '<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>',
     refresh: '<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
     eye: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',
+    eyeOff: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
     user: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
     check: '<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
     star: '<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
@@ -77,6 +78,10 @@
     toBottom: '<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="19"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="4" x2="12" y2="15"/></svg>',
     scrollTool: '<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="8 9 12 5 16 9"/><polyline points="8 15 12 19 16 15"/></svg>',
     stopSq: '<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+    switchAcc: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>',
+    plus: '<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+    bolt: '<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+    cloudSync: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 13 12 17 16 13"/><line x1="12" y1="9" x2="12" y2="17"/></svg>',
   };
   const ico = (name) => SVG_ICONS[name] || '';
 
@@ -85,30 +90,57 @@
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
     {
-      version: '2.0.1',
-      date: '2026-12-04',
-      added: [],
+      version: '2.1.5',
+      date: '2026-12-05',
+      added: [
+        '账号卡片左上角新增账号头像展示，并精简剩余口粮显示',
+        '阅读模式气泡旁新增整条隐藏与恢复快捷按钮',
+      ],
       fixed: [
-        '「不在收藏夹的角色」自动排除已下架/已删除角色',
+        '修复阅读模式与新页放大折叠、隐藏后的位置偏移',
+        '修复手机端新页放大选中操作栏挤压变形与顶栏露缝',
+        '修复更新日志只显示三个版本的问题，并优化提示文案',
       ],
     },
     {
-      version: '2.0.0',
-      date: '2026-12-04',
-      added: [],
+      version: '2.1.4',
+      date: '2026-12-05',
+      added: [
+        '主页说明新增「同步原名」指引并补齐图标',
+        '账号卡片右侧支持多会员并列展示与「无会员」标识',
+      ],
       fixed: [
-        '移除「收藏未聊」中的按收藏夹筛选',
-        '主对话整理支持按当前子分类重新检测',
-        '精简「已删/下架」操作按钮与界面文案',
+        '优化剩余口粮及细则文案',
       ],
     },
     {
-      version: '1.9.9',
-      date: '2026-12-04',
-      added: [],
+      version: '2.1.3',
+      date: '2026-12-05',
+      added: [
+        '密码框新增明文切换，保存当前号支持自动填入邮箱',
+      ],
       fixed: [
-        '新建收藏夹默认使用备注或原名',
-        '精简按作者查询顶部选项',
+        '修复添加账号弹窗未关闭、横幅悬停时长与主对话无记录统计',
+      ],
+    },
+    {
+      version: '2.1.2',
+      date: '2026-12-05',
+      added: [
+        '存档整理支持当前在聊置顶，主页底部新增反馈邮箱',
+      ],
+      fixed: [
+        '修复新页放大正文同步与划选编辑',
+      ],
+    },
+    {
+      version: '2.1.1',
+      date: '2026-12-05',
+      added: [
+        '新页放大支持完整编辑与翻页',
+      ],
+      fixed: [
+        '恢复主页三项数据总览与进度条自动收起',
       ],
     },
   ];
@@ -118,7 +150,8 @@
   function sanitizeDiagText(text) {
     return String(text ?? '')
       .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi, 'Bearer [MASKED]')
-      .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g, '[JWT_MASKED]');
+      .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g, '[JWT_MASKED]')
+      .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi, '$1[MASKED]$3');
   }
 
   function loadDiagLogs() {
@@ -241,18 +274,55 @@
     return '';
   }
 
-  function computeAccountScope(tokenStr) {
-    const p = decodeJwtPayload(tokenStr);
-    if (!p || typeof p !== 'object') return 'default';
-    const uid = p.user_id ?? p.userId ?? p.sub ?? p.uid ?? p.id ?? p.user?.id ?? p.email;
-    if (!uid) return 'default';
+  function computeScopeFromUid(uid) {
+    const str = String(uid || '').trim();
+    if (!str) return 'default';
     let h = 2166136261;
-    const str = String(uid).trim();
     for (let i = 0; i < str.length; i++) {
       h ^= str.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
     return 'u_' + (h >>> 0).toString(36);
+  }
+
+  function computeAccountScope(tokenStr) {
+    const p = decodeJwtPayload(tokenStr);
+    if (!p || typeof p !== 'object') return 'default';
+    const uid = p.user_id ?? p.userId ?? p.sub ?? p.uid ?? p.id ?? p.user?.id ?? p.email;
+    return computeScopeFromUid(uid);
+  }
+
+  function resetAccountScopedMemoryState() {
+    if (typeof state === 'undefined') return;
+    state.roles = [];
+    state.selectedRoleIds.clear();
+    state.shareCodeCache.clear();
+    state.orgFolders = [];
+    state.orgAuthorGroups = [];
+    state.orgSelectedAuthorKey = '';
+    state.orgPickSelectedCardIds.clear();
+    state.orgPickTargetFolderId = '';
+    state.orgUidCards = [];
+    state.orgUidSelectedIds.clear();
+    state.orgSingleRemoteResults = [];
+    state.orgSingleSelectedIds.clear();
+    state.folderMgrMembers.clear();
+    state.folderMgrExpanded.clear();
+    state.folderMgrLoadedOnce = false;
+    state.orphanRoles = [];
+    state.orphanScannedOnce = false;
+    state.orphanSelectedIds.clear();
+    state.chatMetaMap.clear();
+    state.chatSelectedIds.clear();
+    state.archiveMap.clear();
+    state.archiveExpandedIds.clear();
+    state.roleStatsMap.clear();
+    state.roleRemarkMap.clear();
+    state.authorRemarkMap.clear();
+    state.roleGreetingMap.clear();
+    state.previewHiddenMap.clear();
+    state.currentAccountInfo = null;
+    state.savedAt = 0;
   }
 
   function adoptToken(candidate) {
@@ -262,7 +332,12 @@
     const nextScope = computeAccountScope(normalized);
     if (nextScope !== accountScope) {
       accountScope = nextScope;
-      if (uiReady) void loadCachedDataForAccount();
+      resetAccountScopedMemoryState();
+      if (uiReady) {
+        void loadCachedDataForAccount().then(() => {
+          void syncCurrentAccountSnapshot(true);
+        });
+      }
     }
     return true;
   }
@@ -359,6 +434,61 @@
       } catch (_) {}
     }
     return ok;
+  }
+
+  function hasGmVaultSupport() {
+    return (typeof GM !== 'undefined' && typeof GM.setValue === 'function' && typeof GM.getValue === 'function')
+      || (typeof GM_setValue === 'function' && typeof GM_getValue === 'function');
+  }
+
+  async function gmVaultGet(key, fallback = '') {
+    try {
+      if (typeof GM !== 'undefined' && typeof GM.getValue === 'function') {
+        const v = await GM.getValue(key, undefined);
+        if (v !== undefined && v !== null) return String(v);
+      }
+    } catch (_) {}
+    try {
+      if (typeof GM_getValue === 'function') {
+        const v = GM_getValue(key, undefined);
+        if (v !== undefined && v !== null) return String(v);
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  async function gmVaultSet(key, val) {
+    const str = String(val ?? '');
+    try {
+      if (typeof GM !== 'undefined' && typeof GM.setValue === 'function') {
+        await GM.setValue(key, str);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      if (typeof GM_setValue === 'function') {
+        GM_setValue(key, str);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function gmVaultDelete(key) {
+    try {
+      if (typeof GM !== 'undefined' && typeof GM.deleteValue === 'function') {
+        await GM.deleteValue(key);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      if (typeof GM_deleteValue === 'function') {
+        GM_deleteValue(key);
+        return true;
+      }
+    } catch (_) {}
+    try { await gmVaultSet(key, ''); } catch (_) {}
+    return false;
   }
 
   async function copyToClipboard(text) {
@@ -1515,6 +1645,14 @@
     // 首页常驻翻页小工具状态
     scrollDockVisible: false,
     scrollAutoClimbing: false,
+
+    // 账号管理与静默一键签到
+    savedAccounts: [], // Array<{ id, note, email, maskedEmail, userId, scope, username, avatarUrl, hasPwd, totalGem, freeGem, paidGem, rebateGem, vipLabel, lastCheckInDate, lastCheckInReward, lastCheckInAt, needCheckIn, infoUpdatedAt, createdAt, lastUsedAt, lastErr }>
+    currentAccountInfo: null, // 当前登录账号来自 /api/users/current 的实时快照
+    accountSwitching: false,
+    accountCheckinRunning: false,
+    accountCheckinStopRequested: false,
+    accountRefreshingId: '',
 
     statusText: '准备就绪，请选择功能模块',
     statusTone: 'info',
@@ -3327,7 +3465,7 @@
     const list = getPreviewHiddenList(scopeKey).slice();
     const matcher = buildCompactSnippetMatcher(clean);
     const isDup = list.some((item) => {
-      if ((item.mode || 'hide') !== 'hide' || item.msgKey !== msgKey) return false;
+      if ((item.mode || 'hide') !== 'hide' || item.wholeMsg || item.msgKey !== msgKey) return false;
       if (matcher.text && item.text) return item.text === matcher.text;
       return Boolean(matcher.startAnchor && item.startAnchor === matcher.startAnchor && item.endAnchor === matcher.endAnchor);
     });
@@ -3342,6 +3480,39 @@
       createdAt: Date.now(),
     });
     state.previewHiddenMap.set(scopeKey, list);
+    scheduleSaveCache();
+    return true;
+  }
+
+  function addPreviewWholeMessageHide(scopeKey, msgKey, msgLabel, fullText) {
+    if (!scopeKey || !msgKey) return false;
+    const list = getPreviewHiddenList(scopeKey).slice();
+    if (list.some((item) => (item.mode || 'hide') !== 'fold' && item.wholeMsg && item.msgKey === msgKey)) {
+      return false;
+    }
+    const clean = String(fullText ?? '').replace(/\r\n/g, '\n').trim();
+    list.push({
+      id: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      mode: 'hide',
+      wholeMsg: true,
+      msgKey: String(msgKey),
+      msgLabel: String(msgLabel || ''),
+      textLen: clean.length,
+      preview: clean.slice(0, 80) || '整条气泡内容',
+      createdAt: Date.now(),
+    });
+    state.previewHiddenMap.set(scopeKey, list);
+    scheduleSaveCache();
+    return true;
+  }
+
+  function restorePreviewMessageHiddenAll(scopeKey, msgKey) {
+    if (!scopeKey || !msgKey) return false;
+    const list = getPreviewHiddenList(scopeKey);
+    const next = list.filter((x) => !(x.msgKey === msgKey && (x.mode || 'hide') !== 'fold'));
+    if (next.length === list.length) return false;
+    if (next.length) state.previewHiddenMap.set(scopeKey, next);
+    else state.previewHiddenMap.delete(scopeKey);
     scheduleSaveCache();
     return true;
   }
@@ -3364,8 +3535,9 @@
     });
     if (isDup) return { ok: false, reason: 'dup' };
 
+    const entryId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     list.push({
-      id: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      id: entryId,
       mode: 'fold',
       msgKey: String(msgKey),
       msgLabel: String(msgLabel || ''),
@@ -3375,7 +3547,7 @@
     });
     state.previewHiddenMap.set(scopeKey, list);
     scheduleSaveCache();
-    return { ok: true };
+    return { ok: true, id: entryId };
   }
 
   function removePreviewHiddenSnippet(scopeKey, entryId) {
@@ -3394,9 +3566,13 @@
   // 仅执行「隐藏」条目（不剔除折叠条目，确保纯净版 .txt 导出仍完整保留折叠文字）
   function applyPreviewHiddenToMessage(scopeKey, msgKey, text) {
     let s = String(text ?? '');
-    if (!s || !scopeKey || !msgKey) return { text: s, hiddenApplied: 0 };
+    if (!scopeKey || !msgKey) return { text: s, hiddenApplied: 0, wholeHidden: false };
     const items = getPreviewHiddenList(scopeKey).filter((x) => x.msgKey === msgKey && (x.mode || 'hide') !== 'fold');
-    if (!items.length) return { text: s, hiddenApplied: 0 };
+    if (!items.length) return { text: s, hiddenApplied: 0, wholeHidden: false };
+    if (items.some((x) => x.wholeMsg)) {
+      return { text: '', hiddenApplied: items.length, wholeHidden: true };
+    }
+    if (!s) return { text: s, hiddenApplied: 0, wholeHidden: false };
 
     let applied = 0;
     for (const item of items) {
@@ -3409,7 +3585,7 @@
     if (applied > 0) {
       s = s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     }
-    return { text: s, hiddenApplied: applied };
+    return { text: s, hiddenApplied: applied, wholeHidden: false };
   }
 
   // 仅用于阅读模式排版：将「折叠」条目切分为保留首行标题 + 可展开正文的段落数组
@@ -3429,7 +3605,7 @@
       const titleLine = item.title || cleanFoldTitleText(chunk.slice(0, nlIdx));
       const bodyText = chunk.slice(nlIdx + 1).replace(/^\n+/, '').replace(/\n+$/, '');
       if (!bodyText) continue;
-      spans.push({ start: sp.start, end: sp.end, title: titleLine, body: bodyText });
+      spans.push({ id: item.id || '', start: sp.start, end: sp.end, title: titleLine, body: bodyText });
     }
     if (!spans.length) return [{ type: 'text', text: s }];
 
@@ -3441,13 +3617,28 @@
       if (sp.start > cursor) {
         segments.push({ type: 'text', text: s.slice(cursor, sp.start) });
       }
-      segments.push({ type: 'fold', title: sp.title, body: sp.body });
+      segments.push({ type: 'fold', id: sp.id, title: sp.title, body: sp.body });
       cursor = sp.end;
     }
     if (cursor < s.length) {
       segments.push({ type: 'text', text: s.slice(cursor) });
     }
-    return segments;
+    const compact = [];
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      if (seg.type !== 'text') {
+        compact.push(seg);
+        continue;
+      }
+      let txt = seg.text;
+      const prevFold = i > 0 && segments[i - 1].type === 'fold';
+      const nextFold = i < segments.length - 1 && segments[i + 1].type === 'fold';
+      if (prevFold) txt = txt.replace(/^[ \t]*\n+/, '');
+      if (nextFold) txt = txt.replace(/\n+[ \t]*$/, '');
+      if (!txt.trim()) continue;
+      compact.push({ type: 'text', text: txt });
+    }
+    return compact.length ? compact : [{ type: 'text', text: s }];
   }
 
   function getFavUnchattedList() {
@@ -5229,7 +5420,7 @@
       if (state.chatStatusFilter === 'attention') {
         if (!m || m.error || !(Math.floor(m.total / 2) > 450)) return false;
       } else if (state.chatStatusFilter === 'no-msg') {
-        if (isRoleInvalid(r) || !m || m.error || m.total !== 0) return false;
+        if (isRoleInvalid(r) || isRoleRemovedOrDeleted(r) || !m || m.error || m.total !== 0) return false;
       } else if (state.chatStatusFilter === 'unchecked') {
         if (m && !m.error) return false;
       }
@@ -5386,7 +5577,7 @@
           for (let attempt = 0; attempt < 2 && !state.chatStopRequested; attempt++) {
             try {
               const meta = await inspectSingleRoleChatMeta(r, syncPerRole);
-              if (meta.total === 0) emptyCount++;
+              if (!isRoleInvalid(r) && !isRoleRemovedOrDeleted(r) && meta.total === 0) emptyCount++;
               success = true;
               break;
             } catch (err) {
@@ -5398,8 +5589,8 @@
                 continue;
               }
               if (kind === 'deleted' || kind === 'expired') {
+                if (r.linkStatus === 'unknown') r.linkStatus = kind;
                 state.chatMetaMap.set(r.id, { total: 0, lastChatAt: 0, lastChatRaw: '', checkedAt: Date.now(), sessionId: r.lastSessionId || '', error: '' });
-                emptyCount++;
                 success = true;
                 break;
               }
@@ -5417,7 +5608,7 @@
           if (now - lastRender > 320 || done === total) {
             lastRender = now;
             setProgress(`检测「${scopeLabel}」主对话 (${done}/${total})`, Math.round((done / total) * 100));
-            setStatus(`检测「${scopeLabel}」进度 ${done}/${total} · 发现无记录 ${emptyCount} 张${errCount ? ` · 失败 ${errCount} 张` : ''}`);
+            setStatus(`检测「${scopeLabel}」进度 ${done}/${total} · 有效无记录 ${emptyCount} 张${errCount ? ` · 失败 ${errCount} 张` : ''}`);
             if (state.view === 'chat') renderAll();
           }
           await sleep(110);
@@ -5426,7 +5617,7 @@
 
       await Promise.all([worker(), worker()]);
       await saveCacheNow();
-      const summary = `${state.chatStopRequested ? '已停止检测' : `「${scopeLabel}」检测完成`}：已核对 ${done} 张，无记录 ${emptyCount} 张${errCount ? `，失败 ${errCount} 张` : ''}`;
+      const summary = `${state.chatStopRequested ? '已停止检测' : `「${scopeLabel}」检测完成`}：已核对 ${done} 张，有效无记录 ${emptyCount} 张${errCount ? `，失败 ${errCount} 张` : ''}`;
       setStatus(summary, errCount ? 'warn' : 'ok');
       showToast(summary, errCount ? 'warn' : 'ok');
     } catch (err) {
@@ -6433,6 +6624,28 @@
     }
   }
 
+  function getCurrentChattingRoleId() {
+    try {
+      const u = new URL(W.location.href);
+      if (!/^\/chat(?:\/|$)/i.test(u.pathname)) return '';
+      const directId = String(u.searchParams.get('roleId') || u.searchParams.get('characterId') || '').trim();
+      if (directId) return directId;
+      const pathMatch = u.pathname.match(/^\/chat\/([0-9a-f-]{12,})/i);
+      if (pathMatch && pathMatch[1]) return pathMatch[1];
+      const sc = String(u.searchParams.get('shareCode') || '').trim();
+      if (sc) {
+        const hit = state.roles.find((r) => r.shareCode === sc || state.shareCodeCache.get(r.id) === sc);
+        if (hit) return hit.id;
+      }
+      const sid = realSessionId(u.searchParams.get('sessionId'));
+      if (sid) {
+        const hit = state.roles.find((r) => realSessionId(r.lastSessionId) === sid);
+        if (hit) return hit.id;
+      }
+    } catch (_) {}
+    return '';
+  }
+
   function getArchiveViewRoles() {
     const q = String(state.archiveSearchQuery || '').trim().toLocaleLowerCase('zh-CN');
     const list = state.roles.filter((r) => {
@@ -6464,8 +6677,16 @@
       return Array.isArray(a) ? a.length : -1;
     };
 
+    const activeChatId = (state.archiveFilterMode === 'all' || state.archiveFilterMode === 'has')
+      ? getCurrentChattingRoleId()
+      : '';
     const sortMode = state.archiveSortMode || 'rounds-desc';
     list.sort((a, b) => {
+      if (activeChatId) {
+        const aAct = a.id === activeChatId ? 1 : 0;
+        const bAct = b.id === activeChatId ? 1 : 0;
+        if (aAct !== bAct) return bAct - aAct;
+      }
       if (sortMode === 'rounds-desc') {
         const ra = getRounds(a);
         const rb = getRounds(b);
@@ -7176,6 +7397,1177 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
   }
 
   // ══════════════════════════════════════════════════════
+  // 11.8 账号管理：多账号备注保存、隔离切换与静默一键签到
+  // ══════════════════════════════════════════════════════
+  const ACCOUNT_VAULT_KEY = 'cmh_account_vault_v1';
+  const ACCOUNT_CRED_PREFIX = 'cmh_acc_cred_v1_';
+  const ACCOUNT_FORM_PENDING_KEY = 'cmh_acc_form_pending_v1';
+
+  function getTodayDateKey() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function formatGemNumber(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '-';
+    const fixed = Number(n.toFixed(2));
+    return fixed.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  }
+
+  function formatGemCompact(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '-';
+    if (n >= 10000) return `${(n / 10000).toFixed(2)}w`;
+    return formatGemNumber(n);
+  }
+
+  function extractVipLabelFromUser(u) {
+    if (!u || typeof u !== 'object') return '';
+    const parts = [];
+    const bas = Number(u.basicVipDays || 0);
+    const mid = Number(u.middleVipDays || 0);
+    const adv = Number(u.advancedVipDays || 0);
+    if (bas > 0) parts.push(`初级会员 · ${bas}天`);
+    if (mid > 0) parts.push(`中级会员 · ${mid}天`);
+    if (adv > 0) parts.push(`高级会员 · ${adv}天`);
+    return parts.join(' / ');
+  }
+
+  function getAccountVipBadges(obj) {
+    if (!obj || typeof obj !== 'object') return [];
+    let bas = Number(obj.basicVipDays || 0);
+    let mid = Number(obj.middleVipDays || 0);
+    let adv = Number(obj.advancedVipDays || 0);
+
+    // 兼容旧版缓存：若未单独存储三个会员天数字段，从 vipLabel 中回读解析
+    if (bas <= 0 && mid <= 0 && adv <= 0 && obj.vipLabel) {
+      const s = String(obj.vipLabel);
+      const mBas = s.match(/(?:初级|基础)会员[\s·]*([0-9]+)\s*天/);
+      const mMid = s.match(/(?:中级|进阶)会员[\s·]*([0-9]+)\s*天/);
+      const mAdv = s.match(/(?:高级|超级)会员[\s·]*([0-9]+)\s*天/);
+      if (mBas) bas = Number(mBas[1]) || 0;
+      if (mMid) mid = Number(mMid[1]) || 0;
+      if (mAdv) adv = Number(mAdv[1]) || 0;
+    }
+
+    const badges = [];
+    if (bas > 0) badges.push({ level: 'bas', text: `初级会员 · ${bas}天` });
+    if (mid > 0) badges.push({ level: 'mid', text: `中级会员 · ${mid}天` });
+    if (adv > 0) badges.push({ level: 'adv', text: `高级会员 · ${adv}天` });
+    return badges;
+  }
+
+  function parseCheckInFromHistoryRows(rows, todayKey = getTodayDateKey()) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    for (const item of rows) {
+      if (!item || typeof item !== 'object') continue;
+      const desc = String(item.description || item.title || item.reason || '').trim();
+      if (!/签到|check.?in/i.test(desc)) continue;
+      const createdAt = String(item.createdAt || item.createdTime || item.time || '').trim();
+      const datePart = createdAt.slice(0, 10);
+      const ts = parseDateTimestamp(createdAt);
+      const localDate = ts ? formatDateOnly(ts) : datePart;
+      if (localDate === todayKey || datePart === todayKey) {
+        return {
+          date: todayKey,
+          amount: Number(item.amount || 0) || 0,
+          createdAt: createdAt || formatDateTimeShort(Date.now()),
+          description: desc,
+        };
+      }
+    }
+    return null;
+  }
+
+  async function loadAccountVault() {
+    try {
+      const raw = await storeGet(ACCOUNT_VAULT_KEY, null);
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (Array.isArray(parsed)) {
+        state.savedAccounts = parsed
+          .filter((a) => a && typeof a === 'object' && a.id && a.email)
+          .map((a) => ({
+            id: String(a.id),
+            note: String(a.note || a.email.split('@')[0] || '未命名账号').trim(),
+            email: String(a.email || '').trim(),
+            maskedEmail: String(a.maskedEmail || ''),
+            userId: String(a.userId || ''),
+            scope: String(a.scope || (a.userId ? computeScopeFromUid(a.userId) : '')),
+            username: String(a.username || ''),
+            avatarUrl: String(a.avatarUrl || ''),
+            hasPwd: Boolean(a.hasPwd),
+            totalGem: a.totalGem != null && Number.isFinite(Number(a.totalGem)) ? Number(a.totalGem) : null,
+            freeGem: a.freeGem != null && Number.isFinite(Number(a.freeGem)) ? Number(a.freeGem) : null,
+            paidGem: a.paidGem != null && Number.isFinite(Number(a.paidGem)) ? Number(a.paidGem) : null,
+            rebateGem: a.rebateGem != null && Number.isFinite(Number(a.rebateGem)) ? Number(a.rebateGem) : null,
+            basicVipDays: Number(a.basicVipDays || 0) || 0,
+            middleVipDays: Number(a.middleVipDays || 0) || 0,
+            advancedVipDays: Number(a.advancedVipDays || 0) || 0,
+            vipLabel: String(a.vipLabel || ''),
+            lastCheckInDate: String(a.lastCheckInDate || ''),
+            lastCheckInReward: Number(a.lastCheckInReward || 0) || 0,
+            lastCheckInAt: String(a.lastCheckInAt || ''),
+            needCheckIn: typeof a.needCheckIn === 'boolean' ? a.needCheckIn : null,
+            infoUpdatedAt: Number(a.infoUpdatedAt || 0),
+            createdAt: Number(a.createdAt || Date.now()),
+            lastUsedAt: Number(a.lastUsedAt || 0),
+            lastErr: String(a.lastErr || ''),
+          }));
+      } else {
+        state.savedAccounts = [];
+      }
+    } catch (_) {
+      state.savedAccounts = [];
+    }
+  }
+
+  async function saveAccountVault() {
+    const cleanList = state.savedAccounts.slice(0, 50).map((a) => ({
+      id: a.id,
+      note: a.note,
+      email: a.email,
+      maskedEmail: a.maskedEmail || '',
+      userId: a.userId || '',
+      scope: a.scope || '',
+      username: a.username || '',
+      avatarUrl: a.avatarUrl || '',
+      hasPwd: Boolean(a.hasPwd),
+      totalGem: a.totalGem,
+      freeGem: a.freeGem,
+      paidGem: a.paidGem,
+      rebateGem: a.rebateGem,
+      basicVipDays: Number(a.basicVipDays || 0) || 0,
+      middleVipDays: Number(a.middleVipDays || 0) || 0,
+      advancedVipDays: Number(a.advancedVipDays || 0) || 0,
+      vipLabel: a.vipLabel || '',
+      lastCheckInDate: a.lastCheckInDate || '',
+      lastCheckInReward: Number(a.lastCheckInReward || 0) || 0,
+      lastCheckInAt: a.lastCheckInAt || '',
+      needCheckIn: typeof a.needCheckIn === 'boolean' ? a.needCheckIn : null,
+      infoUpdatedAt: Number(a.infoUpdatedAt || 0),
+      createdAt: Number(a.createdAt || Date.now()),
+      lastUsedAt: Number(a.lastUsedAt || 0),
+      lastErr: a.lastErr || '',
+    }));
+    await storeSet(ACCOUNT_VAULT_KEY, cleanList);
+  }
+
+  async function getAccountCred(accountId) {
+    if (!accountId) return '';
+    return gmVaultGet(ACCOUNT_CRED_PREFIX + String(accountId), '');
+  }
+
+  async function setAccountCred(accountId, pwd) {
+    if (!accountId) return false;
+    return gmVaultSet(ACCOUNT_CRED_PREFIX + String(accountId), String(pwd || ''));
+  }
+
+  async function clearAccountCred(accountId) {
+    if (!accountId) return;
+    await gmVaultDelete(ACCOUNT_CRED_PREFIX + String(accountId));
+  }
+
+  function findMatchedSavedAccount(userInfo = state.currentAccountInfo) {
+    const curUid = String(userInfo?.userId || '').trim();
+    const curScope = curUid ? computeScopeFromUid(curUid) : (accountScope !== 'default' ? accountScope : '');
+    if (!curUid && !curScope) return null;
+    return state.savedAccounts.find((a) =>
+      (curUid && a.userId && a.userId === curUid) ||
+      (curScope && a.scope && a.scope === curScope)
+    ) || null;
+  }
+
+  function applySnapshotToSavedAccount(acc, userObj, checkInHit) {
+    if (!acc || !userObj || typeof userObj !== 'object') return;
+    const today = getTodayDateKey();
+    if (userObj.userId) {
+      acc.userId = String(userObj.userId);
+      acc.scope = computeScopeFromUid(acc.userId);
+    }
+    if (userObj.email) acc.maskedEmail = String(userObj.email);
+    if (userObj.username) acc.username = String(userObj.username);
+    const nextAv = String(userObj.avatarUrl || userObj.avatar || userObj.profileImage || userObj.headImg || '').trim();
+    if (nextAv) acc.avatarUrl = nextAv;
+    if (userObj.totalGem != null && Number.isFinite(Number(userObj.totalGem))) acc.totalGem = Number(userObj.totalGem);
+    if (userObj.freeGem != null && Number.isFinite(Number(userObj.freeGem))) acc.freeGem = Number(userObj.freeGem);
+    if (userObj.paidGem != null && Number.isFinite(Number(userObj.paidGem))) acc.paidGem = Number(userObj.paidGem);
+    if (userObj.rebateGem != null && Number.isFinite(Number(userObj.rebateGem))) acc.rebateGem = Number(userObj.rebateGem);
+    acc.basicVipDays = Number(userObj.basicVipDays || 0) || 0;
+    acc.middleVipDays = Number(userObj.middleVipDays || 0) || 0;
+    acc.advancedVipDays = Number(userObj.advancedVipDays || 0) || 0;
+    acc.vipLabel = extractVipLabelFromUser(userObj);
+    if (typeof userObj.needCheckIn === 'boolean') {
+      acc.needCheckIn = userObj.needCheckIn;
+      if (userObj.needCheckIn === false) {
+        acc.lastCheckInDate = today;
+      }
+    }
+    if (checkInHit) {
+      acc.lastCheckInDate = today;
+      acc.lastCheckInReward = Number(checkInHit.amount || 0);
+      acc.lastCheckInAt = String(checkInHit.createdAt || '');
+      acc.needCheckIn = false;
+    }
+    acc.infoUpdatedAt = Date.now();
+    acc.lastErr = '';
+  }
+
+  // 查找并写回网站本地存储的登录令牌槽位（确保切号刷新后网站前端同步进入新号）
+  function locateSiteTokenSlot() {
+    const storages = [];
+    try { if (W.localStorage) storages.push(['localStorage', W.localStorage]); } catch (_) {}
+    try { if (W.sessionStorage) storages.push(['sessionStorage', W.sessionStorage]); } catch (_) {}
+    for (const [name, st] of storages) {
+      try {
+        const direct = st.getItem('mufy-token');
+        if (direct != null) {
+          return { storageName: name, key: 'mufy-token', field: '', quoted: /^"[\s\S]*"$/.test(direct), bearer: /^"?Bearer\s+/i.test(direct) };
+        }
+      } catch (_) {}
+    }
+    for (const [name, st] of storages) {
+      try {
+        for (let i = 0; i < st.length; i++) {
+          const k = String(st.key(i) || '');
+          if (!/(token|authorization|jwt)/i.test(k) || /refresh|id.?token|^cmh_/i.test(k)) continue;
+          const raw = String(st.getItem(k) || '');
+          let field = '';
+          let val = raw.replace(/^"|"$/g, '');
+          try {
+            const p = JSON.parse(raw);
+            if (p && typeof p === 'object' && !Array.isArray(p)) {
+              field = ['accessToken', 'access_token', 'token', 'authorization'].find((f) => p[f]) || '';
+              if (field) val = String(p[field]);
+            }
+          } catch (_) {}
+          if (/^[\w-]+\.[\w-]+\.[\w-]+$/.test(val.replace(/^Bearer\s+/i, ''))) {
+            return { storageName: name, key: k, field, quoted: /^"[\s\S]*"$/.test(raw), bearer: /^Bearer\s+/i.test(val) };
+          }
+        }
+      } catch (_) {}
+    }
+    return { storageName: 'localStorage', key: 'mufy-token', field: '', quoted: false, bearer: false };
+  }
+
+  function writeTokenToSiteStorage(rawToken, slot = null) {
+    const pure = String(rawToken || '').replace(/^Bearer\s+/i, '').trim();
+    if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(pure)) return false;
+    const target = slot || locateSiteTokenSlot();
+    const st = target.storageName === 'sessionStorage' ? W.sessionStorage : W.localStorage;
+    try {
+      const formatted = target.bearer ? `Bearer ${pure}` : pure;
+      if (target.field) {
+        const parsed = JSON.parse(String(st.getItem(target.key) || '{}'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          parsed[target.field] = formatted;
+          st.setItem(target.key, JSON.stringify(parsed));
+        }
+      } else {
+        st.setItem(target.key, target.quoted ? JSON.stringify(formatted) : formatted);
+      }
+      try { W.localStorage.setItem('mufy-token', pure); } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function clearSiteStoredTokens() {
+    for (const st of [W.localStorage, W.sessionStorage]) {
+      if (!st) continue;
+      try { st.removeItem('mufy-token'); } catch (_) {}
+    }
+    authToken = '';
+  }
+
+  // 独立底层接口调用（严格锁定官方域名 ORIGIN，密码仅允许发往 /api/users/login）
+  async function rawAccountApiCall(path, { method = 'GET', body = null, token = '', credentials = 'include' } = {}) {
+    const targetUrl = new URL(String(path || ''), ORIGIN);
+    if (targetUrl.origin !== ORIGIN || !targetUrl.pathname.startsWith('/api/')) {
+      throw new Error('已拦截非官方接口请求');
+    }
+    if (body && typeof body === 'object' && Object.prototype.hasOwnProperty.call(body, 'password') && targetUrl.pathname !== '/api/users/login') {
+      throw new Error('已拦截密码发往非官方登录接口');
+    }
+    const headers = { Accept: 'application/json' };
+    if (token) headers.Authorization = normalizeBearer(token) || `Bearer ${token}`;
+    if (body != null) headers['Content-Type'] = 'application/json';
+    const res = await rawFetch(targetUrl.href, {
+      method,
+      headers,
+      credentials,
+      cache: 'no-store',
+      body: body != null ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch (_) {}
+    const isCfBlock = (res.status === 403 || res.status === 503) && !json && /cloudflare|just a moment|cf-browser-verification/i.test(text);
+    const headerTok = String(res.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+    return { ok: res.ok, status: res.status, json, text, isCfBlock, headerTok };
+  }
+
+  function extractTokenFromAuthResponse(resObj) {
+    const j = resObj?.json || {};
+    const d = j?.data?.data || j?.data || j || {};
+    const cand = String(d?.accessToken || d?.access_token || d?.token || j?.accessToken || j?.token || resObj?.headerTok || '').trim();
+    return cand.replace(/^Bearer\s+/i, '');
+  }
+
+  // 读取当前登录账号信息 + 余额 + 今日签到流水
+  async function syncCurrentAccountSnapshot(silent = true) {
+    scanStoredAuth();
+    try {
+      const curRes = await rawAccountApiCall('/api/users/current', {
+        method: 'GET',
+        token: authToken,
+        credentials: 'include',
+      });
+      if (!curRes.ok || Number(curRes.json?.code) !== 200 || !curRes.json?.data?.userId) {
+        if (!silent) showToast('当前未登录或获取账号信息失败', 'warn');
+        return null;
+      }
+      const userObj = curRes.json.data;
+      if (userObj.accessToken) adoptToken(userObj.accessToken);
+
+      const nextScope = computeScopeFromUid(userObj.userId);
+      if (nextScope !== 'default' && nextScope !== accountScope) {
+        accountScope = nextScope;
+        resetAccountScopedMemoryState();
+        await loadCachedDataForAccount();
+      }
+
+      let checkInHit = null;
+      try {
+        const histRes = await rawAccountApiCall('/api/transactions/history', {
+          method: 'POST',
+          body: { pageNum: 1, pageSize: 10 },
+          token: userObj.accessToken || authToken,
+          credentials: 'include',
+        });
+        if (histRes.ok && Number(histRes.json?.code) === 200) {
+          const rows = extractRowsFromPayload(histRes.json);
+          checkInHit = parseCheckInFromHistoryRows(rows);
+        }
+      } catch (_) {}
+
+      const today = getTodayDateKey();
+      const snapshot = {
+        userId: String(userObj.userId),
+        scope: nextScope,
+        maskedEmail: String(userObj.email || ''),
+        username: String(userObj.username || ''),
+        avatarUrl: String(userObj.avatarUrl || userObj.avatar || userObj.profileImage || userObj.headImg || '').trim(),
+        totalGem: Number(userObj.totalGem ?? 0),
+        freeGem: Number(userObj.freeGem ?? 0),
+        paidGem: Number(userObj.paidGem ?? 0),
+        rebateGem: Number(userObj.rebateGem ?? 0),
+        basicVipDays: Number(userObj.basicVipDays || 0) || 0,
+        middleVipDays: Number(userObj.middleVipDays || 0) || 0,
+        advancedVipDays: Number(userObj.advancedVipDays || 0) || 0,
+        vipLabel: extractVipLabelFromUser(userObj),
+        needCheckIn: typeof userObj.needCheckIn === 'boolean' ? userObj.needCheckIn : null,
+        lastCheckInDate: (checkInHit || userObj.needCheckIn === false) ? today : '',
+        lastCheckInReward: checkInHit ? Number(checkInHit.amount || 0) : 0,
+        lastCheckInAt: checkInHit ? String(checkInHit.createdAt || '') : '',
+        updatedAt: Date.now(),
+      };
+      state.currentAccountInfo = snapshot;
+
+      const matched = findMatchedSavedAccount(snapshot);
+      if (matched) {
+        applySnapshotToSavedAccount(matched, userObj, checkInHit);
+        matched.lastUsedAt = Date.now();
+        await saveAccountVault();
+      }
+      if (uiReady && (state.view === 'home' || state.view === 'accounts')) renderAll();
+      return snapshot;
+    } catch (err) {
+      if (!silent) showToast(`刷新当前账号失败：${err?.message || err}`, 'err');
+      return null;
+    }
+  }
+
+  // 对单个账号尝试纯后台静默签到（credentials: 'omit'，不触碰当前浏览器的登录 Cookie）
+  async function probeSingleAccountSilentOmit(acc, pwd) {
+    const loginRes = await rawAccountApiCall('/api/users/login', {
+      method: 'POST',
+      body: { email: acc.email, password: pwd },
+      credentials: 'omit',
+    });
+    if (loginRes.isCfBlock) return { needCookieFallback: true, reason: '需要浏览器验证 Cookie' };
+    if (!loginRes.ok || (loginRes.json?.code != null && Number(loginRes.json.code) !== 200)) {
+      const reason = loginRes.json?.reason || loginRes.json?.message || `HTTP ${loginRes.status}`;
+      if (loginRes.status === 403) return { needCookieFallback: true, reason };
+      return { ok: false, reason };
+    }
+
+    const tok = extractTokenFromAuthResponse(loginRes);
+    if (!tok) return { needCookieFallback: true, reason: '登录响应未返回令牌，需走会话模式' };
+
+    const readStatus = async () => {
+      const curRes = await rawAccountApiCall('/api/users/current', {
+        method: 'GET',
+        token: tok,
+        credentials: 'omit',
+      });
+      if (curRes.isCfBlock || curRes.status === 401 || curRes.status === 403) {
+        return { needCookieFallback: true, reason: `HTTP ${curRes.status}` };
+      }
+      if (!curRes.ok || Number(curRes.json?.code) !== 200 || !curRes.json?.data) {
+        return { ok: false, reason: curRes.json?.reason || curRes.json?.message || `HTTP ${curRes.status}` };
+      }
+      let checkInHit = null;
+      try {
+        const hRes = await rawAccountApiCall('/api/transactions/history', {
+          method: 'POST',
+          body: { pageNum: 1, pageSize: 10 },
+          token: curRes.json.data.accessToken || tok,
+          credentials: 'omit',
+        });
+        if (hRes.ok && Number(hRes.json?.code) === 200) {
+          checkInHit = parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));
+        }
+      } catch (_) {}
+      return { ok: true, userObj: curRes.json.data, checkInHit };
+    };
+
+    let info = await readStatus();
+    if (info.needCookieFallback || !info.ok) return info;
+
+    // 若接口显示仍待签到，稍候再拉一次确认结算
+    if (info.userObj.needCheckIn === true && !info.checkInHit) {
+      await sleep(750);
+      const retry = await readStatus();
+      if (retry.ok) info = retry;
+    }
+
+    applySnapshotToSavedAccount(acc, info.userObj, info.checkInHit);
+    return { ok: true, reward: acc.lastCheckInReward, totalGem: acc.totalGem };
+  }
+
+  // 使用带 Cookie 会话模式完成单个账号登录并获取最新余额与签到状态
+  async function probeSingleAccountWithCookie(acc, pwd) {
+    try {
+      await rawAccountApiCall('/api/users/logout', { method: 'POST', credentials: 'include' });
+    } catch (_) {}
+    await sleep(220);
+
+    const loginRes = await rawAccountApiCall('/api/users/login', {
+      method: 'POST',
+      body: { email: acc.email, password: pwd },
+      credentials: 'include',
+    });
+    if (!loginRes.ok || (loginRes.json?.code != null && Number(loginRes.json.code) !== 200)) {
+      const reason = loginRes.json?.reason || loginRes.json?.message || `HTTP ${loginRes.status}`;
+      return { ok: false, reason };
+    }
+    const tok = extractTokenFromAuthResponse(loginRes);
+
+    const fetchInfo = async () => {
+      const curRes = await rawAccountApiCall('/api/users/current', {
+        method: 'GET',
+        token: tok,
+        credentials: 'include',
+      });
+      if (!curRes.ok || Number(curRes.json?.code) !== 200 || !curRes.json?.data) {
+        return { ok: false, reason: curRes.json?.reason || curRes.json?.message || `HTTP ${curRes.status}` };
+      }
+      const latestTok = curRes.json.data.accessToken || tok;
+      let checkInHit = null;
+      try {
+        const hRes = await rawAccountApiCall('/api/transactions/history', {
+          method: 'POST',
+          body: { pageNum: 1, pageSize: 10 },
+          token: latestTok,
+          credentials: 'include',
+        });
+        if (hRes.ok && Number(hRes.json?.code) === 200) {
+          checkInHit = parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));
+        }
+      } catch (_) {}
+      return { ok: true, userObj: curRes.json.data, checkInHit, token: latestTok };
+    };
+
+    let info = await fetchInfo();
+    if (!info.ok) return info;
+    if (info.userObj.needCheckIn === true && !info.checkInHit) {
+      await sleep(750);
+      const retry = await fetchInfo();
+      if (retry.ok) info = retry;
+    }
+
+    applySnapshotToSavedAccount(acc, info.userObj, info.checkInHit);
+    return { ok: true, token: info.token, reward: acc.lastCheckInReward, totalGem: acc.totalGem };
+  }
+
+  // 单个账号刷新签到与猫粮余额
+  async function refreshSingleSavedAccount(acc) {
+    if (!acc || state.accountCheckinRunning || state.accountSwitching || state.accountRefreshingId) return;
+    const isCurrent = findMatchedSavedAccount()?.id === acc.id;
+    if (isCurrent) {
+      state.accountRefreshingId = acc.id;
+      renderAll();
+      try {
+        await syncCurrentAccountSnapshot(false);
+        showToast(`已刷新「${acc.note}」余额与签到状态`, 'ok');
+      } finally {
+        state.accountRefreshingId = '';
+        renderAll();
+      }
+      return;
+    }
+
+    const pwd = await getAccountCred(acc.id);
+    if (!pwd) {
+      showToast(`「${acc.note}」未保存密码，请点击「编辑」补充密码后再静默签到`, 'warn');
+      return;
+    }
+
+    state.accountRefreshingId = acc.id;
+    setStatus(`正在静默签到并查询「${acc.note}」...`);
+    renderAll();
+    try {
+      const omitRes = await probeSingleAccountSilentOmit(acc, pwd);
+      if (omitRes.ok) {
+        await saveAccountVault();
+        const tip = `「${acc.note}」${acc.lastCheckInDate === getTodayDateKey() ? `今日已签${acc.lastCheckInReward ? ` (+${acc.lastCheckInReward})` : ''}` : '已更新'} · 剩余口粮 ${formatGemCompact(acc.totalGem)}`;
+        setStatus(tip, 'ok');
+        showToast(tip, 'ok');
+        return;
+      }
+      if (omitRes.needCookieFallback) {
+        const curAcc = findMatchedSavedAccount();
+        const curPwd = curAcc ? await getAccountCred(curAcc.id) : '';
+        if (!curAcc || !curPwd) {
+          acc.lastErr = '需会话验证（当前主号未存密码）';
+          await saveAccountVault();
+          showToast('网站需携带当前会话验证；请先保存当前主号密码后再静默签到其他号', 'warn');
+          return;
+        }
+        const slot = locateSiteTokenSlot();
+        const ckRes = await probeSingleAccountWithCookie(acc, pwd);
+        const backRes = await probeSingleAccountWithCookie(curAcc, curPwd);
+        if (backRes.ok && backRes.token) {
+          writeTokenToSiteStorage(backRes.token, slot);
+          authToken = normalizeBearer(backRes.token);
+        }
+        if (ckRes.ok) {
+          await saveAccountVault();
+          const tip = `「${acc.note}」签到完成（已自动切回「${curAcc.note}」）· 剩余口粮 ${formatGemCompact(acc.totalGem)}`;
+          setStatus(tip, 'ok');
+          showToast(tip, 'ok');
+        } else {
+          acc.lastErr = ckRes.reason || '登录失败';
+          await saveAccountVault();
+          showToast(`「${acc.note}」签到失败：${acc.lastErr}`, 'err');
+        }
+        return;
+      }
+      acc.lastErr = omitRes.reason || '登录失败';
+      await saveAccountVault();
+      showToast(`「${acc.note}」签到失败：${acc.lastErr}`, 'err');
+    } finally {
+      state.accountRefreshingId = '';
+      renderAll();
+    }
+  }
+
+  // 一键静默签到全部已保存密码的账号（优先纯后台零打扰，必要时安全切回原主号）
+  async function runSilentBatchCheckIn() {
+    if (state.accountCheckinRunning || state.accountSwitching) return;
+    if (!state.savedAccounts.length) {
+      showToast('请先添加或保存至少一个账号', 'warn');
+      return;
+    }
+
+    state.accountCheckinRunning = true;
+    state.accountCheckinStopRequested = false;
+    renderAll();
+
+    try {
+      // 1) 先刷新当前已登录主号（无论是否保存密码，只要在线就能直接核验）
+      setStatus('正在刷新当前登录账号的签到与猫粮余额...');
+      await syncCurrentAccountSnapshot(true);
+
+      const curMatched = findMatchedSavedAccount();
+      const credList = [];
+      for (const acc of state.savedAccounts) {
+        const pwd = await getAccountCred(acc.id);
+        acc.hasPwd = Boolean(pwd);
+        if (pwd && (!curMatched || acc.id !== curMatched.id)) {
+          credList.push({ acc, pwd });
+        }
+      }
+
+      if (!credList.length) {
+        await saveAccountVault();
+        const curMsg = curMatched
+          ? `已更新当前号「${curMatched.note}」（${curMatched.lastCheckInDate === getTodayDateKey() ? '今日已签' : '未签'} · 剩余口粮 ${formatGemCompact(curMatched.totalGem)}）；其他账号未保存密码`
+          : '已刷新当前登录账号；没有其他已保存密码的账号可执行批量签到';
+        setStatus(curMsg, 'ok');
+        showToast(curMsg, 'ok');
+        return;
+      }
+
+      let okCount = curMatched ? 1 : 0;
+      let failCount = 0;
+      const needCookieQueue = [];
+
+      // 2) 优先用 credentials:'omit' 零打扰后台逐个签到，不挤掉当前主号
+      for (let i = 0; i < credList.length; i++) {
+        if (state.accountCheckinStopRequested) break;
+        const { acc, pwd } = credList[i];
+        setProgress(`静默签到 (${i + 1}/${credList.length})`, Math.round(((i + 1) / credList.length) * 100));
+        setStatus(`正在后台静默签到 (${i + 1}/${credList.length})：${acc.note}...`);
+        renderMainList();
+
+        const res = await probeSingleAccountSilentOmit(acc, pwd);
+        if (res.ok) {
+          okCount++;
+        } else if (res.needCookieFallback) {
+          needCookieQueue.push({ acc, pwd });
+          // 如果第一个就触发需要 Cookie，后面大概率也需要，直接进入统一兜底询问
+          if (i === 0 && credList.length > 1) {
+            for (let j = 1; j < credList.length; j++) needCookieQueue.push(credList[j]);
+            break;
+          }
+        } else {
+          acc.lastErr = res.reason || '登录失败';
+          failCount++;
+        }
+        await saveAccountVault();
+        renderMainList();
+        if (i < credList.length - 1 && !state.accountCheckinStopRequested) await jitterSleep(450, 900);
+      }
+
+      // 3) 若网站需要携带浏览器 Cookie 才能登录，安全轮询并自动切回原主号
+      if (needCookieQueue.length && !state.accountCheckinStopRequested) {
+        const curPwd = curMatched ? await getAccountCred(curMatched.id) : '';
+        if (!curMatched || !curPwd) {
+          const tip = `检测到网站需要携带 Cookie 验证，但当前主号尚未保存密码；为避免签完后退出当前主号，请先保存当前主号并填写密码后再试。`;
+          setStatus(tip, 'warn');
+          showToast(tip, 'warn');
+          return;
+        }
+        const allowFallback = W.confirm(
+          `Mufy 登录校验需要携带当前浏览器验证状态。\n\n` +
+          `脚本可在后台依次静默登录其余 ${needCookieQueue.length} 个账号完成签到并读取余额，全部完成后自动切回当前主号「${curMatched.note}」。\n\n确认继续吗？`
+        );
+        if (allowFallback) {
+          const slot = locateSiteTokenSlot();
+          for (let i = 0; i < needCookieQueue.length; i++) {
+            if (state.accountCheckinStopRequested) break;
+            const { acc, pwd } = needCookieQueue[i];
+            setProgress(`轮询签到 (${i + 1}/${needCookieQueue.length})`, Math.round(((i + 1) / (needCookieQueue.length + 1)) * 100));
+            setStatus(`正在签到 (${i + 1}/${needCookieQueue.length})：${acc.note}...`);
+            const res = await probeSingleAccountWithCookie(acc, pwd);
+            if (res.ok) okCount++;
+            else {
+              acc.lastErr = res.reason || '登录失败';
+              failCount++;
+            }
+            await saveAccountVault();
+            renderMainList();
+            await jitterSleep(500, 900);
+          }
+          // 无论中途是否手动停止，最后务必切回原主号
+          setStatus(`正在自动切回原主号「${curMatched.note}」...`);
+          const back = await probeSingleAccountWithCookie(curMatched, curPwd);
+          if (back.ok && back.token) {
+            writeTokenToSiteStorage(back.token, slot);
+            authToken = normalizeBearer(back.token);
+            await syncCurrentAccountSnapshot(true);
+          } else {
+            showToast(`切回原主号「${curMatched.note}」时出现异常，请手动点切换`, 'warn');
+          }
+        }
+      }
+
+      await saveAccountVault();
+      setProgress('签到完成', 100);
+      const summary = `${state.accountCheckinStopRequested ? '已停止签到' : '静默一键签到完成'}：成功 ${okCount} 个${failCount ? `，失败 ${failCount} 个` : ''}`;
+      setStatus(summary, failCount ? 'warn' : 'ok');
+      showToast(summary, failCount ? 'warn' : 'ok');
+    } catch (err) {
+      setStatus(`一键签到异常：${err?.message || err}`, 'err');
+      showToast(`一键签到异常：${err?.message || err}`, 'err');
+    } finally {
+      state.accountCheckinRunning = false;
+      state.accountCheckinStopRequested = false;
+      renderAll();
+    }
+  }
+
+  // 一键切换账号（直切模式 + 填表模式，带严格账号缓存落盘与清理）
+  async function switchToAccount(acc) {
+    if (!acc || state.accountSwitching || state.accountCheckinRunning) return;
+    const isCurrent = findMatchedSavedAccount()?.id === acc.id;
+    if (isCurrent) {
+      showToast(`当前已经登录「${acc.note}」`, 'ok');
+      return;
+    }
+
+    const pwd = await getAccountCred(acc.id);
+    const hasPwd = Boolean(pwd);
+    const confirmTip = hasPwd
+      ? `确认切换到账号「${acc.note}」（${acc.email}）吗？\n\n切换前会自动保存当前账号缓存，切换后刷新页面并加载该账号独立数据。`
+      : `「${acc.note}」未保存密码，将以「填表模式」切换：退出当前账号后自动打开登录框并填入邮箱，需你手动或用浏览器填充密码登录。\n\n确认继续吗？`;
+    if (!W.confirm(confirmTip)) return;
+
+    state.accountSwitching = true;
+    renderAll();
+
+    try {
+      // 1) 切号前强制落盘当前账号全部缓存，避免数据丢失或串号
+      if (accountScope !== 'default' || state.roles.length > 0) {
+        setStatus('正在保存当前账号数据...');
+        await saveCacheNow();
+      }
+
+      const tokenSlot = locateSiteTokenSlot();
+
+      // 2) 调用官方退出接口清除旧号会话
+      setStatus('正在退出当前账号...');
+      try {
+        await rawAccountApiCall('/api/users/logout', {
+          method: 'POST',
+          token: authToken,
+          credentials: 'include',
+        });
+      } catch (_) {}
+
+      // 3) 彻底清理旧号前端令牌与内存状态
+      clearSiteStoredTokens();
+      resetAccountScopedMemoryState();
+      accountScope = 'default';
+
+      if (!hasPwd) {
+        // 仅填表模式：写入临时待填邮箱后跳首页等待登录框
+        try {
+          W.sessionStorage.setItem(ACCOUNT_FORM_PENDING_KEY, JSON.stringify({
+            id: acc.id,
+            note: acc.note,
+            email: acc.email,
+            ts: Date.now(),
+          }));
+        } catch (_) {}
+        setStatus(`已退出原账号，正在跳转并自动填入「${acc.note}」邮箱...`, 'ok');
+        showToast('正在跳转登录页并自动填入邮箱...', 'ok');
+        W.location.assign('/');
+        return;
+      }
+
+      // 4) 直切模式：调用官方登录接口并同步新令牌
+      setStatus(`正在登录目标账号「${acc.note}」...`);
+      const loginRes = await rawAccountApiCall('/api/users/login', {
+        method: 'POST',
+        body: { email: acc.email, password: pwd },
+        credentials: 'include',
+      });
+      if (!loginRes.ok || (loginRes.json?.code != null && Number(loginRes.json.code) !== 200)) {
+        const reason = loginRes.json?.reason || loginRes.json?.message || `HTTP ${loginRes.status}`;
+        acc.lastErr = reason;
+        await saveAccountVault();
+        throw new Error(`登录失败：${reason}`);
+      }
+
+      let newTok = extractTokenFromAuthResponse(loginRes);
+      let userObj = null;
+      let checkInHit = null;
+
+      // 顺带拉一次 /api/users/current 拿到准确 userId、余额、签到状态和最新 accessToken
+      try {
+        const curRes = await rawAccountApiCall('/api/users/current', {
+          method: 'GET',
+          token: newTok,
+          credentials: 'include',
+        });
+        if (curRes.ok && Number(curRes.json?.code) === 200 && curRes.json?.data) {
+          userObj = curRes.json.data;
+          if (userObj.accessToken) newTok = String(userObj.accessToken);
+        }
+      } catch (_) {}
+
+      if (newTok) {
+        writeTokenToSiteStorage(newTok, tokenSlot);
+        authToken = normalizeBearer(newTok);
+      }
+
+      if (userObj) {
+        try {
+          const hRes = await rawAccountApiCall('/api/transactions/history', {
+            method: 'POST',
+            body: { pageNum: 1, pageSize: 10 },
+            token: newTok,
+            credentials: 'include',
+          });
+          if (hRes.ok && Number(hRes.json?.code) === 200) {
+            checkInHit = parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));
+          }
+        } catch (_) {}
+        applySnapshotToSavedAccount(acc, userObj, checkInHit);
+      }
+      acc.lastUsedAt = Date.now();
+      acc.lastErr = '';
+      await saveAccountVault();
+
+      addDiagLog('info', `已切换账号至「${acc.note}」`);
+      setStatus(`已切换到「${acc.note}」，正在刷新页面加载对应账号数据...`, 'ok');
+      showToast(`已切换到「${acc.note}」，正在刷新...`, 'ok');
+      setTimeout(() => W.location.assign('/'), 320);
+    } catch (err) {
+      addDiagLog('error', `切换账号失败: ${acc.note}`, err?.message || String(err));
+      setStatus(`切换失败：${err?.message || err}`, 'err');
+      showToast(`切换失败：${err?.message || err}`, 'err');
+      state.accountSwitching = false;
+      renderAll();
+    }
+  }
+
+  // 填表模式切号后的自动填入邮箱助手
+  function resumePendingAccountFormFill() {
+    let task = null;
+    try {
+      const raw = W.sessionStorage.getItem(ACCOUNT_FORM_PENDING_KEY);
+      task = raw ? JSON.parse(raw) : null;
+    } catch (_) {}
+    if (!task || !task.email || Date.now() - Number(task.ts || 0) > 3 * 60 * 1000) {
+      try { W.sessionStorage.removeItem(ACCOUNT_FORM_PENDING_KEY); } catch (_) {}
+      return;
+    }
+
+    let tries = 0;
+    let clickedOpen = false;
+    const setReactInput = (el, val) => {
+      const setter = Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype, 'value')?.set;
+      if (setter) setter.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new W.Event('input', { bubbles: true }));
+      el.dispatchEvent(new W.Event('change', { bubbles: true }));
+    };
+
+    const timer = setInterval(() => {
+      tries++;
+      if (tries > 40) {
+        clearInterval(timer);
+        try { W.sessionStorage.removeItem(ACCOUNT_FORM_PENDING_KEY); } catch (_) {}
+        return;
+      }
+      const emailInput = document.querySelector('input[type="email"], input[name="email"]');
+      if (emailInput && !emailInput.closest('#cmh-host, #cmh-pv-portal')) {
+        setReactInput(emailInput, task.email);
+        emailInput.focus();
+        clearInterval(timer);
+        try { W.sessionStorage.removeItem(ACCOUNT_FORM_PENDING_KEY); } catch (_) {}
+        showToast(`已自动填入「${task.note}」的邮箱，请补全密码点击登录`, 'ok');
+        return;
+      }
+      if (!clickedOpen && tries >= 2) {
+        const loginBtn = [...document.querySelectorAll('button, a, [role="button"]')].find((el) => {
+          if (el.closest('#cmh-host, #cmh-pv-portal')) return false;
+          const r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) return false;
+          return /^(登录|登入|login|sign in)$/i.test(String(el.textContent || '').trim());
+        });
+        if (loginBtn) {
+          clickedOpen = true;
+          loginBtn.click();
+        }
+      }
+    }, 450);
+  }
+
+  // 尝试自动获取当前登录账号的完整邮箱（优先从登录信息/JWT/页面存储匹配，避免填入带 * 的脱敏邮箱）
+  function extractFullEmailForCurrentAccount(curInfo = state.currentAccountInfo) {
+    const isRealEmail = (val) => {
+      const s = String(val || '').trim();
+      return Boolean(s && !s.includes('*') && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
+    };
+
+    const masked = String(curInfo?.maskedEmail || '').trim().toLowerCase();
+    const matchesMask = (email) => {
+      if (!masked || !masked.includes('*')) return true;
+      const lower = email.toLowerCase();
+      const [mLocal, mDomain] = masked.split('@');
+      const [eLocal, eDomain] = lower.split('@');
+      if (!mDomain || eDomain !== mDomain) return false;
+      const starIdx = mLocal.indexOf('*');
+      const lastStarIdx = mLocal.lastIndexOf('*');
+      const prefix = mLocal.slice(0, starIdx);
+      const suffix = mLocal.slice(lastStarIdx + 1);
+      if (prefix && !eLocal.startsWith(prefix)) return false;
+      if (suffix && !eLocal.endsWith(suffix)) return false;
+      return true;
+    };
+
+    // 1) /api/users/current 若本身未脱敏则直接采用
+    if (isRealEmail(curInfo?.maskedEmail)) return String(curInfo.maskedEmail).trim();
+
+    // 2) 检查当前 JWT payload 中是否带有完整邮箱
+    scanStoredAuth();
+    const payload = decodeJwtPayload(authToken) || {};
+    const jwtUser = payload.user && typeof payload.user === 'object' ? payload.user : {};
+    for (const cand of [payload.email, payload.userEmail, payload.user_email, jwtUser.email, payload.sub]) {
+      if (isRealEmail(cand) && matchesMask(String(cand).trim())) return String(cand).trim();
+    }
+
+    // 3) 检查页面 localStorage / sessionStorage（跳过本脚本键），匹配与当前脱敏邮箱一致的真实邮箱
+    const emailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+    for (const st of [W.localStorage, W.sessionStorage]) {
+      if (!st) continue;
+      try {
+        for (let i = 0; i < st.length; i++) {
+          const k = String(st.key(i) || '');
+          if (!k || /^cmh_/i.test(k)) continue;
+          const raw = String(st.getItem(k) || '');
+          if (!raw || raw.length > 8000 || !raw.includes('@')) continue;
+          const hits = raw.match(emailRe) || [];
+          for (const h of hits) {
+            if (isRealEmail(h) && matchesMask(h)) return h;
+          }
+        }
+      } catch (_) {}
+    }
+
+    return '';
+  }
+
+  // 添加 / 编辑账号弹窗（支持备注、邮箱、可选密码与密码小眼睛自查）
+  async function openAccountEditorModal(existingAcc = null, prefillFromCurrent = false) {
+    const portal = ensurePreviewPortal();
+    portal.querySelector('.cmh-pvp-mask.acc-edit-mask')?.remove();
+
+    const isEdit = Boolean(existingAcc);
+    const hasExistingPwd = isEdit ? Boolean(await getAccountCred(existingAcc.id)) : false;
+    const cur = prefillFromCurrent ? (state.currentAccountInfo || await syncCurrentAccountSnapshot(true)) : null;
+
+    const initNote = isEdit
+      ? existingAcc.note
+      : (cur?.username ? cur.username.slice(0, 18) : '');
+    const autoEmail = prefillFromCurrent ? extractFullEmailForCurrentAccount(cur) : '';
+    const initEmail = isEdit ? existingAcc.email : autoEmail;
+    const maskedHint = cur?.maskedEmail || '';
+    const canSavePwd = hasGmVaultSupport();
+
+    const mask = document.createElement('div');
+    mask.className = 'cmh-pvp-mask acc-edit-mask';
+    mask.style.zIndex = '2147483647';
+    mask.innerHTML = `
+      <div class="cmh-pvp-dialog">
+        <div class="cmh-pvp-head">
+          <span>${isEdit ? `编辑账号 · ${escHtml(existingAcc.note)}` : (prefillFromCurrent ? '保存当前登录账号' : '添加账号')}</span>
+          <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
+        </div>
+        ${prefillFromCurrent && cur ? `
+          <div style="font-size:11px;color:#557CAB;background:rgba(235,243,252,0.88);padding:7px 10px;border-radius:10px;border:1px solid rgba(182,206,232,0.75);line-height:1.5;">
+            已读取当前号：<b>${escHtml(cur.username || '已登录账号')}</b>${maskedHint ? `（${escHtml(maskedHint)}）` : ''} · 剩余口粮 <b>${escHtml(formatGemNumber(cur.totalGem))}</b><br>
+            <span style="color:#6E829B;">${autoEmail
+              ? '已自动抓取并填入当前账号邮箱，请核对备注后保存。'
+              : 'Mufy 接口对邮箱做了星号隐藏，无法直接读出明文，请补全完整登录邮箱（保存一次即可记住）。'
+            }</span>
+          </div>
+        ` : ''}
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <label style="font-size:11.5px;font-weight:750;color:#3E3431;">账号备注（便于识别，如：大号、小号1）</label>
+            <input type="text" class="cmh-pvp-input" id="acc-ed-note" maxlength="32" placeholder="输入自定义备注名..." value="${escHtml(initNote)}">
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <label style="font-size:11.5px;font-weight:750;color:#3E3431;">登录邮箱（必填）</label>
+            <input type="email" class="cmh-pvp-input" id="acc-ed-email" placeholder="${maskedHint && !initEmail ? `当前账号为 ${escHtml(maskedHint)}，请补全完整邮箱` : 'example@qq.com'}" value="${escHtml(initEmail)}">
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <label style="font-size:11.5px;font-weight:750;color:#3E3431;">登录密码（选填；保存后可一键直切与静默签到）</label>
+            <div style="position:relative;display:flex;align-items:center;">
+              <input type="password" class="cmh-pvp-input" id="acc-ed-pwd" autocomplete="new-password" style="width:100%;padding-right:36px;" placeholder="${hasExistingPwd ? '已保存密码，留空保持不变' : (canSavePwd ? '留空则仅使用填表模式切换' : '当前环境不支持安全存密，仅限填表')}" ${canSavePwd ? '' : 'disabled'}>
+              ${canSavePwd ? `<button type="button" id="acc-ed-pwd-toggle" title="显示/隐藏刚输入的密码" aria-label="显示或隐藏密码" style="position:absolute;right:6px;width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:#7A8CA2;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;">${ico('eye')}</button>` : ''}
+            </div>
+            <div style="font-size:10px;color:#7D8DA0;line-height:1.45;">
+              密码仅保存在本地，保证隐私安全，仅在登录和签到时定向发给 Mufy 官方接口，也不会明文回显。
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;">
+          <div>
+            ${hasExistingPwd ? `<button type="button" class="cmh-pvp-btn danger" id="acc-ed-clear-pwd" style="padding:5px 10px;font-size:11px;">清除密码</button>` : ''}
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="cmh-pvp-btn" data-close>取消</button>
+            <button type="button" class="cmh-pvp-btn primary" id="acc-ed-save">${isEdit ? '保存修改' : '保存账号'}</button>
+          </div>
+        </div>
+      </div>
+    `;
+    portal.appendChild(mask);
+
+    const noteInp = mask.querySelector('#acc-ed-note');
+    const emailInp = mask.querySelector('#acc-ed-email');
+    const pwdInp = mask.querySelector('#acc-ed-pwd');
+    const pwdToggleBtn = mask.querySelector('#acc-ed-pwd-toggle');
+    const saveBtn = mask.querySelector('#acc-ed-save');
+
+    setTimeout(() => {
+      if (prefillFromCurrent && !initEmail) emailInp?.focus();
+      else noteInp?.focus();
+    }, 30);
+
+    const closeEditorMask = () => {
+      if (pwdInp) {
+        pwdInp.type = 'password';
+        pwdInp.value = '';
+      }
+      mask.remove();
+    };
+
+    if (pwdToggleBtn && pwdInp) {
+      pwdToggleBtn.onclick = () => {
+        const show = pwdInp.type === 'password';
+        pwdInp.type = show ? 'text' : 'password';
+        pwdToggleBtn.innerHTML = show ? ico('eyeOff') : ico('eye');
+        pwdToggleBtn.style.color = show ? '#557CAB' : '#7A8CA2';
+        pwdToggleBtn.title = show ? '隐藏密码' : '显示刚输入的密码';
+        pwdInp.focus();
+      };
+    }
+
+    mask.addEventListener('click', (e) => { if (e.target === mask) closeEditorMask(); });
+    mask.querySelectorAll('[data-close]').forEach((b) => { b.onclick = closeEditorMask; });
+
+    mask.querySelector('#acc-ed-clear-pwd')?.addEventListener('click', async () => {
+      if (!W.confirm(`确认清除「${existingAcc.note}」已保存的密码吗？清除后将改为填表切换。`)) return;
+      try {
+        await clearAccountCred(existingAcc.id);
+        existingAcc.hasPwd = false;
+        await saveAccountVault();
+        closeEditorMask();
+        showPortalToast(`已清除「${existingAcc.note}」的密码`);
+        renderAll();
+      } catch (err) {
+        showPortalToast(`清除密码失败：${err?.message || err}`);
+      }
+    });
+
+    const commitSave = async () => {
+      if (saveBtn.disabled) return;
+      const email = String(emailInp.value || '').trim();
+      const note = String(noteInp.value || '').trim() || email.split('@')[0] || '未命名账号';
+      const pwd = String(pwdInp.value || '');
+
+      if (!email || email.includes('*') || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showPortalToast(email.includes('*') ? '请补全完整登录邮箱（不能包含 * 号）' : '请输入有效的登录邮箱');
+        emailInp.focus();
+        return;
+      }
+      const dup = state.savedAccounts.find((a) => a.email.toLowerCase() === email.toLowerCase() && (!isEdit || a.id !== existingAcc.id));
+      if (dup) {
+        showPortalToast(`邮箱「${email}」已在列表中（备注：${dup.note}）`);
+        emailInp.focus();
+        return;
+      }
+      if (pwd && pwd.length < 6) {
+        showPortalToast('密码长度至少 6 位（留空可不存密码）');
+        pwdInp.focus();
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = '保存中...';
+      try {
+        if (isEdit) {
+          existingAcc.note = note;
+          existingAcc.email = email;
+          if (pwd) {
+            const ok = await setAccountCred(existingAcc.id, pwd);
+            if (!ok) {
+              showPortalToast('密码写入本地存储失败');
+              saveBtn.disabled = false;
+              saveBtn.textContent = '保存修改';
+              return;
+            }
+            existingAcc.hasPwd = true;
+            existingAcc.lastErr = '';
+          }
+          await saveAccountVault();
+          closeEditorMask();
+          showPortalToast(`已更新账号「${note}」`);
+          renderAll();
+        } else {
+          const newAcc = {
+            id: `acc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+            note,
+            email,
+            maskedEmail: cur?.maskedEmail || '',
+            userId: cur?.userId || '',
+            scope: cur?.scope || '',
+            username: cur?.username || '',
+            avatarUrl: cur?.avatarUrl || '',
+            hasPwd: false,
+            totalGem: cur ? cur.totalGem : null,
+            freeGem: cur ? cur.freeGem : null,
+            paidGem: cur ? cur.paidGem : null,
+            rebateGem: cur ? cur.rebateGem : null,
+            basicVipDays: Number(cur?.basicVipDays || 0) || 0,
+            middleVipDays: Number(cur?.middleVipDays || 0) || 0,
+            advancedVipDays: Number(cur?.advancedVipDays || 0) || 0,
+            vipLabel: cur?.vipLabel || '',
+            lastCheckInDate: cur?.lastCheckInDate || '',
+            lastCheckInReward: cur?.lastCheckInReward || 0,
+            lastCheckInAt: cur?.lastCheckInAt || '',
+            needCheckIn: cur ? cur.needCheckIn : null,
+            infoUpdatedAt: cur ? Date.now() : 0,
+            createdAt: Date.now(),
+            lastUsedAt: cur ? Date.now() : 0,
+            lastErr: '',
+          };
+          if (pwd) {
+            const ok = await setAccountCred(newAcc.id, pwd);
+            if (!ok) {
+              showPortalToast('密码写入本地存储失败');
+              saveBtn.disabled = false;
+              saveBtn.textContent = '保存账号';
+              return;
+            }
+            newAcc.hasPwd = true;
+          }
+          state.savedAccounts.push(newAcc);
+          await saveAccountVault();
+          closeEditorMask();
+          showPortalToast(`已保存账号「${note}」${newAcc.hasPwd ? '（支持一键直切与静默签到）' : '（填表模式）'}`);
+          renderAll();
+        }
+      } catch (err) {
+        addDiagLog('error', '保存账号异常', err?.message || String(err));
+        showPortalToast(`保存失败：${err?.message || err}`);
+        saveBtn.disabled = false;
+        saveBtn.textContent = isEdit ? '保存修改' : '保存账号';
+      }
+    };
+
+    saveBtn.onclick = () => void commitSave();
+    [noteInp, emailInp, pwdInp].forEach((inp) => {
+      inp?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          void commitSave();
+        }
+      });
+    });
+  }
+
+  async function deleteSavedAccount(acc) {
+    if (!acc) return;
+    if (!W.confirm(`确认删除已保存账号「${acc.note}」（${acc.email}）吗？\n\n仅从本脚本移除该记录及保存的密码，不会影响 Mufy 账号本身。`)) return;
+    await clearAccountCred(acc.id);
+    state.savedAccounts = state.savedAccounts.filter((a) => a.id !== acc.id);
+    await saveAccountVault();
+    showToast(`已移除账号「${acc.note}」`, 'ok');
+    renderAll();
+  }
+
+  // ══════════════════════════════════════════════════════
   // 12. 面板样式与界面渲染
   // ══════════════════════════════════════════════════════
   const STYLE_CSS = `
@@ -7328,12 +8720,24 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
     .cmh-close:hover { background: #FDECEF; color: #C25567; border-color: #F4C4CC; }
 
-    /* 状态与细进度条 */
+    /* 状态与细进度条（任务完成自动渐隐收起） */
     .cmh-status-wrap {
       padding: 6px 14px 6px;
+      max-height: 44px;
+      opacity: 1;
+      overflow: hidden;
       background: rgba(255, 255, 255, 0.34);
       border-bottom: 1px solid rgba(255, 255, 255, 0.55);
       flex-shrink: 0;
+      transition: opacity .45s ease, max-height .4s ease, padding-top .4s ease, padding-bottom .4s ease, border-color .4s ease;
+    }
+    .cmh-status-wrap.is-hidden {
+      opacity: 0;
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      border-bottom-color: transparent;
+      pointer-events: none;
     }
     .cmh-status-line {
       font-size: 11px; font-weight: 600; color: var(--oreo-sub);
@@ -7358,15 +8762,97 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       padding: 10px 13px 12px;
       display: flex; flex-direction: column; gap: 10px;
     }
+    .cmh-home-top-row {
+      display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(110px, 1fr); gap: 8px; align-items: stretch;
+    }
     .cmh-home-summary {
-      padding: 13px 12px; border-radius: 18px;
+      padding: 10px 6px; border-radius: 18px;
       background: rgba(255, 255, 255, 0.84);
       border: 1px solid rgba(255, 255, 255, 0.95);
       box-shadow: var(--shadow-card);
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; text-align: center;
+      align-items: center;
     }
-    .cmh-sum-num { font-size: 17px; font-weight: 800; color: var(--oreo-title); line-height: 1.2; }
-    .cmh-sum-lbl { font-size: 10px; color: var(--oreo-muted); margin-top: 3px; }
+    .cmh-sum-num { font-size: 14.5px; font-weight: 800; color: var(--oreo-title); line-height: 1.2; }
+    .cmh-sum-lbl { font-size: 9px; color: var(--oreo-muted); margin-top: 2px; white-space: nowrap; }
+    .cmh-home-acc-card {
+      border-radius: 18px; padding: 10px 11px;
+      background: linear-gradient(145deg, rgba(232, 241, 251, 0.95), rgba(255, 255, 255, 0.92));
+      border: 1px solid rgba(176, 202, 232, 0.85);
+      box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column; justify-content: center; gap: 4px;
+      text-align: left; cursor: pointer; transition: all .18s ease; min-width: 0;
+    }
+    .cmh-home-acc-card:hover {
+      background: linear-gradient(145deg, rgba(222, 235, 250, 0.98), #ffffff);
+      transform: translateY(-1.5px);
+      box-shadow: 0 8px 20px rgba(105, 130, 160, 0.16);
+    }
+    .cmh-home-acc-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 5px;
+      font-size: 12.5px; font-weight: 800; color: #4A71A3;
+    }
+    .cmh-home-acc-sub {
+      font-size: 10px; color: var(--oreo-sub);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cmh-acc-card {
+      padding: 11px 12px; border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid rgba(255, 255, 255, 0.96);
+      box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .cmh-acc-card.is-current {
+      background: linear-gradient(160deg, rgba(235, 243, 252, 0.96), rgba(255, 255, 255, 0.95));
+      border-color: #96B7DF;
+      box-shadow: 0 4px 16px rgba(126, 165, 213, 0.16);
+    }
+    .cmh-acc-head-row {
+      display: flex; align-items: flex-start; gap: 9px; min-width: 0;
+    }
+    .cmh-acc-avatar {
+      width: 38px; height: 38px; border-radius: 11px; flex: 0 0 38px;
+      object-fit: cover; background: #EDF3FA;
+      border: 1px solid rgba(196, 214, 236, 0.78);
+    }
+    .cmh-acc-avatar-ph {
+      width: 38px; height: 38px; border-radius: 11px; flex: 0 0 38px;
+      background: linear-gradient(145deg, #E6EFF8, #F6F8FB);
+      border: 1px solid rgba(196, 214, 236, 0.72);
+      color: #6E94C4; font-weight: 800; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cmh-acc-gem-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 9px; border-radius: 12px;
+      background: rgba(244, 247, 252, 0.92);
+      border: 1px solid rgba(214, 226, 240, 0.75);
+      font-size: 10.5px; color: var(--oreo-sub);
+    }
+    .cmh-acc-gem-left {
+      flex: 1 1 auto; min-width: 0;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .cmh-acc-gem-total {
+      display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px;
+    }
+    .cmh-acc-gem-sub {
+      font-size: 10px; color: #857E7B; line-height: 1.4;
+      word-break: break-word;
+    }
+    .cmh-acc-vip-col {
+      flex: 0 0 auto;
+      display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px;
+    }
+    .cmh-vip-pill {
+      display: inline-flex; align-items: center; padding: 1.5px 7px; border-radius: 999px;
+      font-size: 9px; font-weight: 700; line-height: 1.4; white-space: nowrap;
+    }
+    .cmh-vip-pill.bas { background: #EAF2FA; color: #4E76A8; }
+    .cmh-vip-pill.mid { background: #EFEFF9; color: #6B72A8; }
+    .cmh-vip-pill.adv { background: #FDF3E1; color: #A6732C; }
+    .cmh-vip-pill.none { background: #F0F1F4; color: #8F8B89; font-weight: 600; }
     .cmh-menu-list { display: flex; flex-direction: column; gap: 9px; }
     .cmh-menu-card {
       width: 100%; text-align: left;
@@ -7621,6 +9107,11 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       border-color: #9BBBE0;
       box-shadow: 0 0 0 1px rgba(132, 169, 214, 0.35);
     }
+    .cmh-card.is-chatting-now {
+      background: linear-gradient(160deg, rgba(235, 243, 252, 0.96), rgba(255, 255, 255, 0.95));
+      border-color: #96B7DF;
+      box-shadow: 0 4px 16px rgba(126, 165, 213, 0.16);
+    }
     .cmh-chk {
       width: 15px; height: 15px; margin: 3px 0 0; flex: 0 0 auto;
       accent-color: #7FA5D4; cursor: pointer;
@@ -7754,11 +9245,17 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     .cmh-fm-mark { background: #D7E6F7; color: #3D5E86; border-radius: 3px; padding: 0 2px; }
     .cmh-author-credit {
       margin-top: auto;
-      text-align: center; font-size: 10px; color: var(--oreo-muted);
-      padding: 5px 10px; border-radius: 999px;
-      background: rgba(255, 255, 255, 0.62); border: 1px solid rgba(255, 255, 255, 0.85);
+      text-align: center; font-size: 10px; line-height: 1.55; color: var(--oreo-muted);
+      padding: 7px 11px; border-radius: 14px;
+      background: rgba(255, 255, 255, 0.66); border: 1px solid rgba(255, 255, 255, 0.88);
     }
     .cmh-author-credit b { color: var(--oreo-title); }
+    .cmh-credit-mail {
+      border: 0; background: transparent; padding: 0; margin: 0;
+      color: #557CAB; font-size: 10px; font-weight: 700; cursor: pointer;
+      text-decoration: underline; text-underline-offset: 2px;
+    }
+    .cmh-credit-mail:hover { color: #3D6291; }
 
     .cmh-update-banner {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -8089,8 +9586,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
   `;
 
-  let host, shadow, fab, scrollDock, panel, headerTitleBoxEl, updateBannerEl, listEl, controlsEl, statusEl, progressFillEl, toastEl;
+  let host, shadow, fab, scrollDock, panel, headerTitleBoxEl, updateBannerEl, listEl, controlsEl, statusWrapEl, statusEl, progressFillEl, toastEl;
   let toastTimer = 0;
+  let statusFadeTimer = 0;
 
   function showToast(msg, tone = 'ok') {
     if (!toastEl) return;
@@ -8100,23 +9598,83 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     toastTimer = setTimeout(() => { toastEl.classList.remove('show'); }, 3600);
   }
 
-  function setStatus(text, tone = 'info') {
+  function hasActiveBackgroundTask() {
+    return Boolean(
+      state.scanning ||
+      state.pageBusy ||
+      state.recheckingUnchatted ||
+      state.silentRunning ||
+      state.recheckingInvalid ||
+      state.quickArchiveBusy ||
+      state.orgBusy ||
+      state.folderMgrLoading ||
+      state.orphanScanning ||
+      state.chatScanning ||
+      state.chatGreetRunning ||
+      state.archiveScanning ||
+      state.statsBatchScanning ||
+      state.archiveExportJob ||
+      state.exportBusy ||
+      state.accountSwitching ||
+      state.accountCheckinRunning ||
+      state.accountRefreshingId ||
+      state.cloudNamesSyncing
+    );
+  }
+
+  function scheduleStatusBarAutoFade(delayMs = 10000) {
+    clearTimeout(statusFadeTimer);
+    statusFadeTimer = 0;
+    if (!statusWrapEl) return;
+    if (delayMs <= 0 || hasActiveBackgroundTask()) return;
+    statusFadeTimer = setTimeout(() => {
+      statusFadeTimer = 0;
+      if (!hasActiveBackgroundTask() && statusWrapEl) {
+        statusWrapEl.classList.add('is-hidden');
+      }
+    }, delayMs);
+  }
+
+  function revealStatusBar(autoFadeMs = 0) {
+    if (!statusWrapEl) return;
+    statusWrapEl.classList.remove('is-hidden');
+    scheduleStatusBarAutoFade(autoFadeMs);
+  }
+
+  function setStatus(text, tone = 'info', silentSync = false) {
     state.statusText = text;
     state.statusTone = tone;
     if (statusEl) {
       statusEl.textContent = text;
       statusEl.className = `cmh-status-line ${tone}`;
     }
+    if (!silentSync && statusWrapEl) {
+      if (hasActiveBackgroundTask()) {
+        revealStatusBar(0);
+      } else {
+        revealStatusBar(10000);
+      }
+    }
   }
 
-  function setProgress(phaseText, pct) {
+  function setProgress(phaseText, pct, silentSync = false) {
     state.phaseText = phaseText;
     state.progressPct = Math.max(0, Math.min(100, Number(pct) || 0));
     if (progressFillEl) progressFillEl.style.width = `${state.progressPct}%`;
+    if (!silentSync && statusWrapEl) {
+      if (state.progressPct >= 100 && !hasActiveBackgroundTask()) {
+        revealStatusBar(10000);
+      } else if (state.progressPct > 0 || hasActiveBackgroundTask()) {
+        revealStatusBar(0);
+      }
+    }
   }
 
   function navigateTo(viewName) {
     state.view = viewName;
+    if (viewName === 'accounts') {
+      void syncCurrentAccountSnapshot(true);
+    }
     if (viewName === 'organize' && !state.orgFolders.length) {
       void refreshOrgFolders(true).then(() => renderAll());
     }
@@ -8220,7 +9778,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       home: {
         title: '主页说明',
         items: [
+          ['同步原名', '一键同步共享原名库，自动还原默认名作者（mufyer）和已下架角色的原名。作者原名可在「收藏整理」扫描作者后改备注并投稿共享；已下架角色建议在「主对话整理 → 已下架」预览对话辨认后，直接改备注并投稿上传。'],
           ['侧边悬浮条', '拖动至屏幕左右边缘自动贴边，点击可展开或收起面板。'],
+          ['账号管理', '主页顶部右侧入口，支持保存多个账号备注、一键切换并隔离各号数据、静默一键签到并查看剩余口粮与会员状态。'],
           ['角色总览×一键SayHi', '扫描全部卡片状态，支持标签搜索、分类筛选、收藏未聊静默打招呼及有效/失效归档。'],
           ['当前页收藏', '查看当前网页角色，支持只看未收藏、按作者分组及批量一键收藏。'],
           ['收藏整理', '支持按作者整理（含备注作者与共享原名）、按UID查询、按角色或标签整理、排查不在收藏夹的角色与管理收藏夹。'],
@@ -8277,6 +9837,14 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           ['导出存档', '直接调用平台存档导出接口分页拉取完整聊天记录（含我与角色的全部内容），导出途中可随时「停止并保存已读」。'],
         ],
       },
+      accounts: {
+        title: '账号管理 · 说明',
+        items: [
+          ['添加 / 保存当前号', '支持添加多个 Mufy 账号并自定义备注；密码选填，仅保存在本地，保证隐私安全，仅在登录和签到时定向发给 Mufy 官方接口。'],
+          ['一键切换账号（自动隔离）', '保存了密码的账号可直接一键切换；未存密码的账号退出后会自动填入邮箱。切号后自动切换到对应账号的角色、主对话与存档缓存，不会串号。'],
+          ['静默一键签到与余额', '批量对已存密码的账号静默登录触发每日签到，并自动核验今日签到奖励、剩余口粮（含猫粮、罐头、鱼干）与会员天数。'],
+        ],
+      },
     };
 
     const g = guides[state.view] || guides.home;
@@ -8322,7 +9890,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       const bodyHtml = tab === 'changelog'
         ? (SCRIPT_CHANGELOG.length
             ? `<div class="cmh-log-box" style="font-family:inherit;">
-                ${SCRIPT_CHANGELOG.slice(0, 3).map((item) => `
+                ${SCRIPT_CHANGELOG.slice(0, 5).map((item) => `
                   <div class="cmh-log-entry" style="padding:8px 9px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
                       <b style="font-size:12px;color:#3E3431;">v${escHtml(item.version)}</b>
@@ -8497,9 +10065,35 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     #cmh-pv-portal .cmh-pvp-scroll.tap-mode {
       user-select: none; -webkit-user-select: none;
     }
-    #cmh-pv-portal .cmh-pvp-msg { display: flex; flex-direction: column; max-width: 88%; }
+    #cmh-pv-portal .cmh-pvp-msg { display: flex; flex-direction: column; max-width: 92%; }
     #cmh-pv-portal .cmh-pvp-msg.user { align-self: flex-end; align-items: flex-end; }
     #cmh-pv-portal .cmh-pvp-msg.assistant { align-self: flex-start; align-items: flex-start; }
+    #cmh-pv-portal .cmh-pvp-bwrap {
+      display: flex; align-items: flex-end; gap: 5px; max-width: 100%;
+    }
+    #cmh-pv-portal .cmh-pvp-msg.user .cmh-pvp-bwrap { flex-direction: row-reverse; }
+    #cmh-pv-portal .cmh-pvp-bhide {
+      width: 24px; height: 24px; padding: 0; flex: 0 0 24px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 50%; border: 1px solid rgba(206, 218, 232, 0.85);
+      background: rgba(255, 255, 255, 0.78); color: #8A98A8;
+      cursor: pointer; user-select: none; -webkit-user-select: none;
+      opacity: 0.78; transition: all .15s ease;
+    }
+    #cmh-pv-portal .cmh-pvp-bhide:hover { opacity: 1; background: #FDECEF; border-color: #E7B3BD; color: #B85265; }
+    #cmh-pv-portal .cmh-pvp-bhide.is-restore {
+      background: #EDF3FA; border-color: #B4CCE8; color: #4E76A8; opacity: 0.95;
+    }
+    #cmh-pv-portal .cmh-pvp-bhide.is-restore:hover { background: #84A9D6; border-color: transparent; color: #ffffff; }
+    #cmh-pv-portal .cmh-pvp-fold.just-folded {
+      border-color: #7EA5D5 !important;
+      box-shadow: 0 0 0 3px rgba(126, 165, 213, 0.30);
+      transition: box-shadow .4s ease, border-color .4s ease;
+    }
+    #cmh-pv-portal .cmh-pvp-foot-note {
+      font-size: 10px; color: #8693A3; text-align: center; line-height: 1.45;
+      padding: 0 4px;
+    }
     #cmh-pv-portal .cmh-pvp-msg.system { align-self: center; align-items: center; max-width: 94%; }
     #cmh-pv-portal .cmh-pvp-meta {
       font-size: 10.5px; color: #928A86; margin-bottom: 3px; padding: 0 4px;
@@ -8512,6 +10106,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       padding: 0 6px; font-size: 9.5px; font-weight: 750;
     }
     #cmh-pv-portal .cmh-pvp-bubble {
+      flex: 0 1 auto; min-width: 0;
       padding: 10px 13px; border-radius: 15px;
       font-size: 13.5px; line-height: 1.82; letter-spacing: 0.015em; color: #3D3532;
       white-space: pre-wrap; word-break: break-word;
@@ -8543,12 +10138,13 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
     #cmh-pv-portal .cmh-pvp-mark { background: #FCE598; color: #3E3431; border-radius: 3px; padding: 0 2px; }
     #cmh-pv-portal .cmh-pvp-fold {
-      margin: 6px 0; border-radius: 11px;
+      margin: 4px 0; border-radius: 10px;
       background: #F4F7FB; border: 1px solid rgba(196, 214, 236, 0.85);
       overflow: hidden;
     }
+    #cmh-pv-portal .cmh-pvp-fold + .cmh-pvp-fold { margin-top: 4px; }
     #cmh-pv-portal .cmh-pvp-fold-sum {
-      padding: 6px 10px; font-size: 12.5px; font-weight: 750; color: #4A71A3;
+      padding: 5px 10px; font-size: 12px; font-weight: 750; line-height: 1.4; color: #4A71A3;
       cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
       user-select: none; -webkit-user-select: none;
     }
@@ -8718,7 +10314,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               <span id="pv-title-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(roleName)} · ${escHtml(label)}">${escHtml(roleName)} · ${escHtml(label)}</span>
               ${archive ? `<button type="button" class="cmh-pvp-pill secondary" id="pv-rename-btn" style="padding:2px 7px;font-size:10px;flex:0 0 auto;">${ico('edit')}<span>改名</span></button>` : ''}
             </div>
-            <span style="font-size:10.5px;font-weight:600;color:#6C88A8;">当前为阅读模式 · 支持划选隐藏/折叠或「点段隐藏」（本地缓存）</span>
+            <span style="font-size:10.5px;font-weight:600;color:#6C88A8;">当前为阅读模式 · 支持划选隐藏/折叠或「点段隐藏」，导出可选原版或清理后纯净版</span>
           </div>
           <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
         </div>
@@ -8769,6 +10365,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
             <button type="button" class="cmh-pvp-btn" id="pv-last" style="padding:4px 9px;font-size:11px;" disabled>最新</button>
           </div>
         </div>
+        <div class="cmh-pvp-foot-note">提示：可手动隐藏代码或不需要的指令后再导出纯净版；折叠仅方便阅读收纳，导出时仍完整保留。</div>
       </div>
     `;
     portal.appendChild(mask);
@@ -8869,15 +10466,23 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     };
     updateHiddenMgrBtn();
 
+    const captureBubbleAnchor = (msgKey) => {
+      try {
+        const el = [...bodyEl.querySelectorAll('.cmh-pvp-bubble')].find((b) => b.dataset.msgKey === msgKey);
+        if (!el) return 'keep';
+        return { anchorMsgKey: msgKey, anchorOffset: el.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top };
+      } catch (_) { return 'keep'; }
+    };
     const commitPendingSelectionHide = () => {
       if (!pendingSel) return;
       const { msgKey, msgLabel, text } = pendingSel;
+      const anchorOpt = captureBubbleAnchor(msgKey);
       const added = addPreviewHiddenSnippet(scopeKey, msgKey, msgLabel, text);
       try { W.getSelection()?.removeAllRanges?.(); } catch (_) {}
       hideSelBar();
       if (added) {
         updateHiddenMgrBtn();
-        renderCurrentMessages('keep');
+        renderCurrentMessages(anchorOpt);
         showPortalToast(`已隐藏 ${msgLabel} 中的选中片段（已缓存）`);
         checkPreviewCacheWarning();
       } else {
@@ -8899,7 +10504,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       try { W.getSelection()?.removeAllRanges?.(); } catch (_) {}
       hideSelBar();
       updateHiddenMgrBtn();
-      renderCurrentMessages('keep');
+      renderCurrentMessages({ foldId: res.id, anchorMsgKey: msgKey });
       showPortalToast(`已折叠 ${msgLabel} 中的选中内容（保留首行标题）`);
       checkPreviewCacheWarning();
     };
@@ -8987,7 +10592,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
                 const charLen = Number(item.textLen || item.text?.length || 0);
                 const snippetDisp = isFold
                   ? `标题：${item.title || item.preview || ''}`
-                  : String(item.preview || item.text || '').slice(0, 140);
+                  : `${item.wholeMsg ? '【整条气泡】' : ''}${String(item.preview || item.text || '').slice(0, 140)}`;
                 return `
                   <div class="cmh-pvp-hidden-item">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -9180,9 +10785,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     const formatMessageForReading = (m) => {
       const baseText = formatPreviewDisplayText(m.text, hideTags, false);
       const hid = applyPreviewHiddenToMessage(scopeKey, m.msgKey, baseText);
-      if (hid.text) return { text: hid.text, isPlaceholder: false };
-      if (hid.hiddenApplied > 0) return { text: '（该条消息内容已手动隐藏，点击顶部「已隐藏」可恢复）', isPlaceholder: true };
-      return { text: '（该条消息仅包含已隐藏的标签内容，关闭「隐藏标签」可查看原文）', isPlaceholder: true };
+      if (hid.text) return { text: hid.text, isPlaceholder: false, isHiddenAll: false, rawBase: baseText };
+      if (hid.hiddenApplied > 0) return { text: '（该条消息内容已手动隐藏，点击气泡旁恢复按钮或顶部「隐藏/折叠」可恢复）', isPlaceholder: true, isHiddenAll: true, rawBase: baseText };
+      return { text: '（该条消息仅包含已隐藏的标签内容，关闭「隐藏标签」可查看原文）', isPlaceholder: true, isHiddenAll: false, rawBase: baseText };
     };
 
     const updatePagerButtons = () => {
@@ -9234,7 +10839,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               const bRes = highlightHtml(seg.body, searchKw);
               totalHits += tRes.hits + bRes.hits;
               const autoOpen = Boolean(searchKw.trim() && bRes.hits > 0);
-              return `<details class="cmh-pvp-fold"${autoOpen ? ' open' : ''}><summary class="cmh-pvp-fold-sum">${tRes.html}</summary><div class="cmh-pvp-fold-body">${bRes.html}</div></details>`;
+              return `<details class="cmh-pvp-fold" data-fold-id="${escHtml(seg.id || '')}"${autoOpen ? ' open' : ''}><summary class="cmh-pvp-fold-sum">${tRes.html}</summary><div class="cmh-pvp-fold-body">${bRes.html}</div></details>`;
             }
             if (tapHideMode) {
               const paras = seg.text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
@@ -9252,6 +10857,9 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
           }).join('');
         }
 
+        const hideToggleHtml = cls !== 'system'
+          ? `<button type="button" class="cmh-pvp-bhide${formatted.isHiddenAll ? ' is-restore' : ''}" data-whole-toggle="${escHtml(m.msgKey)}" data-whole-label="${escHtml(msgLabel)}" data-whole-hidden="${formatted.isHiddenAll ? '1' : '0'}" title="${formatted.isHiddenAll ? '恢复整条气泡显示' : '一键隐藏整条气泡'}">${formatted.isHiddenAll ? ico('eye') : ico('eyeOff')}</button>`
+          : '';
         return `
           <div class="cmh-pvp-msg ${cls}">
             <div class="cmh-pvp-meta">
@@ -9259,7 +10867,10 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
               ${m.isGreeting ? `<span class="cmh-pvp-greeting-tag">开场白</span>` : `<span>#${m.num}</span>`}
               ${tPart ? `<span>${escHtml(tPart)}</span>` : ''}
             </div>
-            <div class="cmh-pvp-bubble" data-msg-key="${escHtml(m.msgKey)}" data-msg-label="${escHtml(msgLabel)}">${bubbleInner}</div>
+            <div class="cmh-pvp-bwrap">
+              <div class="cmh-pvp-bubble" data-msg-key="${escHtml(m.msgKey)}" data-msg-label="${escHtml(msgLabel)}">${bubbleInner}</div>
+              ${hideToggleHtml}
+            </div>
           </div>
         `;
       }).join('');
@@ -9268,15 +10879,43 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       searchHitEl.textContent = searchKw.trim() ? `命中 ${totalHits} 处` : '';
       updatePagerButtons();
 
+      const msgLookup = new Map(displayMsgs.map((x) => [x.msgKey, x]));
+      bodyEl.querySelectorAll('[data-whole-toggle]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const mKey = btn.dataset.wholeToggle || '';
+          const mLabel = btn.dataset.wholeLabel || '';
+          const isHiddenNow = btn.dataset.wholeHidden === '1';
+          const anchorOpt = captureBubbleAnchor(mKey);
+          if (isHiddenNow) {
+            if (restorePreviewMessageHiddenAll(scopeKey, mKey)) {
+              updateHiddenMgrBtn();
+              renderCurrentMessages(anchorOpt);
+              showPortalToast(`已恢复 ${mLabel} 的完整显示`);
+            }
+          } else {
+            const rawObj = msgLookup.get(mKey);
+            const rawPreview = rawObj ? formatPreviewDisplayText(rawObj.text, hideTags, false) : '';
+            if (addPreviewWholeMessageHide(scopeKey, mKey, mLabel, rawPreview)) {
+              updateHiddenMgrBtn();
+              renderCurrentMessages(anchorOpt);
+              showPortalToast(`已隐藏整条 ${mLabel}（点击气泡旁眼睛或「隐藏/折叠」可恢复）`);
+              checkPreviewCacheWarning();
+            }
+          }
+        };
+      });
+
       if (tapHideMode) {
         bodyEl.querySelectorAll('[data-para-idx]').forEach((el) => {
           el.onclick = () => {
             const info = renderedParas[Number(el.dataset.paraIdx)];
             if (!info) return;
+            const anchorOpt = captureBubbleAnchor(info.msgKey);
             const added = addPreviewHiddenSnippet(scopeKey, info.msgKey, info.msgLabel, info.text);
             if (added) {
               updateHiddenMgrBtn();
-              renderCurrentMessages('keep');
+              renderCurrentMessages(anchorOpt);
               showPortalToast(`已隐藏 ${info.msgLabel} 中该段（点「隐藏/折叠」可恢复）`);
               checkPreviewCacheWarning();
             }
@@ -9284,7 +10923,31 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
         });
       }
 
-      if (searchKw.trim() && totalHits > 0) {
+      if (scrollPos && typeof scrollPos === 'object') {
+        if (scrollPos.foldId) {
+          const fEl = [...bodyEl.querySelectorAll('.cmh-pvp-fold')].find((el) => el.dataset.foldId === scrollPos.foldId);
+          if (fEl) {
+            fEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            fEl.classList.add('just-folded');
+            setTimeout(() => fEl.classList.remove('just-folded'), 1600);
+            return;
+          }
+        }
+        if (scrollPos.anchorMsgKey) {
+          const bEl = [...bodyEl.querySelectorAll('.cmh-pvp-bubble')].find((b) => b.dataset.msgKey === scrollPos.anchorMsgKey);
+          if (bEl) {
+            if (Number.isFinite(scrollPos.anchorOffset)) {
+              const curOff = bEl.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top;
+              const targetTop = Math.max(0, bodyEl.scrollTop + (curOff - scrollPos.anchorOffset));
+              bodyEl.scrollTop = targetTop;
+            } else {
+              bEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+          }
+        }
+        bodyEl.scrollTop = prevScrollTop;
+      } else if (searchKw.trim() && totalHits > 0) {
         const firstMark = bodyEl.querySelector('.cmh-pvp-mark');
         if (firstMark) firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
       } else if (scrollPos === 'bottom') {
@@ -9420,59 +11083,709 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     };
 
     btnOpenTab.onclick = () => {
-      const displayMsgs = getVisibleDisplayMessages();
-      if (!displayMsgs.length) return;
-      const msgsHtml = displayMsgs.map((m) => {
-        const cls = m.role === 'user' ? 'user' : m.role === 'system' ? 'system' : 'assistant';
-        const who = m.role === 'user' ? '我' : m.role === 'system' ? '系统' : roleName;
-        const tPart = m.time ? formatDateTimeShort(m.time) : '';
-        const tagText = m.isGreeting ? '开场白' : `#${m.num}`;
-        const fmt = formatMessageForReading(m);
-        let bHtml = escHtml(fmt.text);
-        if (!fmt.isPlaceholder) {
-          const segs = buildFoldedSegmentsForMessage(scopeKey, m.msgKey, fmt.text);
-          bHtml = segs.map((seg) => seg.type === 'fold'
-            ? `<details class="fld"><summary>${escHtml(seg.title)}</summary><div class="fld-b">${escHtml(seg.body)}</div></details>`
-            : escHtml(seg.text)
-          ).join('');
-        }
-        return `<div class="m ${cls}"><div class="meta"><span class="who">${escHtml(who)}</span> · ${escHtml(tagText)}${tPart ? ' · ' + escHtml(tPart) : ''}</div><div class="b">${bHtml}</div></div>`;
-      }).join('\n');
+      const initMsgs = getVisibleDisplayMessages();
+      if (!initMsgs.length) return;
 
-      const docHtml = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      const tabWin = W.open('', '_blank');
+      if (!tabWin) {
+        showPortalToast('新标签页被浏览器拦截，请允许弹窗后重试');
+        return;
+      }
+
+      const shellHtml = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escHtml(roleName)} · ${escHtml(label)}（阅读模式）</title>
 <style>
-body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#3D3532;min-height:100vh;}
-.wrap{max-width:780px;margin:0 auto;padding:22px 16px 64px;}
-.hd{position:sticky;top:0;z-index:10;background:rgba(255,253,250,0.92);backdrop-filter:blur(16px);border:1px solid #EAE4DB;border-radius:16px;padding:12px 16px;margin-bottom:18px;box-shadow:0 6px 20px rgba(84,72,64,0.08);}
-.hd h1{margin:0;font-size:16px;color:#3E3431;}
-.hd p{margin:4px 0 0;font-size:12px;color:#7C7470;}
+*{box-sizing:border-box;}
+body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;color:#3D3532;min-height:100vh;}
+button,input{font-family:inherit;}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px 96px;}
+.hd{position:sticky;top:0;z-index:20;background:rgba(255,253,250,0.97);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid #E4ECF5;border-top:0;border-radius:0 0 18px 18px;padding:calc(12px + env(safe-area-inset-top, 0px)) 15px 12px;margin-bottom:16px;box-shadow:0 8px 24px rgba(84,102,126,0.10);display:flex;flex-direction:column;gap:8px;}
+.hd-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.hd h1{margin:0;font-size:16px;font-weight:800;color:#3E3431;word-break:break-word;}
+.hd-meta{font-size:12px;color:#6E7D90;}
+.tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 11px;border-radius:999px;background:#EDF3FA;border:1px solid #C8D9EE;color:#5077A6;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .14s;}
+.pill:hover:not(:disabled){background:#84A9D6;color:#fff;border-color:transparent;}
+.pill.sec{background:#FAF8F6;color:#766E6B;border-color:#DFDBD6;}
+.pill.sec:hover:not(:disabled){background:#EDF3FA;color:#5077A6;border-color:#C2D5EC;}
+.pill.act{background:linear-gradient(135deg,#95B7DF,#7EA5D5);color:#fff;border-color:transparent;}
+.pill.dng{background:#FDF2F4;color:#B85265;border-color:#EBC0C8;}
+.pill.dng:hover:not(:disabled){background:#D47888;color:#fff;border-color:transparent;}
+.pill:disabled{opacity:.45;cursor:not-allowed;}
+.search-row{display:flex;align-items:center;gap:8px;}
+.search-inp{flex:1;min-width:0;padding:7px 13px;border-radius:999px;border:1px solid #D2E0EF;background:#fff;color:#3D3532;font-size:13px;outline:none;}
+.search-inp:focus{border-color:#8EB3DD;box-shadow:0 0 0 3px rgba(132,169,214,0.2);}
+.tap-hint{padding:7px 11px;border-radius:11px;background:#EAF2FC;border:1px dashed #8EB3DD;font-size:12px;color:#456D9E;font-weight:650;}
 .list{display:flex;flex-direction:column;gap:14px;}
-.m{display:flex;flex-direction:column;max-width:84%;}
+.list.tap-mode{user-select:none;-webkit-user-select:none;}
+.m{display:flex;flex-direction:column;max-width:92%;}
 .m.user{align-self:flex-end;align-items:flex-end;}
 .m.assistant{align-self:flex-start;align-items:flex-start;}
 .m.system{align-self:center;align-items:center;max-width:94%;}
-.meta{font-size:11.5px;color:#948B86;margin-bottom:4px;padding:0 4px;}
+.meta{font-size:11.5px;color:#948B86;margin-bottom:4px;padding:0 4px;display:flex;align-items:center;gap:6px;}
+.m.user .meta{flex-direction:row-reverse;}
 .who{font-weight:800;color:#5479A8;font-size:12.5px;}
-.m.user .who{color:#5E83B0;}
-.b{padding:13px 16px;border-radius:16px;font-size:15px;line-height:1.86;letter-spacing:0.02em;white-space:pre-wrap;word-break:break-word;box-shadow:0 2px 6px rgba(84,72,64,0.06);}
+.gtag{background:#E7F0FA;color:#4A74A8;border-radius:999px;padding:0 7px;font-size:10.5px;font-weight:750;}
+.bwrap{display:flex;align-items:flex-end;gap:6px;max-width:100%;}
+.m.user .bwrap{flex-direction:row-reverse;}
+.b{flex:0 1 auto;min-width:0;padding:13px 16px;border-radius:16px;font-size:15px;line-height:1.86;letter-spacing:0.02em;white-space:pre-wrap;word-break:break-word;box-shadow:0 2px 6px rgba(84,72,64,0.06);user-select:text;-webkit-user-select:text;}
 .m.assistant .b{background:#FFFFFF;border:1px solid #DCE2EC;border-top-left-radius:5px;}
 .m.user .b{background:linear-gradient(135deg,#E8F2FC,#DCEAF9);border:1px solid #B2CCEA;border-top-right-radius:5px;color:#2F3C4D;}
-.m.system .b{background:#F1F4F8;border:1px dashed #CBD7E6;font-size:12.5px;color:#766E6B;text-align:center;}.fld{margin:6px 0;border-radius:10px;background:#F4F7FB;border:1px solid #C4D6EC;overflow:hidden;}.fld summary{padding:6px 10px;font-size:13.5px;font-weight:750;color:#4A71A3;cursor:pointer;}.fld-b{padding:8px 12px;border-top:1px dashed #C4D6EC;font-size:14px;color:#524946;white-space:pre-wrap;}
-</style></head><body><div class="wrap">
-<div class="hd"><h1>${escHtml(roleName)} · ${escHtml(label)}</h1><p>当前为阅读模式（第 ${curDisplayPage} / ${totalDisplayPages} 页 · 总计约 ${Math.floor(totalCount / 2)} 轮 / ${totalCount} 条）${hideTags ? ' · 已隐藏标签符号' : ''}</p></div>
-<div class="list">${msgsHtml}</div>
-</div></body></html>`;
+.m.system .b{background:#F1F4F8;border:1px dashed #CBD7E6;font-size:13px;color:#766E6B;text-align:center;}
+.bhide{width:26px;height:26px;padding:0;flex:0 0 26px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid #D2DFEE;background:rgba(255,255,255,0.86);color:#8A98A8;cursor:pointer;user-select:none;-webkit-user-select:none;opacity:.8;transition:all .15s;}
+.bhide svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.bhide:hover{opacity:1;background:#FDECEF;border-color:#E7B3BD;color:#B85265;}
+.bhide.rst{background:#EDF3FA;border-color:#B4CCE8;color:#4E76A8;opacity:.96;}
+.bhide.rst:hover{background:#84A9D6;border-color:transparent;color:#fff;}
+.fld{margin:4px 0;border-radius:10px;background:#F4F7FB;border:1px solid #C4D6EC;overflow:hidden;transition:box-shadow .4s,border-color .4s;}
+.fld+.fld{margin-top:4px;}
+.fld.just-folded{border-color:#7EA5D5;box-shadow:0 0 0 3px rgba(126,165,213,0.34);}
+.fld-s{padding:6px 11px;font-size:13.5px;font-weight:750;line-height:1.45;color:#4A71A3;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;user-select:none;-webkit-user-select:none;}
+.fld-s::-webkit-details-marker{display:none;}
+.fld-s::before{content:'▸';font-size:12px;color:#6B93C4;transition:transform .15s;display:inline-block;}
+.fld[open]>.fld-s::before{transform:rotate(90deg);}
+.fld[open]>.fld-s{border-bottom:1px dashed #C4D6EC;background:rgba(235,242,250,0.72);}
+.fld-b{padding:9px 12px;font-size:14px;line-height:1.76;color:#524946;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text;}
+.para{display:block;padding:5px 8px;margin:4px 0;border-radius:9px;border:1px dashed rgba(132,169,214,0.7);background:rgba(240,246,253,0.58);cursor:pointer;user-select:none;-webkit-user-select:none;}
+.para:hover{background:#FDECEF;border-color:#D47888;color:#8F3E4E;}
+.mark{background:#FCE598;color:#3E3431;border-radius:3px;padding:0 2px;}
+.empty{text-align:center;padding:36px 14px;color:#9C9694;font-size:13px;line-height:1.7;}
+.foot-note{margin-top:18px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,0.72);border:1px solid #E4ECF5;font-size:11.5px;color:#7D8A99;text-align:center;line-height:1.55;}
+.selbar{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);z-index:40;max-width:calc(100vw - 20px);display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:16px;background:linear-gradient(135deg,rgba(72,60,56,0.96),rgba(92,126,168,0.96));color:#fff;font-size:12.5px;font-weight:700;box-shadow:0 10px 28px rgba(48,62,82,0.28);}
+.selbar[hidden]{display:none!important;}
+.sel-info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto;}
+.sel-btns{display:flex;align-items:center;gap:6px;flex:0 0 auto;}
+.pager{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom, 0px));transform:translateX(-50%);z-index:30;max-width:calc(100vw - 16px);background:rgba(255,253,250,0.95);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid #DCE6F2;border-radius:999px;padding:6px 10px;box-shadow:0 8px 24px rgba(84,102,126,0.16);display:flex;align-items:center;gap:5px;white-space:nowrap;}
+@media (max-width:640px){
+  .wrap{padding:0 10px 104px;}
+  .hd{padding:calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;border-radius:0 0 16px 16px;}
+  .b{padding:11px 13px;font-size:14.5px;}
+  .selbar{width:calc(100vw - 20px);bottom:calc(62px + env(safe-area-inset-bottom, 0px));flex-direction:column;align-items:stretch;gap:7px;padding:9px 12px;border-radius:16px;}
+  .sel-info{text-align:center;font-size:12px;}
+  .sel-btns{width:100%;justify-content:center;}
+  .sel-btns .pill{flex:1;padding:6px 8px;font-size:12px;}
+  .pager .pill{padding:4px 8px;font-size:11.5px;}
+}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:60;padding:8px 16px;border-radius:999px;background:rgba(70,58,54,0.92);color:#fff;font-size:12.5px;font-weight:650;pointer-events:none;opacity:0;transition:opacity .2s;}
+.toast.show{opacity:1;}
+.mask{position:fixed;inset:0;z-index:50;background:rgba(62,52,49,0.32);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;}
+.dlg{width:min(540px,100%);max-height:86vh;display:flex;flex-direction:column;gap:9px;padding:15px;border-radius:20px;background:linear-gradient(175deg,#EAF1FA,#FAF8F5);border:1.5px solid #fff;box-shadow:0 20px 50px rgba(72,92,118,0.28);}
+.dlg-hd{display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:14.5px;color:#3E3431;}
+.hm-list{overflow-y:auto;max-height:50vh;display:flex;flex-direction:column;gap:7px;}
+.hm-item{padding:9px 11px;border-radius:12px;background:#fff;border:1px solid #D6E2F0;display:flex;flex-direction:column;gap:5px;font-size:12px;}
+.hm-snip{background:#F6F8FB;border-radius:8px;padding:6px 8px;color:#766E6B;font-size:11.5px;line-height:1.5;max-height:74px;overflow:hidden;white-space:pre-wrap;word-break:break-word;}
+</style></head><body>
+<div class="wrap">
+  <div class="hd">
+    <div class="hd-top">
+      <div>
+        <h1>${escHtml(roleName)} · ${escHtml(label)}</h1>
+        <div class="hd-meta" id="tb-meta"></div>
+      </div>
+      <div class="tools">
+        <button type="button" class="pill ${hideTags ? 'act' : 'sec'}" id="tb-hide-tags">${hideTags ? '隐藏标签 ✓' : '显示原标签'}</button>
+        <button type="button" class="pill sec" id="tb-tap-hide">点段隐藏</button>
+        <button type="button" class="pill sec" id="tb-mgr">隐藏/折叠 (0)</button>
+        <button type="button" class="pill sec" id="tb-export">导出</button>
+      </div>
+    </div>
+    <div class="tap-hint" id="tb-tap-hint" style="display:none;">点段隐藏已开启：轻点任意虚线框段落即可直接隐藏并同步保存；再次点击「点段隐藏 ✓」退出。</div>
+    <div class="search-row">
+      <input type="search" class="search-inp" id="tb-search" placeholder="在本页内容中搜索关键词高亮..." value="${escHtml(searchKw)}">
+      <span id="tb-hit" style="font-size:12px;color:#766E6B;white-space:nowrap;"></span>
+    </div>
+  </div>
+  <div class="list" id="tb-list"></div>
+  <div class="foot-note">提示：可手动隐藏代码或不需要的指令后再导出纯净版；折叠仅方便阅读收纳，导出时仍完整保留。</div>
+</div>
+<div class="selbar" id="tb-selbar" hidden>
+  <span class="sel-info" id="tb-sel-info">已选中文字</span>
+  <div class="sel-btns">
+    <button type="button" class="pill act" id="tb-sel-fold">📂 折叠</button>
+    <button type="button" class="pill dng" id="tb-sel-hide">🙈 隐藏</button>
+    <button type="button" class="pill sec" id="tb-sel-cancel">取消</button>
+  </div>
+</div>
+<div class="pager">
+  <button type="button" class="pill sec" id="tb-first">开头</button>
+  <button type="button" class="pill sec" id="tb-prev">上一页</button>
+  <button type="button" class="pill" id="tb-page" title="点击输入页码跳转">第 - / - 页</button>
+  <button type="button" class="pill sec" id="tb-next">下一页</button>
+  <button type="button" class="pill sec" id="tb-last">最新</button>
+</div>
+<div class="toast" id="tb-toast"></div>
+</body></html>`;
 
-      const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      tabWin.document.open();
+      tabWin.document.write(shellHtml);
+      tabWin.document.close();
+
+      const tDoc = tabWin.document;
+      const tList = tDoc.getElementById('tb-list');
+      const tMeta = tDoc.getElementById('tb-meta');
+      const tHideBtn = tDoc.getElementById('tb-hide-tags');
+      const tTapBtn = tDoc.getElementById('tb-tap-hide');
+      const tTapHint = tDoc.getElementById('tb-tap-hint');
+      const tMgrBtn = tDoc.getElementById('tb-mgr');
+      const tExportBtn = tDoc.getElementById('tb-export');
+      const tSearch = tDoc.getElementById('tb-search');
+      const tHit = tDoc.getElementById('tb-hit');
+      const tSelBar = tDoc.getElementById('tb-selbar');
+      const tSelInfo = tDoc.getElementById('tb-sel-info');
+      const tSelFold = tDoc.getElementById('tb-sel-fold');
+      const tSelHide = tDoc.getElementById('tb-sel-hide');
+      const tSelCancel = tDoc.getElementById('tb-sel-cancel');
+      const tFirst = tDoc.getElementById('tb-first');
+      const tPrev = tDoc.getElementById('tb-prev');
+      const tPage = tDoc.getElementById('tb-page');
+      const tNext = tDoc.getElementById('tb-next');
+      const tLast = tDoc.getElementById('tb-last');
+      const tToast = tDoc.getElementById('tb-toast');
+
+      let tHideTags = hideTags;
+      let tTapMode = false;
+      let tSearchKw = searchKw;
+      let tPageNum = curDisplayPage;
+      let tMessages = curMessages.slice();
+      let tLoading = false;
+      let tPendingSel = null;
+      let tRenderedParas = [];
+      let tToastTimer = 0;
+      let tSelTimer = 0;
+
+      const showTabToast = (msg) => {
+        if (!tToast || tabWin.closed) return;
+        tToast.textContent = String(msg || '');
+        tToast.classList.add('show');
+        clearTimeout(tToastTimer);
+        tToastTimer = setTimeout(() => { if (!tabWin.closed) tToast.classList.remove('show'); }, 2600);
+      };
+
+      const syncBackToOpener = () => {
+        if (!closed) {
+          updateHiddenMgrBtn();
+          renderCurrentMessages('keep');
+        }
+      };
+
+      const hideTabSelBar = () => {
+        tPendingSel = null;
+        if (tSelBar) tSelBar.hidden = true;
+      };
+
+      const updateTabMgrBtn = () => {
+        const n = getPreviewHiddenList(scopeKey).length;
+        tMgrBtn.textContent = `隐藏/折叠 (${n})`;
+        tMgrBtn.className = n ? 'pill' : 'pill sec';
+      };
+
+      const formatTabMsg = (m) => {
+        const baseText = formatPreviewDisplayText(m.text, tHideTags, false);
+        const hid = applyPreviewHiddenToMessage(scopeKey, m.msgKey, baseText);
+        if (hid.text) return { text: hid.text, isPlaceholder: false, isHiddenAll: false, rawBase: baseText };
+        if (hid.hiddenApplied > 0) return { text: '（该条消息内容已手动隐藏，点击气泡旁恢复按钮或顶部「隐藏/折叠」可恢复）', isPlaceholder: true, isHiddenAll: true, rawBase: baseText };
+        return { text: '（该条消息仅包含已隐藏的标签内容，关闭「隐藏标签」可查看原文）', isPlaceholder: true, isHiddenAll: false, rawBase: baseText };
+      };
+
+      const getTabVisibleMsgs = () => {
+        const list = [];
+        if (tPageNum === 1 && greetingTextClean) {
+          if (!tMessages.length || !isGreetingDuplicatedWithFirst(greetingTextClean, tMessages[0])) {
+            list.push({
+              isGreeting: true,
+              msgKey: 'greeting',
+              dialogsId: '',
+              num: 0,
+              role: 'assistant',
+              time: '',
+              ts: 0,
+              text: greetingTextClean,
+            });
+          }
+        }
+        for (const m of tMessages) {
+          list.push({ ...m, msgKey: m.msgKey || buildDialogMsgKey(m, m.num) });
+        }
+        return list;
+      };
+
+      const updateTabPager = () => {
+        if (tabWin.closed) return;
+        const canNext = tPageNum < totalDisplayPages || (apiOrder === 'asc' && hasMoreUnknown);
+        const canPrev = tPageNum > 1;
+        tPage.textContent = hasKnownTotal
+          ? `第 ${tPageNum} / ${totalDisplayPages} 页`
+          : `第 ${tPageNum} 页${hasMoreUnknown ? '（可翻下页）' : ` / 共 ${totalDisplayPages} 页`}`;
+        tPage.disabled = tLoading || (!hasKnownTotal && totalDisplayPages <= 1);
+        tFirst.disabled = tLoading || tPageNum <= 1;
+        tPrev.disabled = tLoading || !canPrev;
+        tNext.disabled = tLoading || !canNext;
+        tLast.disabled = tLoading || !hasKnownTotal || tPageNum >= totalDisplayPages;
+        tMeta.textContent = hasKnownTotal
+          ? `当前为阅读模式 · 支持划选隐藏/折叠或「点段隐藏」，导出可选原版或清理后纯净版 · 第 ${tPageNum} / ${totalDisplayPages} 页（共 ${totalCount} 条）`
+          : `当前为阅读模式 · 支持划选隐藏/折叠或「点段隐藏」，导出可选原版或清理后纯净版 · 第 ${tPageNum} 页`;
+      };
+
+      const highlightTabHtml = (text, kw) => {
+        const res = highlightHtml(text, kw);
+        return { html: res.html.replace(/class="cmh-pvp-mark"/g, 'class="mark"'), hits: res.hits };
+      };
+
+      const renderTabMessages = (scrollPos = 'top') => {
+        if (tabWin.closed) return;
+        const prevY = tabWin.scrollY;
+        hideTabSelBar();
+        tRenderedParas = [];
+        updateTabMgrBtn();
+        const displayMsgs = getTabVisibleMsgs();
+        if (!displayMsgs.length) {
+          tList.innerHTML = '<div class="empty">本页暂无消息记录。</div>';
+          tHit.textContent = '';
+          updateTabPager();
+          return;
+        }
+
+        let totalHits = 0;
+        tList.innerHTML = displayMsgs.map((m) => {
+          const cls = m.role === 'user' ? 'user' : m.role === 'system' ? 'system' : 'assistant';
+          const who = m.role === 'user' ? '我' : m.role === 'system' ? '系统' : roleName;
+          const tPart = m.time ? formatDateTimeShort(m.time) : '';
+          const msgLabel = m.isGreeting ? '开场白' : `#${m.num}`;
+          const formatted = formatTabMsg(m);
+
+          let inner = '';
+          if (formatted.isPlaceholder) {
+            const r = highlightTabHtml(formatted.text, tSearchKw);
+            totalHits += r.hits;
+            inner = r.html;
+          } else {
+            const segs = buildFoldedSegmentsForMessage(scopeKey, m.msgKey, formatted.text);
+            inner = segs.map((seg) => {
+              if (seg.type === 'fold') {
+                const tr = highlightTabHtml(seg.title, tSearchKw);
+                const br = highlightTabHtml(seg.body, tSearchKw);
+                totalHits += tr.hits + br.hits;
+                const autoOpen = Boolean(tSearchKw.trim() && br.hits > 0);
+                return `<details class="fld" data-fold-id="${escHtml(seg.id || '')}"${autoOpen ? ' open' : ''}><summary class="fld-s">${tr.html}</summary><div class="fld-b">${br.html}</div></details>`;
+              }
+              if (tTapMode) {
+                const paras = seg.text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+                return paras.map((paraText) => {
+                  const pIdx = tRenderedParas.length;
+                  tRenderedParas.push({ msgKey: m.msgKey, msgLabel, text: paraText });
+                  const pr = highlightTabHtml(paraText, tSearchKw);
+                  totalHits += pr.hits;
+                  return `<div class="para" data-t-para="${pIdx}" title="轻点隐藏此段">${pr.html}</div>`;
+                }).join('');
+              }
+              const sr = highlightTabHtml(seg.text, tSearchKw);
+              totalHits += sr.hits;
+              return sr.html;
+            }).join('');
+          }
+
+          const hideBtnHtml = cls !== 'system'
+            ? `<button type="button" class="bhide${formatted.isHiddenAll ? ' rst' : ''}" data-t-whole="${escHtml(m.msgKey)}" data-t-label="${escHtml(msgLabel)}" data-t-hidden="${formatted.isHiddenAll ? '1' : '0'}" title="${formatted.isHiddenAll ? '恢复整条气泡显示' : '一键隐藏整条气泡'}">${formatted.isHiddenAll ? ico('eye') : ico('eyeOff')}</button>`
+            : '';
+          return `<div class="m ${cls}"><div class="meta"><span class="who">${escHtml(who)}</span>${m.isGreeting ? '<span class="gtag">开场白</span>' : `<span>#${m.num}</span>`}${tPart ? `<span>${escHtml(tPart)}</span>` : ''}</div><div class="bwrap"><div class="b" data-msg-key="${escHtml(m.msgKey)}" data-msg-label="${escHtml(msgLabel)}">${inner}</div>${hideBtnHtml}</div></div>`;
+        }).join('');
+
+        tHit.textContent = tSearchKw.trim() ? `命中 ${totalHits} 处` : '';
+        updateTabPager();
+
+        const captureTabBubbleAnchor = (msgKey) => {
+          try {
+            const b = [...tList.querySelectorAll('.b')].find((el) => el.dataset.msgKey === msgKey);
+            if (!b) return 'keep';
+            return { anchorMsgKey: msgKey, anchorTop: b.getBoundingClientRect().top };
+          } catch (_) { return 'keep'; }
+        };
+
+        const tMsgMap = new Map(displayMsgs.map((x) => [x.msgKey, x]));
+        tList.querySelectorAll('[data-t-whole]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            const mKey = btn.dataset.tWhole || '';
+            const mLabel = btn.dataset.tLabel || '';
+            const isHiddenNow = btn.dataset.tHidden === '1';
+            const anchorOpt = captureTabBubbleAnchor(mKey);
+            if (isHiddenNow) {
+              if (restorePreviewMessageHiddenAll(scopeKey, mKey)) {
+                renderTabMessages(anchorOpt);
+                syncBackToOpener();
+                showTabToast(`已恢复 ${mLabel} 的完整显示`);
+              }
+            } else {
+              const rawObj = tMsgMap.get(mKey);
+              const rawPreview = rawObj ? formatPreviewDisplayText(rawObj.text, tHideTags, false) : '';
+              if (addPreviewWholeMessageHide(scopeKey, mKey, mLabel, rawPreview)) {
+                renderTabMessages(anchorOpt);
+                syncBackToOpener();
+                showTabToast(`已隐藏整条 ${mLabel}（点击气泡旁眼睛可恢复）`);
+                checkPreviewCacheWarning();
+              }
+            }
+          };
+        });
+
+        if (tTapMode) {
+          tList.querySelectorAll('[data-t-para]').forEach((el) => {
+            el.onclick = () => {
+              const info = tRenderedParas[Number(el.dataset.tPara)];
+              if (!info) return;
+              const anchorOpt = captureTabBubbleAnchor(info.msgKey);
+              if (addPreviewHiddenSnippet(scopeKey, info.msgKey, info.msgLabel, info.text)) {
+                renderTabMessages(anchorOpt);
+                syncBackToOpener();
+                showTabToast(`已隐藏 ${info.msgLabel} 中该段`);
+                checkPreviewCacheWarning();
+              }
+            };
+          });
+        }
+
+        if (scrollPos && typeof scrollPos === 'object') {
+          if (scrollPos.foldId) {
+            const fEl = [...tList.querySelectorAll('.fld')].find((el) => el.dataset.foldId === scrollPos.foldId);
+            if (fEl) {
+              fEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              fEl.classList.add('just-folded');
+              setTimeout(() => { if (!tabWin.closed) fEl.classList.remove('just-folded'); }, 1600);
+              return;
+            }
+          }
+          if (scrollPos.anchorMsgKey) {
+            const bEl = [...tList.querySelectorAll('.b')].find((el) => el.dataset.msgKey === scrollPos.anchorMsgKey);
+            if (bEl) {
+              if (Number.isFinite(scrollPos.anchorTop)) {
+                const curTop = bEl.getBoundingClientRect().top;
+                tabWin.scrollTo({ top: Math.max(0, tabWin.scrollY + (curTop - scrollPos.anchorTop)) });
+              } else {
+                bEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+              return;
+            }
+          }
+          tabWin.scrollTo({ top: prevY });
+        } else if (tSearchKw.trim() && totalHits > 0) {
+          tList.querySelector('.mark')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (scrollPos === 'top') {
+          tabWin.scrollTo({ top: 0 });
+        } else if (scrollPos === 'bottom') {
+          tabWin.scrollTo({ top: tDoc.documentElement.scrollHeight });
+        } else if (scrollPos === 'keep') {
+          tabWin.scrollTo({ top: prevY });
+        }
+      };
+
+      const loadTabDisplayPage = async (targetPage, scrollPos = 'top') => {
+        if (tLoading || !fetcher || tabWin.closed) return;
+        let dp = Number(targetPage) || 1;
+        if (hasKnownTotal) dp = Math.max(1, Math.min(totalDisplayPages, dp));
+        else dp = Math.max(1, dp);
+
+        const startIdx = (dp - 1) * DISPLAY_PAGE_SIZE;
+        const endIdx = hasKnownTotal ? Math.min(totalCount, dp * DISPLAY_PAGE_SIZE) : dp * DISPLAY_PAGE_SIZE;
+        const neededApiPages = new Set();
+        for (let k = startIdx; k < endIdx; k++) {
+          if (apiOrder === 'desc' && hasKnownTotal) {
+            const descPos = (totalCount - 1) - k;
+            if (descPos >= 0) neededApiPages.add(Math.floor(descPos / apiPageSize) + 1);
+          } else {
+            neededApiPages.add(Math.floor(k / apiPageSize) + 1);
+          }
+        }
+
+        const needNet = [...neededApiPages].some((ap) => !rawApiCache.has(ap));
+        tLoading = true;
+        updateTabPager();
+        if (needNet) tList.innerHTML = `<div class="empty">正在读取第 ${dp}${hasKnownTotal ? ` / ${totalDisplayPages}` : ''} 页...</div>`;
+
+        try {
+          let lastRes = null;
+          for (const ap of [...neededApiPages].sort((a, b) => a - b)) {
+            const fetched = await ensureRawApiPage(ap);
+            if (tabWin.closed) return;
+            if (fetched.res) lastRes = fetched.res;
+          }
+          const sliceMsgs = [];
+          const finalEnd = hasKnownTotal ? Math.min(totalCount, dp * DISPLAY_PAGE_SIZE) : dp * DISPLAY_PAGE_SIZE;
+          for (let k = startIdx; k < finalEnd; k++) {
+            let item = null;
+            if (apiOrder === 'desc' && hasKnownTotal) {
+              const descPos = (totalCount - 1) - k;
+              if (descPos < 0) continue;
+              item = (rawApiCache.get(Math.floor(descPos / apiPageSize) + 1) || [])[descPos % apiPageSize] || null;
+            } else {
+              item = (rawApiCache.get(Math.floor(k / apiPageSize) + 1) || [])[k % apiPageSize] || null;
+            }
+            if (item) sliceMsgs.push({ ...item, num: k + 1 });
+          }
+          if (!sliceMsgs.length) {
+            hasMoreUnknown = false;
+            totalDisplayPages = Math.max(1, Math.min(totalDisplayPages, dp - 1));
+            showTabToast('已经到最后一页了');
+            tLoading = false;
+            renderTabMessages('keep');
+            return;
+          }
+          if (!hasKnownTotal) {
+            totalDisplayPages = Math.max(totalDisplayPages, dp);
+            hasMoreUnknown = !(sliceMsgs.length < DISPLAY_PAGE_SIZE || lastRes?.explicitHasNext === false);
+          }
+          tPageNum = dp;
+          tMessages = sliceMsgs;
+          renderTabMessages(scrollPos);
+        } catch (err) {
+          if (!tabWin.closed) tList.innerHTML = `<div class="empty" style="color:#C25567;">读取失败：${escHtml(err?.message || err)}</div>`;
+        } finally {
+          tLoading = false;
+          if (!tabWin.closed) updateTabPager();
+        }
+      };
+
+      const findTabBubble = (node) => {
+        let cur = node && node.nodeType === 3 ? node.parentElement : node;
+        while (cur && cur !== tList && cur !== tDoc.body) {
+          if (cur.classList && cur.classList.contains('b')) return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      };
+
+      const getTabSelection = () => {
+        try { return tabWin.getSelection?.() || tDoc.getSelection?.() || null; } catch (_) { return null; }
+      };
+
+      const checkTabSelection = () => {
+        if (tabWin.closed || tTapMode) return;
+        const sel = getTabSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+        const b1 = findTabBubble(sel.anchorNode);
+        const b2 = findTabBubble(sel.focusNode);
+        if (!b1 || b1 !== b2) return;
+        const selectedText = String(sel.toString() || '').replace(/\r\n/g, '\n').trim();
+        if (!selectedText) return;
+        const msgKey = b1.dataset.msgKey || '';
+        const msgLabel = b1.dataset.msgLabel || '';
+        if (!msgKey) return;
+        tPendingSel = { msgKey, msgLabel, text: selectedText };
+        tSelInfo.textContent = `已选中 ${msgLabel} · ${selectedText.length} 字`;
+        tSelBar.hidden = false;
+      };
+
+      tDoc.addEventListener('selectionchange', () => {
+        if (tabWin.closed || tTapMode) return;
+        clearTimeout(tSelTimer);
+        tSelTimer = setTimeout(() => {
+          const sel = getTabSelection();
+          if (!sel || sel.isCollapsed || !String(sel.toString() || '').trim()) return;
+          checkTabSelection();
+        }, 100);
+      });
+      tList.addEventListener('mouseup', () => setTimeout(checkTabSelection, 30));
+      tList.addEventListener('touchend', () => setTimeout(checkTabSelection, 160));
+
+      tSelFold.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+      tSelFold.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+      tSelFold.onclick = () => {
+        if (!tPendingSel) return;
+        const { msgKey, msgLabel, text } = tPendingSel;
+        const res = addPreviewFoldSnippet(scopeKey, msgKey, msgLabel, text);
+        if (!res.ok) {
+          showTabToast(res.reason === 'single-line' ? '请至少选中两行内容（第一行作标题，其余行将折叠）' : '该片段已设置折叠');
+          return;
+        }
+        try { tabWin.getSelection()?.removeAllRanges?.(); } catch (_) {}
+        hideTabSelBar();
+        renderTabMessages({ foldId: res.id, anchorMsgKey: msgKey });
+        syncBackToOpener();
+        showTabToast(`已折叠 ${msgLabel} 中的选中内容`);
+        checkPreviewCacheWarning();
+      };
+
+      tSelHide.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+      tSelHide.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+      tSelHide.onclick = () => {
+        if (!tPendingSel) return;
+        const { msgKey, msgLabel, text } = tPendingSel;
+        let anchorOpt = 'keep';
+        try {
+          const b = [...tList.querySelectorAll('.b')].find((el) => el.dataset.msgKey === msgKey);
+          if (b) anchorOpt = { anchorMsgKey: msgKey, anchorTop: b.getBoundingClientRect().top };
+        } catch (_) {}
+        const ok = addPreviewHiddenSnippet(scopeKey, msgKey, msgLabel, text);
+        try { tabWin.getSelection()?.removeAllRanges?.(); } catch (_) {}
+        hideTabSelBar();
+        if (ok) {
+          renderTabMessages(anchorOpt);
+          syncBackToOpener();
+          showTabToast(`已隐藏 ${msgLabel} 中的选中片段`);
+          checkPreviewCacheWarning();
+        } else {
+          showTabToast('该片段已在隐藏列表中');
+        }
+      };
+
+      tSelCancel.onclick = () => {
+        try { tabWin.getSelection()?.removeAllRanges?.(); } catch (_) {}
+        hideTabSelBar();
+      };
+
+      tHideBtn.onclick = () => {
+        tHideTags = !tHideTags;
+        tHideBtn.textContent = tHideTags ? '隐藏标签 ✓' : '显示原标签';
+        tHideBtn.className = tHideTags ? 'pill act' : 'pill sec';
+        renderTabMessages('keep');
+      };
+
+      tTapBtn.onclick = () => {
+        tTapMode = !tTapMode;
+        tTapBtn.textContent = tTapMode ? '点段隐藏 ✓' : '点段隐藏';
+        tTapBtn.className = tTapMode ? 'pill act' : 'pill sec';
+        tTapHint.style.display = tTapMode ? 'block' : 'none';
+        tList.classList.toggle('tap-mode', tTapMode);
+        if (tTapMode) {
+          try { tabWin.getSelection()?.removeAllRanges?.(); } catch (_) {}
+          hideTabSelBar();
+        }
+        renderTabMessages('keep');
+      };
+
+      // 新页内的隐藏与折叠管理弹窗
+      tMgrBtn.onclick = () => {
+        tDoc.querySelector('.mask.hm-mask')?.remove();
+        const hmMask = tDoc.createElement('div');
+        hmMask.className = 'mask hm-mask';
+        tDoc.body.appendChild(hmMask);
+
+        const initList = getPreviewHiddenList(scopeKey);
+        const initHideN = initList.filter((x) => (x.mode || 'hide') !== 'fold').length;
+        const initFoldN = initList.filter((x) => x.mode === 'fold').length;
+        let activeTab = (initHideN === 0 && initFoldN > 0) ? 'fold' : 'hide';
+
+        const renderHm = () => {
+          const allList = getPreviewHiddenList(scopeKey);
+          const hideList = allList.filter((x) => (x.mode || 'hide') !== 'fold');
+          const foldList = allList.filter((x) => x.mode === 'fold');
+          const shownList = activeTab === 'fold' ? foldList : hideList;
+          const cacheStats = getPreviewCacheStats();
+          const isFoldTab = activeTab === 'fold';
+
+          hmMask.innerHTML = `
+            <div class="dlg">
+              <div class="dlg-hd">
+                <span>隐藏与折叠管理 (${allList.length})</span>
+                <button type="button" class="pill sec" data-hm-close>关闭</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">
+                <button type="button" class="pill ${!isFoldTab ? 'act' : 'sec'}" data-hm-tab="hide">已隐藏 (${hideList.length})</button>
+                <button type="button" class="pill ${isFoldTab ? 'act' : 'sec'}" data-hm-tab="fold">已折叠 (${foldList.length})</button>
+              </div>
+              <div style="font-size:11px;color:#677A8F;background:rgba(255,255,255,0.75);padding:7px 10px;border-radius:10px;border:1px solid #D6E2F0;line-height:1.5;">
+                修改与主页面实时同步（全账号共 ${cacheStats.totalEntries} 条 / 约 ${cacheStats.kb} KB）；如需保留纯净版请及时导出。
+              </div>
+              <div class="hm-list">
+                ${shownList.length ? shownList.slice().reverse().map((item) => {
+                  const isFold = item.mode === 'fold';
+                  const charLen = Number(item.textLen || item.text?.length || 0);
+                  const snip = isFold ? `标题：${item.title || item.preview || ''}` : `${item.wholeMsg ? '【整条气泡】' : ''}${String(item.preview || item.text || '').slice(0, 140)}`;
+                  return `<div class="hm-item"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span style="font-weight:750;color:${isFold ? '#4A71A3' : '#B85265'};">${escHtml(item.msgLabel || item.msgKey)} · 约 ${charLen} 字</span><button type="button" class="pill sec" data-hm-restore="${escHtml(item.id)}">${isFold ? '取消折叠' : '恢复显示'}</button></div><div class="hm-snip">${escHtml(snip)}${snip.length >= 140 ? '…' : ''}</div></div>`;
+                }).join('') : `<div class="empty" style="padding:20px 10px;">当前对话还没有${isFoldTab ? '已折叠' : '已隐藏'}的内容。</div>`}
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <div>${shownList.length ? `<button type="button" class="pill dng" id="hm-t-clear">${isFoldTab ? '清空本页折叠' : '恢复本页隐藏'}</button>` : ''}</div>
+                <button type="button" class="pill act" data-hm-close>完成</button>
+              </div>
+            </div>`;
+          hmMask.querySelectorAll('[data-hm-close]').forEach((b) => { b.onclick = () => hmMask.remove(); });
+          hmMask.querySelectorAll('[data-hm-tab]').forEach((b) => { b.onclick = () => { activeTab = b.dataset.hmTab; renderHm(); }; });
+          hmMask.querySelectorAll('[data-hm-restore]').forEach((b) => {
+            b.onclick = () => {
+              removePreviewHiddenSnippet(scopeKey, b.dataset.hmRestore);
+              renderTabMessages('keep');
+              syncBackToOpener();
+              renderHm();
+              showTabToast(isFoldTab ? '已取消该段折叠' : '已恢复该片段显示');
+            };
+          });
+          hmMask.querySelector('#hm-t-clear')?.addEventListener('click', () => {
+            if (!tabWin.confirm(isFoldTab ? '确认清空当前对话全部已折叠的内容吗？' : '确认恢复当前对话全部已隐藏的内容吗？')) return;
+            clearPreviewHiddenForScopeByMode(scopeKey, activeTab);
+            renderTabMessages('keep');
+            syncBackToOpener();
+            renderHm();
+            showTabToast(isFoldTab ? '已清空当前对话折叠' : '已恢复当前对话隐藏内容');
+          });
+        };
+        hmMask.addEventListener('click', (e) => { if (e.target === hmMask) hmMask.remove(); });
+        renderHm();
+      };
+
+      // 新页内导出选择弹窗
+      tExportBtn.onclick = () => {
+        if (state.archiveExportJob) { showTabToast('当前已有导出任务正在进行'); return; }
+        tDoc.querySelector('.mask.exp-mask')?.remove();
+        const eMask = tDoc.createElement('div');
+        eMask.className = 'mask exp-mask';
+        const hidN = getPreviewHiddenList(scopeKey).filter((x) => (x.mode || 'hide') !== 'fold').length;
+        eMask.innerHTML = `
+          <div class="dlg">
+            <div class="dlg-hd">
+              <span>导出对话 · ${escHtml(roleName)}</span>
+              <button type="button" class="pill sec" data-e-close>关闭</button>
+            </div>
+            <div style="font-size:12px;color:#677A8F;">来源：<b>${escHtml(label)}</b>（默认 .txt 格式，包含角色开场白）</div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div style="padding:11px;border-radius:13px;background:#fff;border:1px solid #D6E2F0;display:flex;flex-direction:column;gap:6px;">
+                <b style="font-size:13px;">1. 原版导出</b>
+                <div style="font-size:11.5px;color:#766E6B;">保留全部原始内容，适合完整备份。</div>
+                <button type="button" class="pill sec" id="tb-exp-orig">导出原版</button>
+              </div>
+              <div style="padding:11px;border-radius:13px;background:#fff;border:1px solid #B9D0EA;display:flex;flex-direction:column;gap:6px;">
+                <b style="font-size:13px;color:#446D9E;">2. 纯净阅读版</b>
+                <div style="font-size:11.5px;color:#766E6B;">去除标签和特殊符号${hidN ? `，剔除 <b style="color:#B85265;">${hidN}</b> 处隐藏` : ''}。</div>
+                <button type="button" class="pill act" id="tb-exp-clean">导出纯净阅读版</button>
+              </div>
+            </div>
+          </div>`;
+        tDoc.body.appendChild(eMask);
+        eMask.addEventListener('click', (e) => { if (e.target === eMask) eMask.remove(); });
+        eMask.querySelector('[data-e-close]').onclick = () => eMask.remove();
+        eMask.querySelector('#tb-exp-orig').onclick = () => {
+          eMask.remove();
+          showTabToast('已开始导出原版，请稍候...');
+          void exportSessionOrArchiveTxt(role, archive, archiveIdx, 'original');
+        };
+        eMask.querySelector('#tb-exp-clean').onclick = () => {
+          eMask.remove();
+          showTabToast('已开始导出纯净阅读版，请稍候...');
+          void exportSessionOrArchiveTxt(role, archive, archiveIdx, 'clean');
+        };
+      };
+
+      let tComp = false;
+      tSearch.addEventListener('compositionstart', () => { tComp = true; });
+      tSearch.addEventListener('compositionend', () => { tComp = false; tSearchKw = tSearch.value || ''; renderTabMessages('keep'); });
+      tSearch.addEventListener('input', () => { if (tComp) return; tSearchKw = tSearch.value || ''; renderTabMessages('keep'); });
+
+      tFirst.onclick = () => void loadTabDisplayPage(1, 'top');
+      tPrev.onclick = () => void loadTabDisplayPage(tPageNum - 1, 'top');
+      tNext.onclick = () => void loadTabDisplayPage(tPageNum + 1, 'top');
+      tLast.onclick = () => void loadTabDisplayPage(totalDisplayPages, 'bottom');
+      tPage.onclick = () => {
+        if (tLoading || totalDisplayPages <= 1) return;
+        const input = tabWin.prompt(`请输入要跳转的页码（1 ~ ${totalDisplayPages}）：`, String(tPageNum));
+        if (input === null) return;
+        const target = Math.floor(Number(input));
+        if (!Number.isFinite(target) || target < 1 || target > totalDisplayPages) {
+          showTabToast(`请输入 1 ~ ${totalDisplayPages} 之间的页码`);
+          return;
+        }
+        void loadTabDisplayPage(target, 'top');
+      };
+
+      renderTabMessages('top');
     };
 
     btnFirst.onclick = () => void loadDisplayPage(1, 'top');
@@ -9763,6 +12076,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       organize: '收藏整理',
       chat: '主对话整理',
       archives: '存档整理',
+      accounts: '账号管理',
     };
     const isHome = state.view === 'home';
     const logBtn = panel?.querySelector('#cmh-btn-log');
@@ -9828,6 +12142,34 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
 
     if (state.view === 'home') {
       controlsEl.innerHTML = '';
+      return;
+    }
+
+    if (state.view === 'accounts') {
+      const pwdCount = state.savedAccounts.filter((a) => a.hasPwd).length;
+      const busy = state.accountSwitching || state.accountCheckinRunning;
+      controlsEl.innerHTML = `
+        <div class="cmh-btn-row">
+          ${state.accountCheckinRunning ? `
+            <button type="button" class="cmh-btn danger flex1" id="acc-checkin-stop">停止签到</button>
+          ` : `
+            <button type="button" class="cmh-btn primary flex1" id="acc-checkin-all" ${state.accountSwitching || (!pwdCount && !state.currentAccountInfo) ? 'disabled' : ''}>
+              ${ico('bolt')}<span>静默一键签到${pwdCount ? ` (${pwdCount})` : ''}</span>
+            </button>
+          `}
+          <button type="button" class="cmh-btn sky" id="acc-add-btn" ${busy ? 'disabled' : ''}>${ico('plus')}<span>添加账号</span></button>
+        </div>
+        <div class="cmh-tip-text" style="background:rgba(255,255,255,0.68);padding:5px 9px;border-radius:10px;border:1px solid rgba(255,255,255,0.9);">
+          密码仅保存在本地，保证隐私安全，仅在登录和签到时定向发给 Mufy 官方接口；切换账号自动隔离各号数据。
+        </div>
+      `;
+
+      controlsEl.querySelector('#acc-checkin-all')?.addEventListener('click', () => void runSilentBatchCheckIn());
+      controlsEl.querySelector('#acc-checkin-stop')?.addEventListener('click', () => {
+        state.accountCheckinStopRequested = true;
+        setStatus('正在停止批量签到...', 'warn');
+      });
+      controlsEl.querySelector('#acc-add-btn')?.addEventListener('click', () => void openAccountEditorModal(null, false));
       return;
     }
 
@@ -10115,7 +12457,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       }).length;
       const noMsgCount = scopeRoles.filter((r) => {
         const m = state.chatMetaMap.get(r.id);
-        return !isRoleInvalid(r) && m && !m.error && m.total === 0;
+        return !isRoleInvalid(r) && !isRoleRemovedOrDeleted(r) && m && !m.error && m.total === 0;
       }).length;
       const uncheckedCount = Math.max(0, scopeRoles.length - checkedCount);
       const shownNow = getChatOrganizerRoles(true);
@@ -10558,13 +12900,26 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     const linkOnlyN = state.roles.filter((r) => !isRoleInvalid(r) && r.visibility === '仅链接').length;
     const invalidN = state.roles.filter(isRoleInvalid).length;
     const totalArchCnt = [...state.archiveMap.values()].filter((v) => Array.isArray(v)).reduce((sum, arr) => sum + arr.length, 0);
+    const curAcc = findMatchedSavedAccount();
+    const accSubText = curAcc
+      ? `${curAcc.note}${curAcc.totalGem != null ? ` · ${formatGemCompact(curAcc.totalGem)}` : ''}`
+      : (state.savedAccounts.length ? `已存 ${state.savedAccounts.length} 个 · 切号/签到` : '切号与静默签到');
 
     listEl.innerHTML = `
       <div class="cmh-home-wrap">
-        <div class="cmh-home-summary">
-          <div><div class="cmh-sum-num">${total}</div><div class="cmh-sum-lbl">角色卡数量</div></div>
-          <div><div class="cmh-sum-num" style="color:#6B72A8;">${linkOnlyN}</div><div class="cmh-sum-lbl">仅链接数量</div></div>
-          <div><div class="cmh-sum-num" style="color:${invalidN ? '#C25567' : '#3E3431'};">${invalidN}</div><div class="cmh-sum-lbl">已失效数量</div></div>
+        <div class="cmh-home-top-row">
+          <div class="cmh-home-summary">
+            <div><div class="cmh-sum-num">${total}</div><div class="cmh-sum-lbl">角色卡数量</div></div>
+            <div><div class="cmh-sum-num" style="color:#6B72A8;">${linkOnlyN}</div><div class="cmh-sum-lbl">仅链接数量</div></div>
+            <div><div class="cmh-sum-num" style="color:${invalidN ? '#C25567' : '#3E3431'};">${invalidN}</div><div class="cmh-sum-lbl">已失效数量</div></div>
+          </div>
+          <button type="button" class="cmh-home-acc-card" data-go="accounts" title="点击进入账号管理：切换账号、备注与静默一键签到">
+            <div class="cmh-home-acc-top">
+              <span style="display:inline-flex;align-items:center;gap:4px;">${ico('user')}<span>账号管理</span></span>
+              <span style="font-size:14px;color:#8FB0D6;font-weight:700;">›</span>
+            </div>
+            <div class="cmh-home-acc-sub">${escHtml(accSubText)}</div>
+          </button>
         </div>
 
         <div class="cmh-menu-list">
@@ -10646,14 +13001,15 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             }
           </div>
           <div style="display:flex;gap:5px;flex:0 0 auto;">
-            <button type="button" class="cmh-btn" id="cmh-home-sync-names" style="padding:4px 9px;font-size:11px;" ${state.cloudNamesSyncing ? 'disabled' : ''} title="轻量同步云端共享原名库并缓存本地；若所有改名作者与下架角色均已有备注则不请求云端">${state.cloudNamesSyncing ? '同步中...' : '同步原名'}</button>
+            <button type="button" class="cmh-btn" id="cmh-home-sync-names" style="padding:4px 9px;font-size:11px;" ${state.cloudNamesSyncing ? 'disabled' : ''} title="轻量同步云端共享原名库并缓存本地；若所有改名作者与下架角色均已有备注则不请求云端">${ico('cloudSync')}<span>${state.cloudNamesSyncing ? '同步中...' : '同步原名'}</span></button>
             ${state.updateAvailable ? `<button type="button" class="cmh-btn warn" id="cmh-home-install-update" style="padding:4px 10px;font-size:11px;">立即更新</button>` : ''}
             <button type="button" class="cmh-btn" id="cmh-home-check-update" style="padding:4px 10px;font-size:11px;" ${state.updateChecking ? 'disabled' : ''}>${ico('refresh')}<span>检查更新</span></button>
           </div>
         </div>
 
         <div class="cmh-author-credit" style="margin-top:0;">
-          角色卡小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · <b>禁止二传二改，仅限交流学习使用</b>
+          <div>角色卡小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · 反馈 <button type="button" class="cmh-credit-mail" id="cmh-copy-feedback-mail" title="点击复制反馈邮箱">choyi62ll@gmail.com</button></div>
+          <div><b>禁止二传二改，仅限交流学习使用</b></div>
         </div>
       </div>
     `;
@@ -10667,6 +13023,11 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     listEl.querySelector('#cmh-home-sync-names')?.addEventListener('click', () => void loadCloudKnownNames('light'));
     listEl.querySelector('#cmh-home-check-update')?.addEventListener('click', () => void checkForScriptUpdate(true));
     listEl.querySelector('#cmh-home-install-update')?.addEventListener('click', openScriptUpdateInstall);
+    listEl.querySelector('#cmh-copy-feedback-mail')?.addEventListener('click', () => {
+      void copyToClipboard('choyi62ll@gmail.com').then((ok) => {
+        showToast(ok ? '已复制问题反馈邮箱：choyi62ll@gmail.com' : '反馈邮箱：choyi62ll@gmail.com', 'ok');
+      });
+    });
   }
 
   function renderFolderMgrListOnly() {
@@ -10766,7 +13127,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
             <button type="button" class="cmh-btn primary flex1" id="org-scan-authors" ${state.orgBusy ? 'disabled' : ''}>
               ${state.orgBusy ? '处理中...' : `${ico('refresh')}<span>扫描作者列表</span>`}
             </button>
-            <button type="button" class="cmh-btn" id="org-sync-cloud-names" ${state.orgBusy || state.cloudNamesSyncing ? 'disabled' : ''} title="轻量同步云端共享原名库（已有备注/原名则跳过，不重复请求）">${state.cloudNamesSyncing ? '同步中...' : '同步原名'}</button>
+            <button type="button" class="cmh-btn" id="org-sync-cloud-names" ${state.orgBusy || state.cloudNamesSyncing ? 'disabled' : ''} title="轻量同步云端共享原名库（已有备注/原名则跳过，不重复请求）">${ico('cloudSync')}<span>${state.cloudNamesSyncing ? '同步中...' : '同步原名'}</span></button>
             <button type="button" class="cmh-btn" id="org-refresh-folders" ${state.orgBusy ? 'disabled' : ''}>刷新</button>
           </div>
         </div>
@@ -11445,6 +13806,146 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
   }
 
 
+  function renderAccountsView() {
+    const today = getTodayDateKey();
+    const curInfo = state.currentAccountInfo;
+    const matchedCur = findMatchedSavedAccount(curInfo);
+    const busy = state.accountSwitching || state.accountCheckinRunning;
+
+    const renderCheckInBadge = (obj) => {
+      if (!obj) return '<span class="cmh-pill unknown">未检测</span>';
+      if (obj.lastCheckInDate === today || obj.needCheckIn === false) {
+        const rewardText = obj.lastCheckInReward > 0 ? ` +${formatGemNumber(obj.lastCheckInReward)}` : '';
+        return `<span class="cmh-pill active">今日已签${escHtml(rewardText)}</span>`;
+      }
+      if (obj.needCheckIn === true) {
+        return '<span class="cmh-pill expired">今日未签</span>';
+      }
+      return '<span class="cmh-pill unknown">待签到</span>';
+    };
+
+    const renderAccountAvatarHtml = (obj, fallbackLabel) => {
+      const av = String(obj?.avatarUrl || '').trim();
+      const ch = String(fallbackLabel || obj?.note || obj?.username || '?').trim().slice(0, 1) || '?';
+      if (av) {
+        return `<img class="cmh-acc-avatar" src="${escHtml(av)}" loading="lazy" alt="" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';"><div class="cmh-acc-avatar-ph" style="display:none;">${escHtml(ch)}</div>`;
+      }
+      return `<div class="cmh-acc-avatar-ph">${escHtml(ch)}</div>`;
+    };
+
+    const renderGemDetailsHtml = (obj) => {
+      if (!obj || obj.totalGem == null) {
+        return '<div class="cmh-acc-gem-box"><span>剩余口粮：暂未读取（签到或刷新后显示）</span></div>';
+      }
+      const details = [];
+      if (obj.freeGem != null) details.push(`猫粮 ${formatGemNumber(obj.freeGem)}`);
+      if (obj.paidGem != null) details.push(`罐头 ${formatGemNumber(obj.paidGem)}`);
+      if (obj.rebateGem != null) details.push(`鱼干 ${formatGemNumber(obj.rebateGem)}`);
+      const vipBadges = getAccountVipBadges(obj);
+      const vipHtml = vipBadges.length
+        ? vipBadges.map((b) => `<span class="cmh-vip-pill ${b.level}">${escHtml(b.text)}</span>`).join('')
+        : '<span class="cmh-vip-pill none">无会员</span>';
+      return `
+        <div class="cmh-acc-gem-box">
+          <div class="cmh-acc-gem-left">
+            <div class="cmh-acc-gem-total">
+              <b style="color:#3E3431;font-size:11.5px;">剩余口粮 ${escHtml(formatGemNumber(obj.totalGem))}</b>
+            </div>
+            ${details.length ? `<div class="cmh-acc-gem-sub">${escHtml(details.join(' · '))}</div>` : ''}
+          </div>
+          <div class="cmh-acc-vip-col">${vipHtml}</div>
+        </div>
+      `;
+    };
+
+    const curBannerHtml = curInfo && !matchedCur ? `
+      <div class="cmh-acc-card is-current">
+        <div class="cmh-acc-head-row">
+          ${renderAccountAvatarHtml(curInfo, curInfo.username || '我')}
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13px;font-weight:800;color:#3E3431;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(curInfo.username || '当前登录账号')}</span>
+              <span class="cmh-pill vis-public">当前登录 · 未保存</span>
+              ${renderCheckInBadge(curInfo)}
+            </div>
+            <div style="font-size:10px;color:#766E6B;margin-top:2px;">
+              ${curInfo.maskedEmail ? `邮箱：${escHtml(curInfo.maskedEmail)}` : ''}${curInfo.lastCheckInAt ? ` · 签到时间 ${escHtml(curInfo.lastCheckInAt)}` : ''}
+            </div>
+          </div>
+        </div>
+        ${renderGemDetailsHtml(curInfo)}
+        <div class="cmh-card-footer" style="margin-top:0;padding-top:6px;">
+          <button type="button" class="cmh-jump-link" id="acc-cur-save" ${busy ? 'disabled' : ''}>${ico('plus')}<span>保存此账号</span></button>
+          <button type="button" class="cmh-jump-link secondary" id="acc-cur-refresh" ${busy ? 'disabled' : ''}>${ico('refresh')}<span>刷新余额</span></button>
+        </div>
+      </div>
+    ` : '';
+
+    const cardsHtml = state.savedAccounts.map((acc) => {
+      const isCur = matchedCur?.id === acc.id;
+      const isRefreshing = state.accountRefreshingId === acc.id;
+      return `
+        <div class="cmh-acc-card ${isCur ? 'is-current' : ''}">
+          <div class="cmh-acc-head-row">
+            ${renderAccountAvatarHtml(acc, acc.note)}
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13px;font-weight:800;color:#3E3431;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(acc.note)}</span>
+                ${isCur ? '<span class="cmh-pill vis-public">当前登录</span>' : ''}
+                ${renderCheckInBadge(acc)}
+                <span class="cmh-pill ${acc.hasPwd ? 'chatted' : 'unknown'}">${acc.hasPwd ? '已存密码' : '仅填表'}</span>
+              </div>
+              <div style="font-size:10px;color:#766E6B;margin-top:3px;word-break:break-all;">
+                ${escHtml(acc.email)}${acc.username && acc.username !== acc.note ? ` · ${escHtml(acc.username)}` : ''}
+              </div>
+              ${acc.lastCheckInAt ? `<div style="font-size:9.5px;color:#8D8784;margin-top:2px;">最近签到：${escHtml(acc.lastCheckInAt)}</div>` : ''}
+              ${acc.lastErr ? `<div style="font-size:10px;color:#B85265;margin-top:2px;">上次提示：${escHtml(acc.lastErr)}</div>` : ''}
+            </div>
+          </div>
+          ${renderGemDetailsHtml(acc)}
+          <div class="cmh-card-footer" style="margin-top:0;padding-top:6px;">
+            ${!isCur ? `<button type="button" class="cmh-jump-link" data-acc-switch="${escHtml(acc.id)}" ${busy ? 'disabled' : ''}>${ico('switchAcc')}<span>${acc.hasPwd ? '一键切换' : '填表切换'}</span></button>` : ''}
+            <button type="button" class="cmh-jump-link secondary" data-acc-refresh="${escHtml(acc.id)}" ${busy || isRefreshing ? 'disabled' : ''}>${ico('refresh')}<span>${isRefreshing ? '查询中...' : (isCur ? '刷新余额' : '签到/刷新')}</span></button>
+            <button type="button" class="cmh-jump-link secondary" data-acc-edit="${escHtml(acc.id)}" ${busy ? 'disabled' : ''}>${ico('edit')}<span>编辑</span></button>
+            <button type="button" class="cmh-jump-link danger-soft" data-acc-del="${escHtml(acc.id)}" ${busy ? 'disabled' : ''} style="margin-left:auto;">${ico('trash')}<span>删除</span></button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    listEl.innerHTML = `
+      ${curBannerHtml}
+      ${cardsHtml || (!curBannerHtml ? `<div class="cmh-empty">还没有保存任何账号。<br>如果已登录 Mufy，稍候片刻会自动显示当前账号卡片；也可直接点上方「添加账号」录入。</div>` : `<div class="cmh-empty" style="padding:18px 12px;">还没有保存账号，点击上方「保存此账号」或「添加账号」开始管理多账号。</div>`)}
+    `;
+
+    listEl.querySelector('#acc-cur-save')?.addEventListener('click', () => void openAccountEditorModal(null, true));
+    listEl.querySelector('#acc-cur-refresh')?.addEventListener('click', () => void syncCurrentAccountSnapshot(false));
+    listEl.querySelectorAll('[data-acc-switch]').forEach((btn) => {
+      btn.onclick = () => {
+        const acc = state.savedAccounts.find((a) => a.id === btn.dataset.accSwitch);
+        if (acc) void switchToAccount(acc);
+      };
+    });
+    listEl.querySelectorAll('[data-acc-refresh]').forEach((btn) => {
+      btn.onclick = () => {
+        const acc = state.savedAccounts.find((a) => a.id === btn.dataset.accRefresh);
+        if (acc) void refreshSingleSavedAccount(acc);
+      };
+    });
+    listEl.querySelectorAll('[data-acc-edit]').forEach((btn) => {
+      btn.onclick = () => {
+        const acc = state.savedAccounts.find((a) => a.id === btn.dataset.accEdit);
+        if (acc) void openAccountEditorModal(acc, false);
+      };
+    });
+    listEl.querySelectorAll('[data-acc-del]').forEach((btn) => {
+      btn.onclick = () => {
+        const acc = state.savedAccounts.find((a) => a.id === btn.dataset.accDel);
+        if (acc) void deleteSavedAccount(acc);
+      };
+    });
+  }
+
   function renderChatView() {
     if (!state.roles.length) {
       listEl.innerHTML = `<div class="cmh-empty">暂无角色数据，请先在「角色总览」扫描全部角色。</div>`;
@@ -11601,8 +14102,12 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     }
 
     const jobBusy = Boolean(state.archiveExportJob);
+    const activeChatId = (state.archiveFilterMode === 'all' || state.archiveFilterMode === 'has')
+      ? getCurrentChattingRoleId()
+      : '';
     listEl.innerHTML = items.map((r) => {
       const id = r.id;
+      const isChattingNow = Boolean(activeChatId && id === activeChatId);
       const cached = state.archiveMap.get(id);
       const isList = Array.isArray(cached);
       const isLoading = state.archiveLoadingIds.has(id);
@@ -11696,11 +14201,14 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       }
 
       return `
-        <div class="cmh-card" data-arch-card-id="${escHtml(id)}">
+        <div class="cmh-card ${isChattingNow ? 'is-chatting-now' : ''}" data-arch-card-id="${escHtml(id)}">
           ${avatarHtml}
           <div class="cmh-card-body">
             <div class="cmh-card-top">
-              <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
+              <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
+                <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
+                ${isChattingNow ? '<span class="cmh-pill active" style="background:var(--salt-grad);color:#fff;flex:0 0 auto;">当前在聊</span>' : ''}
+              </div>
               ${badge}
             </div>
             <div class="cmh-meta">
@@ -11810,6 +14318,11 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
 
     if (state.view === 'home') {
       renderHomeView();
+      return;
+    }
+
+    if (state.view === 'accounts') {
+      renderAccountsView();
       return;
     }
 
@@ -12025,8 +14538,16 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     renderHeader();
     renderControls();
     renderMainList();
-    setStatus(state.statusText, state.statusTone);
-    setProgress(state.phaseText, state.progressPct);
+    setStatus(state.statusText, state.statusTone, true);
+    setProgress(state.phaseText, state.progressPct, true);
+    if (statusWrapEl && !statusWrapEl.classList.contains('is-hidden')) {
+      if (hasActiveBackgroundTask()) {
+        clearTimeout(statusFadeTimer);
+        statusFadeTimer = 0;
+      } else if (!statusFadeTimer) {
+        scheduleStatusBarAutoFade(10000);
+      }
+    }
   }
 
   // ══════════════════════════════════════════════════════
@@ -12476,7 +14997,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
         </div>
       </div>
 
-      <div class="cmh-status-wrap">
+      <div class="cmh-status-wrap is-hidden" id="cmh-status-wrap">
         <div class="cmh-status-line" id="cmh-status">准备就绪</div>
         <div class="cmh-progress-track"><div class="cmh-progress-fill" id="cmh-progress"></div></div>
       </div>
@@ -12494,6 +15015,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     updateBannerEl = panel.querySelector('#cmh-update-banner');
     controlsEl = panel.querySelector('#cmh-controls');
     listEl = panel.querySelector('#cmh-list');
+    statusWrapEl = panel.querySelector('#cmh-status-wrap');
     statusEl = panel.querySelector('#cmh-status');
     progressFillEl = panel.querySelector('#cmh-progress');
     toastEl = panel.querySelector('#cmh-toast');
@@ -12633,6 +15155,7 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
       if (W.location.href !== lastHref) {
         lastHref = W.location.href;
         if (syncPageCaptureScope() && (state.view === 'page' || state.view === 'home')) renderAll();
+        else if (state.view === 'archives') renderMainList();
       }
     }, 800);
 
@@ -12643,8 +15166,11 @@ body{margin:0;background:#F6F3EE;font-family:-apple-system,BlinkMacSystemFont,"P
     }
 
     scanStoredAuth();
-    void loadCachedDataForAccount().then(() => {
+    void Promise.all([loadAccountVault(), loadCachedDataForAccount()]).then(() => {
+      renderAll();
       void resumePendingShareFavorite();
+      resumePendingAccountFormFill();
+      void syncCurrentAccountSnapshot(true);
     });
     renderAll();
     setTimeout(() => { void checkForScriptUpdate(false); }, 3000);
