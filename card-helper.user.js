@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.1.8
+// @version      2.1.9
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、主对话整理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,10 +31,10 @@
   const ORIGIN = 'https://chat.mufy.ai';
   const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
   const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-  const HOOK_FLAG = '__cmhNetworkHookedV218';
+  const HOOK_FLAG = '__cmhNetworkHookedV219';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
     ? String(GM_info.script.version)
-    : '2.1.8';
+    : '2.1.9';
   const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
   const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -90,12 +90,22 @@
   // 更新内容记录（按版本倒序记录新增功能与修复问题）
   const SCRIPT_CHANGELOG = [
     {
+      version: '2.1.9',
+      date: '2026-12-05',
+      added: [
+        '主页新增「找回原名」快捷入口，同步后弹出带一键直达的备注指路卡片',
+      ],
+      fixed: [
+        '修复角色总览「聊过未收藏」包含已下架角色的问题',
+        '精简主页说明与投稿提示文案',
+      ],
+    },
+    {
       version: '2.1.8',
       date: '2026-12-05',
       added: [],
       fixed: [
-        '修复静默一键签到与单号签到报错「登录信息已过期」的问题',
-        '优化当前登录账号识别，避免手动添加的主号重复参与后台登录签到',
+        '修复静默一键签到报错登录过期及当前主号识别问题',
       ],
     },
     {
@@ -103,8 +113,7 @@
       date: '2026-12-05',
       added: [],
       fixed: [
-        '修复广场各分类下拉加载更多时首批角色被覆盖或顺序错乱的问题',
-        '修复推荐页多区块角色互相覆盖与重复记录的问题',
+        '修复广场下拉加载首批角色丢失、顺序错乱及推荐页覆盖问题',
       ],
     },
     {
@@ -112,27 +121,17 @@
       date: '2026-12-05',
       added: [],
       fixed: [
-        '修复「当前页收藏」切换分类、标签筛选时不自动刷新与混入历史角色的问题',
+        '修复「当前页收藏」切换分类不自动刷新与混入历史角色的问题',
       ],
     },
     {
       version: '2.1.5',
       date: '2026-12-05',
       added: [
-        '账号卡片左上角新增头像，阅读模式气泡旁新增整条隐藏与恢复按钮',
+        '账号卡片新增头像，阅读模式气泡旁新增整条隐藏与恢复按钮',
       ],
       fixed: [
-        '修复阅读模式折叠定位偏移、手机端操作栏变形及日志显示条数',
-      ],
-    },
-    {
-      version: '2.1.4',
-      date: '2026-12-05',
-      added: [
-        '主页说明新增「同步原名」指引，账号卡片右侧支持多会员并列显示',
-      ],
-      fixed: [
-        '优化剩余口粮及细则文案',
+        '修复阅读模式折叠定位偏移、手机端操作栏变形及日志条数',
       ],
     },
   ];
@@ -3090,10 +3089,10 @@
     } else {
       // 手动轻量同步：先本地核对，如果全都有备注或原名直接提示无需同步（0 次云端请求）
       if (!missingBefore.authorIds.length && !missingBefore.roleIds.length) {
-        const msg = '当前所有改名作者与已下架角色均已有备注/原名，无需同步云端';
+        const msg = '当前改名作者与已下架角色均已有备注/原名，无需重复同步云端';
         setStatus(msg, 'ok');
         showToast(msg, 'ok');
-        return;
+        return { ok: true, message: msg };
       }
     }
 
@@ -3127,10 +3126,11 @@
         addDiagLog('info', `已同步云端原名库`, `库内作者 ${aCnt} 条 / 角色 ${cCnt} 条 · 新匹配作者 ${matchedAuthors} / 角色 ${matchedRoles}`);
         if (isManual) {
           const tip = (matchedAuthors || matchedRoles)
-            ? `云端同步完成：新恢复 ${matchedAuthors} 位作者、${matchedRoles} 个已下架角色（已缓存本地）`
-            : `云端原名库已同步缓存（共收录作者 ${aCnt} 条、角色 ${cCnt} 条），当前待匹配项暂未收录`;
+            ? `同步完成：新恢复 ${matchedAuthors} 位作者、${matchedRoles} 个已下架角色（已缓存本地）`
+            : `已同步原名库（收录作者 ${aCnt} 条、角色 ${cCnt} 条），当前待匹配项暂未收录`;
           setStatus(tip, 'ok');
           showToast(tip, 'ok');
+          return { ok: true, message: tip };
         }
       }
     } catch (err) {
@@ -3139,11 +3139,13 @@
         const msg = `同步云端原名库失败：${err?.message || err}`;
         setStatus(msg, 'warn');
         showToast(msg, 'warn');
+        return { ok: false, message: msg };
       }
     } finally {
       state.cloudNamesSyncing = false;
       if (uiReady) renderAll();
     }
+    return { ok: true, message: '' };
   }
 
   function submitKnownNameToWorker({ type, id, originalName, currentName }) {
@@ -3214,7 +3216,7 @@
         </div>
         <label style="display:flex;align-items:flex-start;gap:7px;padding:8px 10px;border-radius:11px;background:rgba(237,243,250,0.8);border:1px solid rgba(186,208,234,0.75);font-size:11px;color:#446488;line-height:1.5;cursor:pointer;">
           <input type="checkbox" id="rm-share-chk" style="margin-top:2px;accent-color:#7EA5D5;" checked>
-          <span><b>同时投稿共享到公共原名库（GitHub 审核）</b><br><span style="color:#6B7F96;">仅上传上方 ID 与填写的原名，不含任何个人账号或聊天隐私。若填写的是私人备注请取消勾选。</span></span>
+          <span><b>同时投稿共享到公共原名库（GitHub 审核）</b><br><span style="color:#6B7F96;">仅上传上方 ID 与原名，不含账号或聊天隐私；收录后换设备/切号可一键同步免重复备注，私人备注或不确定的原名请取消勾选。</span></span>
         </label>
         <div style="display:flex;justify-content:flex-end;gap:7px;margin-top:2px;">
           <button type="button" class="cmh-pvp-btn" data-close>取消</button>
@@ -7078,8 +7080,8 @@
           if (isRoleInvalid(r) || r.visibility !== '公开') return false;
           break;
         case 'unfav':
-          // 聊过但未收藏的角色包含正常、分享已失效和已删除/下架（保留历史记录）
-          if (r.isFav || !r.hasChatHistory) return false;
+          // 聊过未收藏排除已删除/下架角色（已删角色无法收藏）
+          if (r.isFav || !r.hasChatHistory || isRoleRemovedOrDeleted(r)) return false;
           break;
         case 'fav-unchatted':
           if (!r.isFav || isRoleInvalid(r) || r.hasChatHistory) return false;
@@ -9284,6 +9286,65 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     .cmh-vip-pill.adv { background: #FDF3E1; color: #A6732C; }
     .cmh-vip-pill.none { background: #F0F1F4; color: #8F8B89; font-weight: 600; }
     .cmh-menu-list { display: flex; flex-direction: column; gap: 9px; }
+    .cmh-home-mid-row {
+      display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; align-items: stretch;
+    }
+    .cmh-home-sync-tile {
+      border-radius: 18px; padding: 9px 6px;
+      background: linear-gradient(155deg, rgba(232, 241, 251, 0.96), rgba(255, 255, 255, 0.94));
+      border: 1px solid rgba(176, 202, 232, 0.88);
+      box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      text-align: center; cursor: pointer; transition: all .18s ease; min-width: 0;
+    }
+    .cmh-home-sync-tile:hover:not(:disabled) {
+      background: linear-gradient(155deg, rgba(220, 234, 250, 0.98), #ffffff);
+      transform: translateY(-1.5px);
+      box-shadow: 0 8px 20px rgba(105, 130, 160, 0.16);
+    }
+    .cmh-home-sync-tile:disabled { opacity: 0.65; cursor: wait; }
+    .cmh-home-sync-ico {
+      width: 30px; height: 30px; border-radius: 11px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(192, 214, 238, 0.85);
+      color: #557CAB;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cmh-home-sync-ico .cmh-svg { width: 16px; height: 16px; flex: 0 0 16px; }
+    .cmh-home-sync-lbl { font-size: 11.5px; font-weight: 800; color: #446B9C; line-height: 1.2; white-space: nowrap; }
+    .cmh-home-sync-sub { font-size: 9px; color: #788FA8; line-height: 1.2; white-space: nowrap; }
+
+    /* 找回原名悬浮指路卡片 */
+    .cmh-guide-float {
+      position: absolute; left: 12px; right: 12px; top: 52px; z-index: 28;
+      padding: 11px 12px; border-radius: 17px;
+      background: rgba(252, 253, 255, 0.97);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1.5px solid rgba(176, 202, 232, 0.92);
+      box-shadow: 0 14px 36px rgba(72, 94, 122, 0.24);
+      display: flex; flex-direction: column; gap: 7px;
+      opacity: 0; transform: translateY(-8px);
+      transition: opacity .28s ease, transform .28s ease;
+    }
+    .cmh-guide-float.show { opacity: 1; transform: translateY(0); }
+    .cmh-guide-float.hiding { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+    .cmh-gf-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 12px; font-weight: 800; color: #3E3431;
+    }
+    .cmh-gf-status {
+      font-size: 10.5px; font-weight: 650; color: #4A71A3;
+      background: #EDF3FA; border: 1px solid rgba(196, 214, 236, 0.8);
+      border-radius: 9px; padding: 5px 8px; line-height: 1.45;
+    }
+    .cmh-gf-status.warn { background: #FDF3E1; border-color: rgba(232, 198, 146, 0.8); color: #9A6824; }
+    .cmh-gf-item {
+      font-size: 10.5px; color: #4C4340; line-height: 1.5;
+      background: rgba(244, 247, 252, 0.82); border: 1px solid rgba(214, 226, 240, 0.72);
+      border-radius: 11px; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .cmh-gf-btns { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .cmh-gf-foot { font-size: 9.5px; color: #949BA3; text-align: right; }
     .cmh-menu-card {
       width: 100%; text-align: left;
       display: flex; align-items: center; gap: 12px;
@@ -10100,7 +10161,92 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
     }
   }
 
+  let nameSyncGuideTimer = 0;
+  function dismissNameSyncGuidePopover(immediate = false) {
+    clearTimeout(nameSyncGuideTimer);
+    nameSyncGuideTimer = 0;
+    const el = panel?.querySelector('.cmh-guide-float');
+    if (!el) return;
+    if (immediate) {
+      el.remove();
+      return;
+    }
+    el.classList.add('hiding');
+    setTimeout(() => el.remove(), 300);
+  }
+
+  function showNameSyncGuidePopover(initialStatus = '正在同步共享原名库...') {
+    if (!panel) return null;
+    dismissNameSyncGuidePopover(true);
+
+    const card = document.createElement('div');
+    card.className = 'cmh-guide-float';
+    card.innerHTML = `
+      <div class="cmh-gf-head">
+        <span style="display:inline-flex;align-items:center;gap:5px;color:#446B9C;">${ico('cloudSync')}<span>找回原名 · 同步与投稿指路</span></span>
+        <button type="button" class="cmh-close" data-gf-close style="width:22px;height:22px;flex:0 0 22px;" title="关闭">${ico('close')}</button>
+      </div>
+      <div class="cmh-gf-status" data-gf-status>${escHtml(initialStatus)}</div>
+      <div style="font-size:10.5px;color:#5D6E82;line-height:1.5;">
+        <b>关于共享投稿：</b>不确定的原名可取消勾选「共享投稿」仅本地自用；参与投稿后，换设备或切账号只需一键同步即可还原，无需重复备注，也能帮其他同好快速辨认。
+      </div>
+      <div class="cmh-gf-item">
+        <div><b>已下架角色：</b>全站支持备注。推荐在「主对话整理 / 存档整理 → 已下架」预览对话辨认后，直接点击「改备注」（可自选是否共享投稿）。</div>
+        <div class="cmh-gf-btns">
+          <button type="button" class="cmh-jump-link" data-gf-jump="chat-removed">主对话·已下架 →</button>
+          <button type="button" class="cmh-jump-link" data-gf-jump="arch-removed">存档·已下架 →</button>
+        </div>
+      </div>
+      <div class="cmh-gf-item">
+        <div><b>默认名作者（mufyer）：</b>前往「收藏整理 → 按作者整理 → 扫描作者列表」，找到对应作者点击「改备注」（可自选是否共享投稿）。</div>
+        <div class="cmh-gf-btns">
+          <button type="button" class="cmh-jump-link" data-gf-jump="org-authors">收藏·按作者 →</button>
+        </div>
+      </div>
+      <div class="cmh-gf-foot">约 14 秒后自动渐隐（鼠标悬停可暂停）</div>
+    `;
+    panel.appendChild(card);
+    requestAnimationFrame(() => card.classList.add('show'));
+
+    const scheduleAutoHide = (ms = 14000) => {
+      clearTimeout(nameSyncGuideTimer);
+      nameSyncGuideTimer = setTimeout(() => dismissNameSyncGuidePopover(false), ms);
+    };
+    scheduleAutoHide(14000);
+
+    card.addEventListener('mouseenter', () => { clearTimeout(nameSyncGuideTimer); });
+    card.addEventListener('mouseleave', () => { scheduleAutoHide(5000); });
+    card.querySelector('[data-gf-close]')?.addEventListener('click', () => dismissNameSyncGuidePopover(false));
+
+    card.querySelector('[data-gf-jump="chat-removed"]')?.addEventListener('click', () => {
+      dismissNameSyncGuidePopover(true);
+      state.chatScopeFilter = 'removed';
+      state.chatStatusFilter = 'all';
+      navigateTo('chat');
+    });
+    card.querySelector('[data-gf-jump="arch-removed"]')?.addEventListener('click', () => {
+      dismissNameSyncGuidePopover(true);
+      state.archiveFilterMode = 'removed';
+      navigateTo('archives');
+    });
+    card.querySelector('[data-gf-jump="org-authors"]')?.addEventListener('click', () => {
+      dismissNameSyncGuidePopover(true);
+      state.orgSubTab = 'pick';
+      navigateTo('organize');
+    });
+
+    return {
+      setStatusText: (msg, isWarn = false) => {
+        const stEl = card.querySelector('[data-gf-status]');
+        if (!stEl || !card.isConnected) return;
+        stEl.textContent = String(msg || '');
+        stEl.classList.toggle('warn', Boolean(isWarn));
+      },
+    };
+  }
+
   function navigateTo(viewName) {
+    dismissNameSyncGuidePopover(true);
     state.view = viewName;
     if (viewName === 'accounts') {
       void syncCurrentAccountSnapshot(true);
@@ -10215,7 +10361,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
       home: {
         title: '主页说明',
         items: [
-          ['同步原名', '一键同步共享原名库，自动还原默认名作者（mufyer）和已下架角色的原名。作者原名可在「收藏整理」扫描作者后改备注并投稿共享；已下架角色建议在「主对话整理 → 已下架」预览对话辨认后，直接改备注并投稿上传。'],
+          ['找回原名', '一键同步共享原名库，自动还原库中已收录的默认名作者（mufyer）与已下架角色原名。'],
           ['侧边悬浮条', '拖动至屏幕左右边缘自动贴边，点击可展开或收起面板。'],
           ['账号管理', '主页顶部右侧入口，支持保存多个账号备注、一键切换并隔离各号数据、静默一键签到并查看剩余口粮与会员状态。'],
           ['角色总览×一键SayHi', '扫描全部卡片状态，支持标签搜索、分类筛选、收藏未聊静默打招呼及有效/失效归档。'],
@@ -12547,7 +12693,7 @@ button,input{font-family:inherit;}
     const counts = {
       all: roles.length,
       public: roles.filter((r) => !isRoleInvalid(r) && r.visibility === '公开').length,
-      unfav: roles.filter((r) => !r.isFav && r.hasChatHistory).length,
+      unfav: roles.filter((r) => !r.isFav && r.hasChatHistory && !isRoleRemovedOrDeleted(r)).length,
       'fav-unchatted': roles.filter((r) => r.isFav && !isRoleInvalid(r) && !r.hasChatHistory).length,
       'link-only': roles.filter((r) => !isRoleInvalid(r) && r.visibility === '仅链接').length,
       invalid: roles.filter(isRoleInvalid).length,
@@ -13360,17 +13506,24 @@ button,input{font-family:inherit;}
         </div>
 
         <div class="cmh-menu-list">
-          <button type="button" class="cmh-menu-card" data-go="roles">
-            <div class="cmh-menu-icon">${ico('scan')}</div>
-            <div class="cmh-menu-info">
-              <div class="cmh-menu-title">角色总览×一键SayHi</div>
-              <div class="cmh-menu-desc">扫描全部卡片状态，支持标签搜索、收藏未聊静默打招呼与有效/失效归档</div>
-            </div>
-            <div class="cmh-menu-right">
-              <span class="cmh-menu-badge">${total}</span>
-              <span class="cmh-menu-arrow">›</span>
-            </div>
-          </button>
+          <div class="cmh-home-mid-row">
+            <button type="button" class="cmh-home-sync-tile" id="cmh-home-sync-names" ${state.cloudNamesSyncing ? 'disabled' : ''} title="一键同步共享原名库，自动还原默认名作者（mufyer）与已下架角色原名">
+              <div class="cmh-home-sync-ico">${ico('cloudSync')}</div>
+              <div class="cmh-home-sync-lbl">${state.cloudNamesSyncing ? '同步中...' : '找回原名'}</div>
+              <div class="cmh-home-sync-sub">作者·角色</div>
+            </button>
+            <button type="button" class="cmh-menu-card" data-go="roles" style="padding:12px 13px;">
+              <div class="cmh-menu-icon">${ico('scan')}</div>
+              <div class="cmh-menu-info">
+                <div class="cmh-menu-title">角色总览×一键SayHi</div>
+                <div class="cmh-menu-desc">扫描全部卡片状态，支持标签搜索、收藏未聊静默打招呼与有效/失效归档</div>
+              </div>
+              <div class="cmh-menu-right">
+                <span class="cmh-menu-badge">${total}</span>
+                <span class="cmh-menu-arrow">›</span>
+              </div>
+            </button>
+          </div>
 
           <div class="cmh-menu-grid-2">
             <button type="button" class="cmh-menu-tile" data-go="page">
@@ -13438,7 +13591,6 @@ button,input{font-family:inherit;}
             }
           </div>
           <div style="display:flex;gap:5px;flex:0 0 auto;">
-            <button type="button" class="cmh-btn" id="cmh-home-sync-names" style="padding:4px 9px;font-size:11px;" ${state.cloudNamesSyncing ? 'disabled' : ''} title="轻量同步云端共享原名库并缓存本地；若所有改名作者与下架角色均已有备注则不请求云端">${ico('cloudSync')}<span>${state.cloudNamesSyncing ? '同步中...' : '同步原名'}</span></button>
             ${state.updateAvailable ? `<button type="button" class="cmh-btn warn" id="cmh-home-install-update" style="padding:4px 10px;font-size:11px;">立即更新</button>` : ''}
             <button type="button" class="cmh-btn" id="cmh-home-check-update" style="padding:4px 10px;font-size:11px;" ${state.updateChecking ? 'disabled' : ''}>${ico('refresh')}<span>检查更新</span></button>
           </div>
@@ -13457,7 +13609,13 @@ button,input{font-family:inherit;}
     listEl.querySelector('#cmh-home-toggle-scroll-dock')?.addEventListener('click', () => {
       setScrollDockVisible(!state.scrollDockVisible);
     });
-    listEl.querySelector('#cmh-home-sync-names')?.addEventListener('click', () => void loadCloudKnownNames('light'));
+    listEl.querySelector('#cmh-home-sync-names')?.addEventListener('click', async () => {
+      const pop = showNameSyncGuidePopover('正在核对并同步共享原名库...');
+      const res = await loadCloudKnownNames('light');
+      if (pop && res && res.message) {
+        pop.setStatusText(res.message, !res.ok);
+      }
+    });
     listEl.querySelector('#cmh-home-check-update')?.addEventListener('click', () => void checkForScriptUpdate(true));
     listEl.querySelector('#cmh-home-install-update')?.addEventListener('click', openScriptUpdateInstall);
     listEl.querySelector('#cmh-copy-feedback-mail')?.addEventListener('click', () => {
