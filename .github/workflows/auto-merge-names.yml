@@ -1,8 +1,8 @@
-name: 自动合入共享原名库
+name: 自动合入共享原名库（含按UID自动去重）
 
 on:
   issues:
-    types: [labeled]
+    types: [opened, labeled]
   workflow_dispatch:
     inputs:
       scope:
@@ -23,11 +23,141 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  dedupe-on-open:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'issues' && github.event.action == 'opened'
+    steps:
+      - name: 新投稿按 UID 自动查重
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const FILE = 'known-names.json';
+            const BRANCH = 'main';
+            const issue = context.payload.issue;
+
+            function parseIssue(iss) {
+              const title = String(iss.title || '');
+              const body = String(iss.body || '');
+              let type = '';
+              let id = '';
+              let originalName = '';
+
+              if (/放入\s*`?known-names\.json`?\s*的\s*`?authors`?/i.test(body) || /^\[作者原名\]/.test(title)) {
+                type = 'author';
+              } else if (/放入\s*`?known-names\.json`?\s*的\s*`?characters`?/i.test(body) || /^\[(?:下架)?角色原名\]/.test(title)) {
+                type = 'character';
+              }
+
+              const kvMatch = body.match(/"([0-9a-zA-Z_-]{8,64})"\s*:\s*"((?:\\.|[^"\\])+)"/);
+              if (kvMatch) {
+                id = kvMatch[1].trim();
+                try { originalName = JSON.parse(`"${kvMatch[2]}"`).trim(); }
+                catch (_) { originalName = kvMatch[2].trim(); }
+              }
+              if (!id) {
+                const idM = body.match(/(?:UID\s*\/\s*ID|作者\s*UID|角色\s*ID|UID|ID)\*{0,2}\s*[:：]\*{0,2}\s*`?([0-9a-zA-Z_-]{8,64})`?/i);
+                if (idM) id = idM[1].trim();
+              }
+              if (!originalName) {
+                const nameM = body.match(/(?:提交原名|原名|备注名|名称)\*{0,2}\s*[:：]\*{0,2}\s*`?([^`\r\n]+?)`?(?:\r?\n|$)/i);
+                if (nameM) originalName = nameM[1].trim();
+              }
+              if (!id || !originalName || !['author', 'character'].includes(type)) return null;
+              return { type, id, originalName };
+            }
+
+            const item = parseIssue(issue);
+            if (!item) return;
+
+            let db = { authors: {}, characters: {} };
+            try {
+              const { data } = await github.rest.repos.getContent({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                path: FILE,
+                ref: BRANCH,
+              });
+              const parsed = JSON.parse(Buffer.from(data.content, 'base64').toString('utf8'));
+              db.authors = parsed.authors || {};
+              db.characters = parsed.characters || {};
+            } catch (_) {}
+
+            const bucket = item.type === 'author' ? db.authors : db.characters;
+            const existedName = bucket[item.id];
+
+            // 1) 库里已有完全相同的 UID + 同名：自动去重并直接关闭
+            if (existedName && existedName === item.originalName) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['duplicate-uid'],
+              });
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: `🔁 自动去重：\`known-names.json\` 已收录完全相同的记录（\`${item.id}\` → **${existedName}**），已自动关闭。`,
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                state: 'closed',
+                state_reason: 'not_planned',
+              });
+              return;
+            }
+
+            // 2) 库里已有同 UID 但名称不同：标 duplicate-uid 并评论提醒审核者
+            if (existedName && existedName !== item.originalName) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['duplicate-uid'],
+              });
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: `⚠️ **检测到重复 UID**：\`known-names.json\` 中已收录 \`${item.id}\` → **${existedName}**。\n\n- 如保留旧名：直接关闭本 Issue 即可。\n- 如确认更正为 **${item.originalName}**：打上 \`approved\` 标签将自动覆盖更新。`,
+              });
+              return;
+            }
+
+            // 3) 检查其它未关闭的 Open Issue 中是否已有同 UID 排队
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const sameOpen = openIssues.find((x) => {
+              if (x.pull_request || x.number === issue.number) return false;
+              const p = parseIssue(x);
+              return p && p.type === item.type && p.id === item.id;
+            });
+            if (sameOpen) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['duplicate-uid'],
+              });
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: `⚠️ **检测到待审列表已有相同 UID**：与 #${sameOpen.number}（${sameOpen.title}）重复，请审核时任选其一保留。`,
+              });
+            }
+
   merge-names:
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'approved'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved')
     steps:
-      - name: 批量写入 known-names.json 并关闭已收录 Issue
+      - name: 批量按 UID 去重写入 known-names.json 并关闭已收录 Issue
         uses: actions/github-script@v7
         with:
           script: |
@@ -52,11 +182,8 @@ jobs:
               const kvMatch = body.match(/"([0-9a-zA-Z_-]{8,64})"\s*:\s*"((?:\\.|[^"\\])+)"/);
               if (kvMatch) {
                 id = kvMatch[1].trim();
-                try {
-                  originalName = JSON.parse(`"${kvMatch[2]}"`).trim();
-                } catch (_) {
-                  originalName = kvMatch[2].trim();
-                }
+                try { originalName = JSON.parse(`"${kvMatch[2]}"`).trim(); }
+                catch (_) { originalName = kvMatch[2].trim(); }
               }
 
               if (!id) {
@@ -113,7 +240,12 @@ jobs:
               return;
             }
 
-            // 直接读取最新 main 分支上的 known-names.json 并写入，遇到并发冲突自动重试 3 次
+            // 同批次内按 (type, id) 去重，保留编号最新的一条写入
+            const dedupedWriteMap = new Map();
+            for (const entry of parsedEntries) {
+              dedupedWriteMap.set(`${entry.item.type}:${entry.item.id}`, entry.item);
+            }
+
             for (let attempt = 1; attempt <= 3; attempt++) {
               let sha;
               let db = { updatedAt: '', authors: {}, characters: {} };
@@ -136,10 +268,9 @@ jobs:
               }
 
               let changed = 0;
-              for (const { item } of parsedEntries) {
+              for (const item of dedupedWriteMap.values()) {
                 const bucket = item.type === 'author' ? db.authors : db.characters;
                 if (scope === 'closed') {
-                  // 补漏模式：只补录缺失的 ID，不覆盖你手动改过的名称
                   if (!bucket[item.id]) {
                     bucket[item.id] = item.originalName;
                     changed++;
@@ -182,15 +313,15 @@ jobs:
               }
             }
 
-            // 确认写入成功后再批量回复并关闭未关闭的 approved 投稿
             if (scope === 'approved') {
               for (const { issue, item } of parsedEntries) {
                 if (issue.state !== 'open') continue;
+                const finalItem = dedupedWriteMap.get(`${item.type}:${item.id}`) || item;
                 await github.rest.issues.createComment({
                   owner: context.repo.owner,
                   repo: context.repo.repo,
                   issue_number: issue.number,
-                  body: `✅ 已自动收录至 \`known-names.json\`（\`${item.type}\`: \`${item.id}\` → **${item.originalName}**）。`,
+                  body: `✅ 已自动收录至 \`known-names.json\`（\`${finalItem.type}\`: \`${finalItem.id}\` → **${finalItem.originalName}**）。`,
                 });
                 await github.rest.issues.update({
                   owner: context.repo.owner,
