@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.3.9
+// @version      2.4.0
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -23,10 +23,10 @@
 // @noframes
 // ==/UserScript==
 // Author: Choyi (ee) | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV239';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV240';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
 const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.3.9';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
+:'2.4.0';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
 const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={
 back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
 book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -49,12 +49,12 @@ arrowRight:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d
 starBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.48"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><polygon points="14,4.8 16.1,11.9 23.2,14 16.1,16.1 14,23.2 11.9,16.1 4.8,14 11.9,11.9" stroke-width="1.15" fill="#ffffff" fill-opacity="0.78"/><circle cx="14" cy="14" r="1.7" fill="#ffffff" stroke="currentColor" stroke-width="0.7"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',
 miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',
 miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',};const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[
-{version:'2.3.9',date:'2026-12-07',added:[],fixed:[
-'优化顶栏按钮布局、日志入口与底部提示流光动效',],},{version:'2.3.8',date:'2026-12-06',added:[],fixed:[
-'优化提示动效、阅读点选与界面显示',],},{version:'2.3.7',date:'2026-12-06',added:[],fixed:[
+{version:'2.4.0',date:'2026-12-07',added:[
+'导出角色新增极简 Word 清单（支持按收藏夹或全部导出）',],fixed:[],},{version:'2.3.9',date:'2026-12-07',added:[],fixed:[
+'优化顶栏布局、日志入口与底部提示动效',],},{version:'2.3.8',date:'2026-12-06',added:[],fixed:[
+'优化提示动效与界面显示',],},{version:'2.3.7',date:'2026-12-06',added:[],fixed:[
 '优化提示倒计时与显示',],},{version:'2.3.4~2.3.6',date:'2026-12-06',added:[],fixed:[
-'优化显示',],},{version:'2.3.3',date:'2026-12-06',added:[],fixed:[
-'优化失效卡与按作者分组显示',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
+'优化显示',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -1696,6 +1696,76 @@ name:'word/_rels/document.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" s
 const dateStr=new Date().toISOString().slice(0,10);downloadBlobFile(`角色卡小助手ᗜ×ᗜ_分享链接目录_${dateStr}.docx`,docxBlob);const msg=`已导出 Word 文档：有效 ${validRoles.length} 张（含分享链接 ${shareCodeHitCount} 条），失效/删除 ${expiredRoles.length+deletedRoles.length} 张`;setStatus(msg,'ok');showToast(msg,'ok');}catch(err){setStatus(`Word 导出失败：${err?.message||err}`,'err');
 showToast(`Word 导出失败：${err?.message||err}`,'err');}finally{state.exportBusy=false;}
 }
+async function exportMinimalWordDocx(mode='all',onStep=null){if(state.exportBusy)return;const byFolder=mode==='folders';if(byFolder){scanStoredAuth();if(!authToken){showToast('未检测到登录凭证，请先确认已登录','err');return;}
+}else if(!state.roles.length){showToast('当前没有可导出的角色数据，请先扫描全部角色','warn');return;}
+state.exportBusy=true;syncBackgroundRunningUI();try{const groupByAuthor=(items)=> {const map=new Map();for(const r of items|| []){if(!r|| !r.id)continue;const key=r.authorId?`uid:${r.authorId}`:(r.authorName?`name:${r.authorName}`:'unknown');if(!map.has(key)){map.set(key,{key,authorId:r.authorId||'',authorName:r.authorName||'',rows:[],seenIds:new Set(),});}
+const g=map.get(key);if(r.authorName&& !g.authorName)g.authorName=r.authorName;if(!g.seenIds.has(r.id)){g.seenIds.add(r.id);g.rows.push(r);}
+}
+const groups=[...map.values()].map((g)=> ({...g,dispName:g.key==='unknown'?'未知作者':getAuthorDisplayName(g.authorId,g.authorName),}));groups.sort((a,b)=> {if(a.key==='unknown'&&b.key!=='unknown')return 1;if(b.key==='unknown'&&a.key!=='unknown')return-1;if(b.rows.length!==a.rows.length)return b.rows.length-a.rows.length;return a.dispName.localeCompare(b.dispName,'zh-CN');});
+groups.forEach((g)=> {g.rows.sort((a,b)=>getRoleDisplayName(a).localeCompare(getRoleDisplayName(b),'zh-CN'));});return groups;};const bodyParas=[];const addDocTitle=(text)=> {bodyParas.push(
+`<w:p><w:pPr><w:spacing w:before="0" w:after="70"/></w:pPr>`+
+`<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>`+
+`<w:b/><w:color w:val="1E3A8A"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>`+
+`<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`
+);};const addSubNote=(text)=> {bodyParas.push(
+`<w:p><w:pPr><w:spacing w:before="20" w:after="130"/></w:pPr>`+
+`<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>`+
+`<w:color w:val="64748B"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr>`+
+`<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`
+);};const addSectionHeading=(text,colorHex='1E3A8A',borderHex='BFDBFE',spaceBefore=240)=> {bodyParas.push(
+`<w:p><w:pPr><w:spacing w:before="${spaceBefore}" w:after="70"/>`+
+`<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="3" w:color="${borderHex}"/></w:pBdr></w:pPr>`+
+`<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>`+
+`<w:b/><w:color w:val="${colorHex}"/><w:sz w:val="25"/><w:szCs w:val="25"/></w:rPr>`+
+`<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`
+);};const addAuthorHeading=(text,indentLeft=0,withBorder=false,colorHex='1D4ED8')=> {const indXml=indentLeft>0?`<w:ind w:left="${indentLeft}"/>`:'';const bdrXml=withBorder?`<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="2" w:color="DCE8F8"/></w:pBdr>`:'';bodyParas.push(
+`<w:p><w:pPr><w:spacing w:before="${withBorder?160:90}" w:after="36"/>${indXml}${bdrXml}</w:pPr>`+
+`<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>`+
+`<w:b/><w:color w:val="${colorHex}"/><w:sz w:val="${withBorder?22:21}"/><w:szCs w:val="${withBorder?22:21}"/></w:rPr>`+
+`<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`
+);};const addRoleLine=(roleName,suffix='',indentLeft=200)=> {bodyParas.push(
+`<w:p><w:pPr><w:spacing w:before="18" w:after="18"/><w:ind w:left="${indentLeft}"/></w:pPr>`+
+`<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/>`+
+`<w:color w:val="1E293B"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>`+
+`<w:t xml:space="preserve">${xmlEsc(roleName)}</w:t></w:r>`+
+(suffix?`<w:r><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:hAnsi="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/><w:color w:val="94A3B8"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t xml:space="preserve">${xmlEsc(suffix)}</w:t></w:r>`:'')+
+`</w:p>`
+);};const appendInvalidSection=(invalidItems,authorIndent=120,roleIndent=300)=> {if(!invalidItems.length)return;addSectionHeading(`已失效（${invalidItems.length} 张）`,'B91C1C','FECACA',280);const invGroups=groupByAuthor(invalidItems);for(const g of invGroups){addAuthorHeading(`${g.dispName}（${g.rows.length} 张）`,authorIndent,false,'991B1B');for(const r of g.rows){
+const tag=r.linkStatus==='expired'?'（分享失效）':'（已删除/下架）';addRoleLine(`· ${getRoleDisplayName(r)}`,tag,roleIndent);}
+}
+};const nowStr=new Date().toLocaleString('zh-CN');const dateStr=new Date().toISOString().slice(0,10);let filename='';let summaryMsg='';if(byFolder){if(onStep)onStep('正在读取全部收藏夹列表...');const folders=await requestFavoriteFolders();state.orgFolders=folders;const knownMap=new Map(state.roles.map((r)=> [r.id,r]));const inAnyFolderAll=new Set();const invalidMap=new Map();
+for(const r of state.roles){if(isRoleInvalid(r))invalidMap.set(r.id,r);}
+let cursor=0;let done=0;const total=folders.length;const folderResults=new Array(total);const worker=async()=> {while(cursor<total){const idx=cursor++ ;const f=folders[idx];const validItems=[];const seenInFolder=new Set();try{const rawList=await requestFolderCharacterItems(f.id);for(const raw of rawList){const norm=normalizeRoleItem(raw,{forceFav:true});
+if(!norm||seenInFolder.has(norm.id))continue;seenInFolder.add(norm.id);const known=knownMap.get(norm.id);const merged=known?mergeRoleItem(known,norm):norm;inAnyFolderAll.add(merged.id);if(isRoleInvalid(merged)){invalidMap.set(merged.id,merged);}else{validItems.push(merged);}
+}
+}catch(_){}
+folderResults[idx]={folderName:String(f.name||`收藏夹_${f.id}`),items:validItems};done++ ;if(onStep)onStep(`正在读取收藏夹 (${done}/${total})：${f.name||f.id}`);await sleep(70);}
+};if(total)await Promise.all([worker(),worker(),worker()]);const folderGroups=[];const uniqueValidIds=new Set();for(const fg of folderResults){if(fg&&fg.items.length){folderGroups.push(fg);fg.items.forEach((r)=>uniqueValidIds.add(r.id));}
+}
+const unfolderedValid=state.roles.filter((r)=> !isRoleInvalid(r)&& !inAnyFolderAll.has(r.id));if(unfolderedValid.length){folderGroups.push({folderName:'未归入收藏夹',items:unfolderedValid});unfolderedValid.forEach((r)=>uniqueValidIds.add(r.id));}
+const invalidList=[...invalidMap.values()];if(!folderGroups.length&& !invalidList.length){showToast('没有可导出的收藏夹或角色数据，请先扫描全部角色','warn');return;}
+if(onStep)onStep('正在生成极简 Word 清单...');addDocTitle('角色卡极简清单（按收藏夹）');addSubNote(`导出时间：${nowStr}  ·  ${folderGroups.length} 个分组  ·  有效角色 ${uniqueValidIds.size} 张  ·  已失效 ${invalidList.length} 张`);for(const grp of folderGroups){addSectionHeading(`${grp.folderName}（${grp.items.length} 张）`,'1E3A8A','BFDBFE',220);const authorGroups=groupByAuthor(grp.items);
+for(const g of authorGroups){addAuthorHeading(`${g.dispName}（${g.rows.length} 张）`,140,false,'3B679B');for(const r of g.rows){addRoleLine(`· ${getRoleDisplayName(r)}`,'',340);}
+}
+}
+appendInvalidSection(invalidList,140,340);filename=`角色卡小助手ᗜ×ᗜ_极简清单_按收藏夹_${dateStr}.docx`;summaryMsg=`已导出极简清单（按收藏夹）：${folderGroups.length} 个分组，有效 ${uniqueValidIds.size} 张，已失效 ${invalidList.length} 张`;}else{if(onStep)onStep('正在生成极简 Word 清单...');const validRoles=state.roles.filter((r)=> !isRoleInvalid(r));const invalidRoles=state.roles.filter((r)=>isRoleInvalid(r));
+addDocTitle('角色卡极简清单（全部）');addSubNote(`导出时间：${nowStr}  ·  有效角色 ${validRoles.length} 张  ·  已失效 ${invalidRoles.length} 张`);const authorGroups=groupByAuthor(validRoles);for(const g of authorGroups){addAuthorHeading(`${g.dispName}（${g.rows.length} 张）`,0,true,'1D4ED8');for(const r of g.rows){addRoleLine(`· ${getRoleDisplayName(r)}`,'',200);}
+}
+appendInvalidSection(invalidRoles,100,280);filename=`角色卡小助手ᗜ×ᗜ_极简清单_全部_${dateStr}.docx`;summaryMsg=`已导出极简清单（全部）：有效 ${validRoles.length} 张，已失效 ${invalidRoles.length} 张`;}
+const documentXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <w:body>
+    ${bodyParas.join('\n    ')}
+    <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>
+  </w:body>
+</w:document>`;
+const zipFiles=[
+{name:'[Content_Types].xml',
+data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+},{name:'_rels/.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,},{name:'word/document.xml',data:documentXml,},{
+name:'word/_rels/document.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`,},];const docxBlob=buildStoredZipBlob(zipFiles,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');downloadBlobFile(filename,docxBlob);
+setStatus(summaryMsg,'ok');showToast(summaryMsg,'ok');}catch(err){setStatus(`极简清单导出失败：${err?.message||err}`,'err');showToast(`极简清单导出失败：${err?.message||err}`,'err');}finally{state.exportBusy=false;syncBackgroundRunningUI();}
+}
 function compareSemver(a,b){const pa=String(a||'').replace(/^v/i,'').split(/[^\d]+/).filter(Boolean).map(Number);const pb=String(b||'').replace(/^v/i,'').split(/[^\d]+/).filter(Boolean).map(Number);const len=Math.max(pa.length,pb.length);for(let i=0;i<len;i++ ){const na=pa[i]||0;const nb=pb[i]||0;if(na!==nb)return na>nb?1:-1;}
 return 0;}
 function fetchRemoteUpdateText(url){return new Promise((resolve,reject)=> {const gmXhr=(typeof GM!=='undefined'&&typeof GM.xmlHttpRequest==='function')
@@ -2131,39 +2201,49 @@ mask.className='cmh-modal-mask';
 mask.innerHTML=`
       <div class="cmh-modal">
         <div class="cmh-modal-head">
-          <span>📤 选择导出方式</span>
-          <button type="button" class="cmh-close" data-close>✕</button>
+          <span style="display:inline-flex;align-items:center;gap:5px;">${ico('export')}<span>选择导出方式</span></span>
+          <button type="button" class="cmh-close" data-close aria-label="关闭">${ico('close')}</button>
         </div>
-        <div style="display:flex;flex-direction:column;gap:9px;">
-          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12px;font-weight:750;color:#3E3431;">1. 全部角色卡明细（Excel）</div>
+        <div style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0;flex:1 1 auto;padding-right:2px;">
+          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
+            <div style="font-size:12px;font-weight:750;color:#3E3431;">1. 极简角色清单（Word .docx · 无链接）</div>
+            <div style="font-size:11px;color:#96908E;line-height:1.5;">纯文字清爽盘点各作者名下角色（支持「收藏夹 → 作者 → 角色」或「作者 → 角色」），删除/下架卡片统一列在文末「已失效」。</div>
+            <div class="cmh-btn-row">
+              <button type="button" class="cmh-btn primary flex1" data-exp="word-simple-folders">${ico('folder')}<span>按收藏夹导出</span></button>
+              <button type="button" class="cmh-btn sky flex1" data-exp="word-simple-all" ${!allN?'disabled':''}>${ico('book')}<span>按全部导出 (${allN})</span></button>
+            </div>
+          </div>
+
+          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
+            <div style="font-size:12px;font-weight:750;color:#3E3431;">2. 全部角色卡明细（Excel）</div>
             <div style="font-size:11px;color:#96908E;line-height:1.5;">导出全部 12 项完整信息（角色名、作者/UID、状态、可见性、标签、角色与会话链接等）。</div>
-            <button type="button" class="cmh-btn primary" data-exp="all" ${!allN?'disabled':''}>📊 导出全部角色卡（${allN} 张）</button>
+            <button type="button" class="cmh-btn" style="border-color:#B5CCE6;color:#4A71A3;" data-exp="all" ${!allN?'disabled':''}>${ico('download')}<span>导出全部角色卡（${allN} 张）</span></button>
           </div>
 
-          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12px;font-weight:750;color:#3E3431;">2. 按收藏夹分类导出（Excel）</div>
+          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
+            <div style="font-size:12px;font-weight:750;color:#3E3431;">3. 按收藏夹分类导出（Excel）</div>
             <div style="font-size:11px;color:#96908E;line-height:1.5;">优先按当前收藏夹分组（收藏夹名 → 作者 → 角色名与链接），不在任何收藏夹中的归为「未收藏」。</div>
-            <button type="button" class="cmh-btn sky" data-exp="folders">📂 按收藏夹分类导出</button>
+            <button type="button" class="cmh-btn" style="border-color:#B5CCE6;color:#4A71A3;" data-exp="folders">${ico('folder')}<span>按收藏夹分类导出</span></button>
           </div>
 
-          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
-            <div style="font-size:12px;font-weight:750;color:#3E3431;">3. 分享链接目录（Word .docx）</div>
+          <div style="padding:9px 10px;border-radius:11px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
+            <div style="font-size:12px;font-weight:750;color:#3E3431;">4. 分享链接目录（Word .docx）</div>
             <div style="font-size:11px;color:#96908E;line-height:1.5;">按「作者名（UID）→ 角色名：分享链接」分组排版，失效/已删除角色在文末单独列出。${missingShareN?`<br><span style="color:#6C94C4;">提示：有 ${missingShareN} 张有效卡待查询分享码，导出时会自动补全并缓存。</span>`:''}</div>
-            <button type="button" class="cmh-btn" style="border-color:#8FB3DF;color:#5C83B3;" data-exp="word" ${!allN?'disabled':''}>📝 导出 Word 目录（${validN} 有效 / ${allN-validN} 失效）</button>
+            <button type="button" class="cmh-btn" style="border-color:#8FB3DF;color:#5C83B3;" data-exp="word" ${!allN?'disabled':''}>${ico('link')}<span>导出带链接 Word 目录（${validN} 有效 / ${allN-validN} 失效）</span></button>
           </div>
 
-          <div id="exp-progress-box" style="display:none;padding:8px 10px;border-radius:10px;background:#F1F6FC;border:1px solid #C2D6EC;font-size:11px;color:#557CAB;line-height:1.5;">
+          <div id="exp-progress-box" style="display:none;padding:8px 10px;border-radius:10px;background:#F1F6FC;border:1px solid #C2D6EC;font-size:11px;color:#557CAB;line-height:1.5;flex-shrink:0;">
             <div id="exp-progress-text">正在准备导出...</div>
-            <button type="button" class="cmh-btn" id="exp-skip-sc" style="display:none;margin-top:6px;padding:3px 8px;font-size:11px;">⏭ 跳过剩余分享码查询，立即生成 Word</button>
+            <button type="button" class="cmh-btn" id="exp-skip-sc" style="display:none;margin-top:6px;padding:3px 8px;font-size:11px;">跳过剩余分享码查询，立即生成 Word</button>
           </div>
         </div>
       </div>
     `;
 panel.appendChild(mask);const disableAllBtns=(flag)=> {mask.querySelectorAll('[data-exp]').forEach((b)=> {b.disabled=flag;});};const progressBox=mask.querySelector('#exp-progress-box');const progressText=mask.querySelector('#exp-progress-text');const skipBtn=mask.querySelector('#exp-skip-sc');
-mask.addEventListener('click',(e)=> {if(e.target===mask&& !state.exportBusy)mask.remove();});mask.querySelector('[data-close]').onclick=()=> {if(!state.exportBusy)mask.remove();};mask.querySelector('[data-exp="all"]').onclick=()=> {mask.remove();exportRolesExcel();};mask.querySelector('[data-exp="folders"]').onclick=async()=> {disableAllBtns(true);
-progressBox.style.display='block';progressText.textContent='正在读取收藏夹与其中的角色...';await exportByFoldersExcel((msg)=> {progressText.textContent=msg;});mask.remove();};mask.querySelector('[data-exp="word"]').onclick=async()=> {disableAllBtns(true);progressBox.style.display='block';let skipFlag=false;if(missingShareN>0){skipBtn.style.display='inline-block';
-skipBtn.onclick=()=> {skipFlag=true;skipBtn.disabled=true;skipBtn.textContent='正在生成 Word...';};}
+mask.addEventListener('click',(e)=> {if(e.target===mask&& !state.exportBusy)mask.remove();});mask.querySelector('[data-close]').onclick=()=> {if(!state.exportBusy)mask.remove();};mask.querySelector('[data-exp="word-simple-folders"]').onclick=async()=> {disableAllBtns(true);progressBox.style.display='block';progressText.textContent='正在读取收藏夹并整理极简清单...';
+await exportMinimalWordDocx('folders',(msg)=> {progressText.textContent=msg;});mask.remove();};mask.querySelector('[data-exp="word-simple-all"]').onclick=async()=> {disableAllBtns(true);progressBox.style.display='block';progressText.textContent='正在生成极简 Word 清单...';await exportMinimalWordDocx('all',(msg)=> {progressText.textContent=msg;});mask.remove();};
+mask.querySelector('[data-exp="all"]').onclick=()=> {mask.remove();exportRolesExcel();};mask.querySelector('[data-exp="folders"]').onclick=async()=> {disableAllBtns(true);progressBox.style.display='block';progressText.textContent='正在读取收藏夹与其中的角色...';await exportByFoldersExcel((msg)=> {progressText.textContent=msg;});mask.remove();};
+mask.querySelector('[data-exp="word"]').onclick=async()=> {disableAllBtns(true);progressBox.style.display='block';let skipFlag=false;if(missingShareN>0){skipBtn.style.display='inline-block';skipBtn.onclick=()=> {skipFlag=true;skipBtn.disabled=true;skipBtn.textContent='正在生成 Word...';};}
 await exportCleanWordDocx({fetchMissingShareCodes:true,onStep:(msg)=> {progressText.textContent=msg;},isSkipRequested:()=>skipFlag,});mask.remove();};}
 function openGuideModal(){const old=panel.querySelector('.cmh-modal-mask');if(old)old.remove();const guides={home:{title:'主页说明',items:[
 ['找回原名','一键同步共享原名库，自动还原库中已收录的默认名作者（mufyer）与已下架角色原名。'],['侧边悬浮条','拖动至屏幕左右边缘自动贴边，点击可展开或收起面板；任务运行期间点「×」收起仍会在后台继续执行（请勿刷新网页），悬浮条会亮起蓝色呼吸灯提示。'],['账号管理','主页顶部右侧入口，支持保存多个账号备注、一键切换并隔离各号数据、静默一键签到并查看剩余口粮与会员状态。'],['角色总览×一键SayHi','查看角色状态、找回角色、收藏未聊、一键打招呼，并支持按作者分组查看。'],['当前页收藏','查看当前网页角色，支持只看未收藏、按作者分组、批量一键收藏与按作者快捷建夹/归夹。'],['收藏整理','支持按作者整理（含备注作者与共享原名）、按UID查询、按角色或标签整理、排查不在收藏夹的角色与管理收藏夹。'],
