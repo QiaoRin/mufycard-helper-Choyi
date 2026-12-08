@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.5.0
+// @version      2.5.1
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -23,10 +23,10 @@
 // @noframes
 // ==/UserScript==
 // Author: Choyi (ee) | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV250';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV251';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
 const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.5.0';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
+:'2.5.1';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
 const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={
 back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
 book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -49,17 +49,17 @@ arrowRight:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d
 starBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.48"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><polygon points="14,4.8 16.1,11.9 23.2,14 16.1,16.1 14,23.2 11.9,16.1 4.8,14 11.9,11.9" stroke-width="1.15" fill="#ffffff" fill-opacity="0.78"/><circle cx="14" cy="14" r="1.7" fill="#ffffff" stroke="currentColor" stroke-width="0.7"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',
 miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',
 miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',};const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[
-{version:'2.5.0',date:'2026-12-08',added:[
+{version:'2.5.1',date:'2026-12-08',added:[
+'角色下拉列表支持每15个分批加载与全库搜索',],fixed:[
+'修改归属默认仅展示近期聊天扫出的角色',],},{version:'2.5.0',date:'2026-12-08',added:[
 '补查角色改为轻量实时搜索下拉框',],fixed:[
-'修复选择补查角色卡死问题，优化筛选全选切换与按钮排版',],},{version:'2.4.11',date:'2026-12-08',added:[
-'口粮统计支持点表筛选与直连模型合并',],fixed:[
-'精简高级设置与账单模型汇总',],},{version:'2.4.10',date:'2026-12-08',added:[
-'口粮统计海盐美化与使用说明',],fixed:[
-'优化账号管理与对话同步进度',],},{version:'2.4.9',date:'2026-12-08',added:[
+'修复补查卡死与筛选全选按钮排版',],},{version:'2.4.11',date:'2026-12-08',added:[
+'口粮统计点表筛选与模型合并',],fixed:[
+'精简高级设置与账单汇总',],},{version:'2.4.10',date:'2026-12-08',added:[
+'口粮统计界面美化与说明',],fixed:[
+'优化账号管理与对话同步',],},{version:'2.4.9',date:'2026-12-08',added:[
 '新增口粮统计页面',],fixed:[
-'精简账号管理排版',],},{version:'2.4.8',date:'2026-12-08',added:[
-'按作者查看双层卡片',],fixed:[
-'优化手机端显示',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
+'精简账号管理排版',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -5011,7 +5011,7 @@ function filterLedgerRows(rows,{currency='all',characters=[],buckets=[],includeI
 if(!includeInferred&&t.assignment&& !['official','manual'].includes(t.assignment.method))return false;if(bucketSet.size&& !t.assignment?.buckets.some((b)=>bucketSet.has(b))&& !bucketSet.has('session:'+t.assignment?.sessionId))return false;return true;});}
 function sumLedgerTotals(rows){return rows.reduce((acc,t)=> {acc[t.currency===1?'free':'paid']+=t.cost;acc.count++ ;if(!t.assignment)acc.unassigned+=t.cost;else if(['official','manual'].includes(t.assignment.method))acc.confirmed+=t.cost;else acc.inferred+=t.cost;return acc;},{free:0,paid:0,count:0,unassigned:0,confirmed:0,inferred:0});}
 return{toStamp,normalizeModelKey,buildModelCatalog,normalizeTxRows,bucketMatchesRange,normalizeMessage,mergeMessageLists,parseDateRange,countVerifiedRounds,findCandidateMessages,matchTransactions,filterLedgerRows,sumLedgerTotals,};}
-const ledgerEngine=createCostLedgerEngine();const costLedger={db:null,uid:'',data:null,host:null,root:null,busy:false,stop:false,progress:'',pct:0,warnings:[],assigned:[],rounds:[],ops:[],viewPage:0,showZeroRoles:false,showAllModels:false,knownRolePool:[],pickedExtraRoleId:'',};function createEmptyLedgerData(){
+const ledgerEngine=createCostLedgerEngine();const costLedger={db:null,uid:'',data:null,host:null,root:null,busy:false,stop:false,progress:'',pct:0,warnings:[],assigned:[],rounds:[],ops:[],viewPage:0,showZeroRoles:false,showAllModels:false,recentRolePool:[],allRolePool:[],pickedExtraRoleId:'',};function createEmptyLedgerData(){
 return{ledger:[],roles:[],messages:[],buckets:[],modelTree:null,manualModels:{},overrides:[],lastScan:null};}
 function openCostLedgerDB(){if(costLedger.db)return costLedger.db;costLedger.db=new Promise((resolve,reject)=> {const req=W.indexedDB.open('cmh_cost_ledger_v1',1);req.onupgradeneeded=()=> {const d=req.result;if(!d.objectStoreNames.contains('accounts'))d.createObjectStore('accounts',{keyPath:'uid'});if(!d.objectStoreNames.contains('operations')){
 const s=d.createObjectStore('operations',{keyPath:'id'});s.createIndex('account','account');}
@@ -5032,7 +5032,7 @@ return r.json;}
 function ledgerHasMore(env,rows,page,size){const d=env?.data;for(const o of[d,env]){if(!o||Array.isArray(o))continue;if(typeof o.hasNext==='boolean')return o.hasNext;if(typeof o.hasMore==='boolean')return o.hasMore;if(Number.isFinite(Number(o.total))&&o.total!=null)return page*size<Number(o.total);}
 return rows.length>=size;}
 async function ensureLedgerAccount(){const r=await currentAccountApiCall('/api/users/current',{method:'GET'});const id=r.json?.data?.userId;if(!r.ok|| !id)throw Error('请先登录 Mufy，再打开口粮统计');const uid=String(id);if(uid!==costLedger.uid|| !costLedger.data){costLedger.root?.querySelectorAll('#candidateModal,#manual').forEach((e)=> {e.hidden=true;});
-costLedger.root?.querySelectorAll('[data-role],[data-bucket]').forEach((e)=> {e.checked=false;});costLedger.uid=uid;costLedger.data=createEmptyLedgerData();costLedger.showZeroRoles=false;costLedger.showAllModels=false;costLedger.knownRolePool=[];costLedger.pickedExtraRoleId='';try{const old=await costLedgerDB('accounts','get',uid);
+costLedger.root?.querySelectorAll('[data-role],[data-bucket]').forEach((e)=> {e.checked=false;});costLedger.uid=uid;costLedger.data=createEmptyLedgerData();costLedger.showZeroRoles=false;costLedger.showAllModels=false;costLedger.recentRolePool=[];costLedger.allRolePool=[];costLedger.pickedExtraRoleId='';try{const old=await costLedgerDB('accounts','get',uid);
 if(old?.data)costLedger.data={...createEmptyLedgerData(),...old.data};costLedger.ops=await costLedgerDB('operations','getAll',uid,'account');}catch{pushLedgerWarning('本地数据库不可用，当前结果仅在本页保留。');}
 }
 return uid;}
@@ -5166,9 +5166,8 @@ if(costLedger.showZeroRoles){for(const id of zeroIds){chipItems.push({id,name:na
 root.querySelector('#roles').innerHTML=chipItems.length
 ?chipItems.map((item)=>`<label class="chip ${item.isZero?'is-zero':''}"><input type="checkbox" data-role value="${escHtml(item.id)}" ${selected.has(item.id)?'checked':''}><span>${escHtml(item.name)}</span>${item.cnt>0?`<em class="chip-cnt">${item.cnt}</em>`:''}</label>`).join('')
 :'<div class="lj-empty-tip">当前日期范围暂无有消耗的角色</div>';const zeroBtn=root.querySelector('#rolesToggleZero');if(zeroBtn){zeroBtn.hidden=!zeroIds.length;zeroBtn.textContent=costLedger.showZeroRoles?'收起无消耗':`显示无消耗 (${zeroIds.length})`;}
-root.querySelectorAll('[data-role]').forEach((e)=> {e.onchange=()=> {root.querySelector('#buckets').innerHTML='';costLedger.viewPage=0;buildCostLedgerBuckets();renderCostLedgerTables();};});const knownPool=new Map();for(const r of[...(costLedger.data.roles|| []),...state.roles]){if(!r?.id||knownPool.has(r.id))continue;const disp=resolveLedgerRoleName(r.id,r.name);
-const rawName=String(r.name||'');knownPool.set(r.id,{id:r.id,name:disp,rawName,searchKey:`${disp} ${rawName} ${r.id}`.toLocaleLowerCase('zh-CN'),});}
-costLedger.knownRolePool=[...knownPool.values()];buildCostLedgerBuckets();const catalog=getLedgerModelCatalog();const cleanLabels=[...new Set(rows.map((t)=>t.model).filter(Boolean))];const allKnownModelIds=[...new Set([
+root.querySelectorAll('[data-role]').forEach((e)=> {e.onchange=()=> {root.querySelector('#buckets').innerHTML='';costLedger.viewPage=0;buildCostLedgerBuckets();renderCostLedgerTables();};});buildLedgerRolePools();buildCostLedgerBuckets();const catalog=getLedgerModelCatalog();const cleanLabels=[...new Set(rows.map((t)=>t.model).filter(Boolean))];
+const allKnownModelIds=[...new Set([
 ...catalog.displayNames.keys(),...(costLedger.data.messages|| []).map((m)=>m.modelId).filter(Boolean),])];const isAutoMatched=(label)=> {const manualId=costLedger.data.manualModels?.[label];if(manualId)return true;const k=ledgerEngine.normalizeModelKey(label);for(const aliasSet of catalog.aliases.values()){if(aliasSet.has(k))return true;}
 return false;};const unmatchedLabels=cleanLabels.filter((lb)=> !isAutoMatched(lb));const matchedLabels=cleanLabels.filter((lb)=>isAutoMatched(lb));const visibleLabels=costLedger.showAllModels?[...unmatchedLabels,...matchedLabels]:unmatchedLabels;const optionHtml=(curVal)=> {const opts=allKnownModelIds.map((id)=> {const disp=catalog.displayNames.get(id)||`模型 #${id}`;
 return`<option value="${escHtml(id)}" ${curVal===id?'selected':''}>${escHtml(disp)}</option>`;}).join('');return`<option value="">自动匹配</option>${opts}`;};const summaryBarHtml=!cleanLabels.length
@@ -5277,26 +5276,70 @@ return`<div class="candidate">
     </article>`;box.querySelector('#candidateWindow').value=String(windowMs);box.querySelector('#candidateWindow').onchange=(e)=>openLedgerCandidateModal(txId,Number(e.target.value));
 box.querySelector('#candidateClose').onclick=()=> {box.hidden=true;};box.onclick=(e)=> {if(e.target===box)box.hidden=true;};box.querySelectorAll('[data-confirm-candidate]').forEach((e)=> {e.onclick=()=> {const i=Number(e.dataset.confirmCandidate);const m=list[i].message;const b=box.querySelector(`[data-candidate-bucket="${i}"]`).value;
 saveLedgerOverride(txId,{characterId:m.characterId,sessionId:m.sessionId,buckets:b?[b]:m.buckets,dialogId:m.dialogId});box.hidden=true;};});}
-function openLedgerManualModal(txId){const row=costLedger.assigned.find((t)=>t.id===txId);if(!row)return;const box=costLedger.root.querySelector('#manual');const prevFocus=costLedger.root.activeElement;costLedger.root.querySelector('#candidateModal').hidden=true;const close=()=> {box.hidden=true;if(prevFocus?.isConnected)prevFocus.focus({preventScroll:true});};
-const names=getLedgerNameMap();const roleOptions=[...new Map([...(costLedger.data.roles|| []),...state.roles].filter((r)=>r?.id).map((r)=> [r.id,names.get(r.id)||resolveLedgerRoleName(r.id,r.name)])).entries()]
-.sort((a,b)=>a[1].localeCompare(b[1],'zh-CN'));
+function buildLedgerRolePools(){const names=getLedgerNameMap();const toEntry=(r)=> {const disp=names.get(r.id)||resolveLedgerRoleName(r.id,r.name);const rawName=String(r.name||'');return{id:String(r.id),name:disp,rawName,searchKey:`${disp} ${rawName} ${r.id}`.toLocaleLowerCase('zh-CN'),};};const recentMap=new Map();for(const r of costLedger.data?.roles|| []){
+if(!r?.id||recentMap.has(r.id))continue;recentMap.set(r.id,toEntry(r));}
+const allMap=new Map(recentMap);for(const r of state.roles|| []){if(!r?.id||allMap.has(r.id))continue;allMap.set(r.id,toEntry(r));}
+costLedger.recentRolePool=[...recentMap.values()];costLedger.allRolePool=[...allMap.values()];}
+function attachLedgerRolePicker({wrapEl,inputEl,listEl,clearBtn=null,shadowRoot=null,outsideEl=null,batchSize=15,openOnFocus=true,getDefaultItems,getSearchItems,getSelectedId=()=>'',defaultBannerText='',emptyDefaultText='暂无角色记录',emptySearchText='未找到匹配角色',onPick=()=> {},onInputChange=()=> {},onEnter=null,}){
+if(!wrapEl|| !inputEl|| !listEl)return{open(){},close(){},syncClear(){}};let currentMatches=[];let renderedCount=0;let isSearchDirty=false;let interactingScrollbar=false;const syncClear=()=> {if(clearBtn)clearBtn.hidden=!String(inputEl.value||'').length;};const makeItemHtml=(item,selectedId)=> {const isSel=Boolean(selectedId&&item.id===selectedId);
+return`<button type="button" class="lj-sug-item${isSel?' is-selected':''}" data-pick-id="${escHtml(item.id)}" data-pick-name="${escHtml(item.name)}">
+        <span class="lj-sug-name">${escHtml(item.name)}</span>
+        <span class="lj-sug-id">${escHtml(item.id.slice(0,8))}</span>
+      </button>`;};const makeFooterHtml=()=> {const total=currentMatches.length;
+if(renderedCount<total){return`<button type="button" class="lj-sug-more is-action" data-load-more>继续下拉或点此加载下一组 15 个（已显示 ${renderedCount} / ${total}）</button>`;}
+if(total>batchSize){return`<div class="lj-sug-more">已显示全部 ${total} 个角色</div>`;}
+return'';};const appendNextBatch=()=> {if(renderedCount>=currentMatches.length)return;const selectedId=getSelectedId()||'';const slice=currentMatches.slice(renderedCount,renderedCount+batchSize);renderedCount+=slice.length;const oldMore=listEl.querySelector('.lj-sug-more');if(oldMore)oldMore.remove();listEl.insertAdjacentHTML(
+'beforeend',slice.map((item)=>makeItemHtml(item,selectedId)).join('')+makeFooterHtml()
+);};const renderList=(forceDefault=false)=> {const rawQ=forceDefault?'':String(inputEl.value||'').trim();const q=(isSearchDirty&&rawQ)?rawQ.toLocaleLowerCase('zh-CN'):'';const source=q?(getSearchItems()|| []):(getDefaultItems()|| []);currentMatches=q?source.filter((item)=>item.searchKey.includes(q)):source;renderedCount=0;listEl.scrollTop=0;if(!currentMatches.length){
+listEl.innerHTML=`<div class="lj-sug-more">${escHtml(q?emptySearchText:emptyDefaultText)}</div>`;listEl.hidden=false;return;}
+const banner=(!q&&defaultBannerText)
+?`<div class="lj-sug-head">${escHtml(defaultBannerText.replace('{n}',String(currentMatches.length)))}</div>`
+:(q?`<div class="lj-sug-head">全部角色搜索结果（共 ${currentMatches.length} 个）</div>`:'');listEl.innerHTML=banner;appendNextBatch();listEl.hidden=false;};const close=()=> {listEl.hidden=true;listEl.innerHTML='';currentMatches=[];renderedCount=0;isSearchDirty=false;};listEl.addEventListener('scroll',()=> {if(listEl.hidden||renderedCount>=currentMatches.length)return;
+if(listEl.scrollTop+listEl.clientHeight>=listEl.scrollHeight-28){appendNextBatch();}
+});listEl.addEventListener('mousedown',(ev)=> {const pickBtn=ev.target.closest?.('[data-pick-id]');if(pickBtn){ev.preventDefault();const id=pickBtn.dataset.pickId||'';const name=pickBtn.dataset.pickName||'';inputEl.value=name;isSearchDirty=false;syncClear();close();onPick(id,name);return;}
+const moreBtn=ev.target.closest?.('[data-load-more]');if(moreBtn){ev.preventDefault();appendNextBatch();return;}
+interactingScrollbar=true;const release=()=> {interactingScrollbar=false;};W.addEventListener('mouseup',release,{once:true});W.addEventListener('pointerup',release,{once:true});});if(openOnFocus){inputEl.addEventListener('focus',()=> {renderList(!isSearchDirty);});}
+inputEl.addEventListener('click',()=> {if(listEl.hidden)renderList(!isSearchDirty);});inputEl.addEventListener('input',()=> {isSearchDirty=true;syncClear();onInputChange(inputEl.value);renderList(false);});inputEl.addEventListener('blur',()=> {setTimeout(()=> {if(interactingScrollbar)return;const active=shadowRoot?.activeElement;if(active&&wrapEl.contains(active))return;
+close();},130);});inputEl.addEventListener('keydown',(e)=> {if(e.key==='Escape'){if(!listEl.hidden){e.stopPropagation();close();}
+}else if(e.key==='Enter'&&onEnter){e.preventDefault();close();onEnter();}
+});if(clearBtn){clearBtn.addEventListener('mousedown',(ev)=> {ev.preventDefault();inputEl.value='';isSearchDirty=false;syncClear();onInputChange('');inputEl.focus({preventScroll:true});renderList(true);});}
+if(outsideEl){outsideEl.addEventListener('pointerdown',(ev)=> {if(listEl.hidden)return;const path=typeof ev.composedPath==='function'?ev.composedPath():[];if(path.includes(wrapEl)||wrapEl.contains(ev.target))return;close();});}
+syncClear();return{open:()=>renderList(true),close,syncClear};}
+function openLedgerManualModal(txId){const row=costLedger.assigned.find((t)=>t.id===txId);if(!row)return;buildLedgerRolePools();const box=costLedger.root.querySelector('#manual');const prevFocus=costLedger.root.activeElement;costLedger.root.querySelector('#candidateModal').hidden=true;
+const close=()=> {box.hidden=true;if(prevFocus?.isConnected)prevFocus.focus({preventScroll:true});};const names=getLedgerNameMap();
 box.innerHTML=`<article role="dialog" aria-modal="true" aria-labelledby="manualTitle">
       <div class="modal-head"><h3 id="manualTitle">修改归属</h3><button type="button" class="pill-btn" id="manualClose">关闭</button></div>
       <div class="notice compact">${escHtml(row.rawTime)} · ${escHtml(row.model)} · <span class="${row.currency===1?'lj-amt-free':'lj-amt-paid'}">${row.currency===1?'猫粮':'罐头'} ${escHtml(formatLedgerMoney(row.cost))}</span></div>
       <div class="manual-fields">
-        <label>角色 <select id="manualRole"><option value="">请选择角色</option>${roleOptions.map(([id,nm])=>`<option value="${escHtml(id)}">${escHtml(nm)}</option>`).join('')}</select></label>
+        <div class="manual-field">
+          <span class="manual-lbl">角色</span>
+          <div class="lj-extra-wrap" id="manualRoleWrap">
+            <div class="lj-pick-box">
+              <input id="manualRoleInput" type="text" autocomplete="off" placeholder="点选近期扫出的角色，或输入关键词搜索全部角色...">
+              <button type="button" class="lj-pick-clear" id="manualRoleClear" title="清空当前输入" hidden>×</button>
+            </div>
+            <div id="manualRoleSuggest" class="lj-suggest" hidden></div>
+          </div>
+        </div>
         <label>存档 <select id="manualBucket"><option value="">存档未定</option></select></label>
       </div>
       <div id="manualError" role="status"></div>
       <div class="modal-foot"><button type="button" class="pill-btn danger-soft" id="manualReset">清除归属</button><button type="button" class="pill-btn primary" id="manualSave">确认保存</button></div>
     </article>`;
-const roleSel=box.querySelector('#manualRole'),bucketSel=box.querySelector('#manualBucket');roleSel.onchange=()=> {box.querySelector('#manualError').textContent='';bucketSel.innerHTML='<option value="">存档未定</option>'+getEligibleLedgerBuckets()
-.filter((b)=>b.characterId===roleSel.value)
-.map((b)=>`<option value="${escHtml(b.id)}">${escHtml(b.name)}${b.archiveId?' #'+escHtml(b.archiveId):''}</option>`).join('');};const prior=new Map(costLedger.data.overrides|| []).get(txId)||row.assignment;if(prior&& [...roleSel.options].some((o)=>o.value===prior.characterId)){roleSel.value=prior.characterId;roleSel.onchange();
-if(prior.buckets?.length===1&& [...bucketSel.options].some((o)=>o.value===prior.buckets[0]))bucketSel.value=prior.buckets[0];}
-box.querySelector('#manualSave').onclick=()=> {if(!roleSel.value){box.querySelector('#manualError').textContent='请选择角色';roleSel.focus();return;}
-const b=(costLedger.data.buckets|| []).find((x)=>x.id===bucketSel.value);saveLedgerOverride(txId,{characterId:roleSel.value,sessionId:b?.sessionId||'',buckets:b?[b.id]:[]});close();};box.querySelector('#manualReset').onclick=()=> {costLedger.data.overrides=(costLedger.data.overrides|| []).filter(([key])=>key!==txId);void saveCostLedgerData();recomputeCostLedger(true);close();
-};box.querySelector('#manualClose').onclick=close;box.onclick=(e)=> {if(e.target===box)close();};box.onkeydown=(e)=> {if(e.key==='Escape'){e.stopPropagation();close();}};box.hidden=false;roleSel.focus({preventScroll:true});}
+const articleEl=box.querySelector('article');const roleWrap=box.querySelector('#manualRoleWrap');const roleInp=box.querySelector('#manualRoleInput');const roleClear=box.querySelector('#manualRoleClear');const roleSuggest=box.querySelector('#manualRoleSuggest');const bucketSel=box.querySelector('#manualBucket');let selectedRoleId='';const refreshBucketsForRole=(roleId)=> {
+box.querySelector('#manualError').textContent='';bucketSel.innerHTML='<option value="">存档未定</option>'+(roleId
+?getEligibleLedgerBuckets()
+.filter((b)=>b.characterId===roleId)
+.map((b)=>`<option value="${escHtml(b.id)}">${escHtml(b.name)}${b.archiveId?' #'+escHtml(b.archiveId):''}</option>`).join('')
+:'');};const picker=attachLedgerRolePicker({wrapEl:roleWrap,inputEl:roleInp,listEl:roleSuggest,clearBtn:roleClear,shadowRoot:costLedger.root,outsideEl:articleEl,batchSize:15,openOnFocus:false,getDefaultItems:()=>costLedger.recentRolePool|| [],getSearchItems:()=>costLedger.allRolePool|| [],getSelectedId:()=>selectedRoleId,defaultBannerText:'近期聊天扫出的角色（共 {n} 个 · 输入关键词可搜全部角色）',
+emptyDefaultText:'近期聊天暂无扫出的角色，请输入关键词搜索全部角色',emptySearchText:'未在全部角色中找到匹配项',onPick:(id)=> {selectedRoleId=id;refreshBucketsForRole(id);},onInputChange:()=> {selectedRoleId='';refreshBucketsForRole('');},});const prior=new Map(costLedger.data.overrides|| []).get(txId)||row.assignment;if(prior?.characterId){selectedRoleId=String(prior.characterId);
+roleInp.value=names.get(selectedRoleId)||resolveLedgerRoleName(selectedRoleId);picker.syncClear();refreshBucketsForRole(selectedRoleId);if(prior.buckets?.length===1&& [...bucketSel.options].some((o)=>o.value===prior.buckets[0])){bucketSel.value=prior.buckets[0];}
+}
+box.querySelector('#manualSave').onclick=()=> {let targetId=selectedRoleId;if(!targetId&&String(roleInp.value||'').trim()){const qLow=String(roleInp.value).trim().toLocaleLowerCase('zh-CN');const exact=(costLedger.allRolePool|| []).filter((item)=>item.name.toLocaleLowerCase('zh-CN')===qLow||item.rawName.toLocaleLowerCase('zh-CN')===qLow||item.id===roleInp.value.trim());
+if(exact.length===1)targetId=exact[0].id;}
+if(!targetId){box.querySelector('#manualError').textContent='请从下拉列表选择角色';roleInp.focus();picker.open();return;}
+const b=(costLedger.data.buckets|| []).find((x)=>x.id===bucketSel.value);saveLedgerOverride(txId,{characterId:targetId,sessionId:b?.sessionId||'',buckets:b?[b.id]:[]});close();};box.querySelector('#manualReset').onclick=()=> {costLedger.data.overrides=(costLedger.data.overrides|| []).filter(([key])=>key!==txId);void saveCostLedgerData();recomputeCostLedger(true);close();};
+box.querySelector('#manualClose').onclick=close;box.onclick=(e)=> {if(e.target===box)close();};box.onkeydown=(e)=> {if(e.key==='Escape'){e.stopPropagation();close();}};box.hidden=false;roleInp.focus({preventScroll:true});}
 function paintCostLedgerStatus(){if(!costLedger.root)return;const root=costLedger.root;let range;try{range=readLedgerRange();}catch{}
 const last=costLedger.data?.lastScan;const warnings=[...costLedger.warnings];if(!costLedger.busy){if(range&& (!last||range.from<last.from||range.to>last.to))warnings.push('所选日期尚未查询，点上方「查询」开始统计');if(last&& !last.ledgerComplete)warnings.push('受平台 10 页限制，流水可能不完整');}
 const warnEl=root.querySelector('#warnings');if(warnEl){const uniq=[...new Set(warnings.map((s)=>s.split(/[。；]/)[0].slice(0,56)))].slice(0,2);warnEl.textContent=uniq.join(' · ');warnEl.hidden=!uniq.length;}
@@ -5339,14 +5382,24 @@ root.innerHTML=`<style>
       .pill-btn.is-on{background:linear-gradient(135deg,#95B7DF 0%,#7EA5D5 100%);color:#ffffff;border-color:transparent;box-shadow:0 2px 8px rgba(126,165,213,0.30)}
       .pill-btn.is-on:hover:not(:disabled){filter:brightness(1.03);color:#ffffff}
       .lj-extra-wrap{display:flex;flex-direction:column;gap:5px}
-      .lj-suggest{border-radius:12px;background:rgba(255,255,255,0.96);border:1px solid rgba(188,208,232,0.86);box-shadow:0 6px 18px rgba(84,108,136,0.14);max-height:186px;overflow-y:auto;padding:4px;display:flex;flex-direction:column;gap:2px}
-      .lj-suggest::-webkit-scrollbar{width:3.5px}
-      .lj-suggest::-webkit-scrollbar-thumb{background:rgba(164,188,216,0.65);border-radius:999px}
+      .lj-pick-box{position:relative;display:flex;align-items:center;flex:1;min-width:0}
+      .lj-pick-box input{width:100%;padding-right:26px}
+      .lj-pick-clear{position:absolute;right:6px;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:rgba(216,226,238,0.75);color:#5A6E86;font-size:12px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .12s}
+      .lj-pick-clear:hover{background:#C9D9EC;color:#3E3431}
+      .lj-suggest{border-radius:12px;background:rgba(255,255,255,0.97);border:1px solid rgba(188,208,232,0.86);box-shadow:0 6px 18px rgba(84,108,136,0.14);max-height:184px;overflow-y:auto;padding:4px;display:flex;flex-direction:column;gap:2px}
+      .lj-suggest::-webkit-scrollbar{width:4px}
+      .lj-suggest::-webkit-scrollbar-thumb{background:rgba(164,188,216,0.72);border-radius:999px}
+      .lj-sug-head{padding:3.5px 8px 4px;font-size:10px;font-weight:700;color:#6E88A8;border-bottom:1px dashed rgba(212,224,238,0.8);margin-bottom:2px}
       .lj-sug-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5.5px 8px;border:0;border-radius:9px;background:transparent;color:#3E3431;font-size:11.5px;text-align:left;cursor:pointer;transition:background .12s}
       .lj-sug-item:hover{background:#EAF2FA;color:#3B6396}
+      .lj-sug-item.is-selected{background:#E2EEF9;color:#365F94}
       .lj-sug-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
       .lj-sug-id{flex:0 0 auto;font-size:9.5px;color:#8A96A6;font-family:ui-monospace,SFMono-Regular,monospace}
-      .lj-sug-more{padding:4px 8px;font-size:10px;color:#8A96A6;text-align:center}
+      .lj-sug-more{width:100%;border:0;background:transparent;padding:5px 8px;border-radius:8px;font-size:10px;color:#7B8FA6;text-align:center}
+      .lj-sug-more.is-action{cursor:pointer;color:#4E76A8;font-weight:700;background:rgba(234,242,250,0.65)}
+      .lj-sug-more.is-action:hover{background:#E1ECF8}
+      .manual-field{display:flex;flex-direction:column;gap:4px}
+      .manual-lbl{font-size:11px;font-weight:750;color:#3E3431}
       #warnings{padding:6px 10px;border-radius:12px;background:rgba(253,243,225,0.92);border:1px solid rgba(232,194,136,0.78);color:#9A6320;font-size:10.5px;font-weight:650;line-height:1.45}
       .notice{padding:8px 11px;border-radius:14px;background:rgba(255,255,255,0.88);border:1px solid rgba(255,255,255,0.96);box-shadow:0 3px 12px rgba(112,134,160,0.07);display:flex;flex-direction:column;gap:3px}
       .notice.compact{font-size:11px;color:#554D4A;padding:7px 10px;background:rgba(244,247,252,0.92);border:1px solid rgba(208,220,236,0.78);box-shadow:none}
@@ -5482,9 +5535,12 @@ root.innerHTML=`<style>
         <summary>高级设置与补查</summary>
         <div class="lj-fold-body">
           <label class="lj-date-lbl"><span>匹配范围</span><select id="window"><option value="30">前后30秒</option><option value="120" selected>前后2分钟</option><option value="300">前后5分钟</option></select></label>
-          <div class="lj-extra-wrap">
+          <div class="lj-extra-wrap" id="extraRoleWrap">
             <div class="lj-btn-row">
-              <input id="extraRole" type="text" autocomplete="off" placeholder="输入或选择角色名/备注名补查...">
+              <div class="lj-pick-box">
+                <input id="extraRole" type="text" autocomplete="off" placeholder="输入或选择角色名/备注名补查...">
+                <button type="button" class="lj-pick-clear" id="extraRoleClear" title="清空当前输入" hidden>×</button>
+              </div>
               <button type="button" class="pill-btn sky sm" id="extraQuery" data-run>补查</button>
             </div>
             <div id="extraSuggest" class="lj-suggest" hidden></div>
@@ -5502,19 +5558,10 @@ root.innerHTML=`<style>
     </section>
     <div id="manual" hidden></div>
     <div id="candidateModal" hidden></div>`;
-attachCostLedgerHost();root.querySelector('#query').onclick=()=>void runCostLedgerQuery(true);root.querySelector('#refresh').onclick=()=>void runCostLedgerQuery(false);root.querySelector('#stop').onclick=()=> {costLedger.stop=true;updateLedgerProgress('正在停止口粮反查...',null,'warn',true);};const extraInp=root.querySelector('#extraRole');
-const extraSuggest=root.querySelector('#extraSuggest');const renderExtraSuggest=()=> {if(!extraInp|| !extraSuggest)return;const q=String(extraInp.value||'').trim().toLocaleLowerCase('zh-CN');const pool=costLedger.knownRolePool|| [];const matches=q?pool.filter((item)=>item.searchKey.includes(q)):pool;if(!matches.length){
-extraSuggest.innerHTML='<div class="lj-sug-more">未找到匹配角色，也可直接粘贴角色 ID</div>';extraSuggest.hidden=false;return;}
-const shown=matches.slice(0,15);const rest=matches.length-shown.length;
-extraSuggest.innerHTML=shown.map((item)=>`
-        <button type="button" class="lj-sug-item" data-pick-id="${escHtml(item.id)}" data-pick-name="${escHtml(item.name)}">
-          <span class="lj-sug-name">${escHtml(item.name)}</span>
-          <span class="lj-sug-id">${escHtml(item.id.slice(0,8))}</span>
-        </button>
-      `).join('')+(rest>0?`<div class="lj-sug-more">还有 ${rest} 个角色，继续输入关键词筛选</div>`:'');
-extraSuggest.hidden=false;extraSuggest.querySelectorAll('[data-pick-id]').forEach((btn)=> {btn.onmousedown=(ev)=> {ev.preventDefault();costLedger.pickedExtraRoleId=btn.dataset.pickId||'';extraInp.value=btn.dataset.pickName||'';extraSuggest.hidden=true;};});};extraInp.addEventListener('focus',renderExtraSuggest);extraInp.addEventListener('input',()=> {
-costLedger.pickedExtraRoleId='';renderExtraSuggest();});extraInp.addEventListener('blur',()=> {setTimeout(()=> {if(extraSuggest)extraSuggest.hidden=true;},120);});extraInp.addEventListener('keydown',(e)=> {if(e.key==='Escape'){extraSuggest.hidden=true;}else if(e.key==='Enter'){e.preventDefault();extraSuggest.hidden=true;root.querySelector('#extraQuery')?.click();}
-});root.querySelector('#extraQuery').onclick=()=> {extraSuggest.hidden=true;const resolvedId=costLedger.pickedExtraRoleId||resolveExtraRoleInputToId(extraInp.value);if(!resolvedId){showToast('未找到匹配角色，请从下拉列表选择或输入完整角色 ID','warn');return;}
+attachCostLedgerHost();root.querySelector('#query').onclick=()=>void runCostLedgerQuery(true);root.querySelector('#refresh').onclick=()=>void runCostLedgerQuery(false);root.querySelector('#stop').onclick=()=> {costLedger.stop=true;updateLedgerProgress('正在停止口粮反查...',null,'warn',true);};const extraWrap=root.querySelector('#extraRoleWrap');
+const extraInp=root.querySelector('#extraRole');const extraClear=root.querySelector('#extraRoleClear');const extraSuggest=root.querySelector('#extraSuggest');const extraPicker=attachLedgerRolePicker({wrapEl:extraWrap,inputEl:extraInp,listEl:extraSuggest,clearBtn:extraClear,shadowRoot:root,outsideEl:root,batchSize:15,openOnFocus:true,
+getDefaultItems:()=>costLedger.allRolePool|| [],getSearchItems:()=>costLedger.allRolePool|| [],getSelectedId:()=>costLedger.pickedExtraRoleId||'',emptyDefaultText:'暂无角色记录，可直接粘贴角色 ID 补查',emptySearchText:'未找到匹配角色，也可直接粘贴角色 ID',onPick:(id)=> {costLedger.pickedExtraRoleId=id;},onInputChange:()=> {costLedger.pickedExtraRoleId='';},
+onEnter:()=> {root.querySelector('#extraQuery')?.click();},});root.querySelector('#extraQuery').onclick=()=> {extraPicker.close();const resolvedId=costLedger.pickedExtraRoleId||resolveExtraRoleInputToId(extraInp.value);if(!resolvedId){showToast('未找到匹配角色，请从下拉列表选择或输入完整角色 ID','warn');return;}
 void runCostLedgerQuery(true,[resolvedId]);};const applyRoleSelectionChange=()=> {root.querySelector('#buckets').innerHTML='';buildCostLedgerBuckets();costLedger.viewPage=0;renderCostLedgerTables();};root.querySelector('#rolesAll').onclick=()=> {const boxes=[...root.querySelectorAll('[data-role]')];if(!boxes.length)return;const allChecked=boxes.every((e)=>e.checked);
 boxes.forEach((e)=> {e.checked=!allChecked;});applyRoleSelectionChange();};root.querySelector('#rolesUnassigned').onclick=()=> {const boxes=[...root.querySelectorAll('[data-role]')];const checked=boxes.filter((e)=>e.checked);const onlyUnassigned=checked.length===1&&checked[0].value==='unassigned';boxes.forEach((e)=> {e.checked=!onlyUnassigned&&e.value==='unassigned';});
 applyRoleSelectionChange();};root.querySelector('#rolesClear').onclick=()=> {root.querySelectorAll('[data-role],[data-bucket]').forEach((e)=> {e.checked=false;});applyRoleSelectionChange();};root.querySelector('#rolesToggleZero').onclick=()=> {costLedger.showZeroRoles=!costLedger.showZeroRoles;buildCostLedgerFilters();};
