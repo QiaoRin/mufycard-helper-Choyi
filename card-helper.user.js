@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.4.6
+// @version      2.4.7
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -23,10 +23,10 @@
 // @noframes
 // ==/UserScript==
 // Author: Choyi (ee) | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV246';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV247';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
 const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.4.6';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
+:'2.4.7';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
 const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={
 back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
 book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -49,13 +49,14 @@ arrowRight:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d
 starBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.48"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><polygon points="14,4.8 16.1,11.9 23.2,14 16.1,16.1 14,23.2 11.9,16.1 4.8,14 11.9,11.9" stroke-width="1.15" fill="#ffffff" fill-opacity="0.78"/><circle cx="14" cy="14" r="1.7" fill="#ffffff" stroke="currentColor" stroke-width="0.7"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',
 miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',
 miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',};const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[
-{version:'2.4.6',date:'2026-12-08',added:[
-'当前对话进入自动同步今昨两日对话','同步新卡置顶并闪烁显示 NEW 标签',],fixed:[
-'优化口粮账单列对齐排版',],},{version:'2.4.5',date:'2026-12-08',added:[],fixed:[
-'修复角色与收藏夹分页漏扫问题',],},{version:'2.4.4',date:'2026-12-08',added:[],fixed:[
-'升级扣费飘字曲线动效与星芒',],},{version:'2.4.3',date:'2026-12-08',added:[],fixed:[
-'优化扣费飘字为白字柔光样式',],},{version:'2.4.2',date:'2026-12-08',added:[],fixed:[
-'修复查流水与扣费提醒异常',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
+{version:'2.4.7',date:'2026-12-08',added:[
+'卡片右上角显示状态与已聊/未聊','UID 弹窗与作者分组增加去主页/备注',],fixed:[
+'调整卡片标签与按作者查看按钮样式',],},{version:'2.4.6',date:'2026-12-08',added:[
+'新增卡片 NEW 闪烁提示',],fixed:[
+'优化口粮账单排版',],},{version:'2.4.5',date:'2026-12-08',added:[],fixed:[
+'优化界面同步提示',],},{version:'2.4.4',date:'2026-12-08',added:[],fixed:[
+'优化扣费飘字动效',],},{version:'2.4.3',date:'2026-12-08',added:[],fixed:[
+'优化扣费飘字样式',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -3505,7 +3506,7 @@ return`
               <button type="button" class="cmh-btn ${String(state.searchQuery||'').trim().toLowerCase()==='mufyer'?'active-toggle':''}" id="roles-quick-mufyer" style="padding:6px 8px;font-size:11px;flex:0 0 auto;" title="一键筛选全部 mufyer 作者（含已备注原名的）">mufyer</button>
             `:''}
             <button type="button" class="cmh-btn ${state.rolesGroupByAuthor?'active-toggle':''}" id="roles-group-author" style="padding:6px 10px;font-size:11px;flex:0 0 auto;" title="切换按作者（UID）分组查看">
-              ${ico('user')}<span>${state.rolesGroupByAuthor?'按作者 ✓':'按作者'}</span>
+              ${ico('user')}<span>${state.rolesGroupByAuthor?'按作者查看 ✓':'按作者查看'}</span>
             </button>
           `:''}
         </div>
@@ -4213,7 +4214,7 @@ return`
           `;
 }).join(''):'<div class="cmh-empty" style="padding:16px;">未找到匹配的角色卡，可换个关键词或粘贴角色链接点击「查询」。</div>';resBox.querySelectorAll('[data-single-card]').forEach((cb)=> {cb.onchange=()=> {const cid=cb.dataset.singleCard;if(cb.checked)state.orgSingleSelectedIds.add(cid);else state.orgSingleSelectedIds.delete(cid);updateSingleResults();};});
 resBox.querySelectorAll('[data-single-toggle]').forEach((div)=> {div.onclick=(e)=> {if(e.target.closest('[data-jump-uid]'))return;const cid=div.dataset.singleToggle;if(state.orgSingleSelectedIds.has(cid))state.orgSingleSelectedIds.delete(cid);else state.orgSingleSelectedIds.add(cid);updateSingleResults();};});resBox.querySelectorAll('[data-jump-uid]').forEach((uidBtn)=> {
-uidBtn.onclick=(e)=> {e.stopPropagation();jumpToAuthorUidLookup(uidBtn.dataset.jumpUid);};});resBox.querySelectorAll('[data-single-tag]').forEach((tb)=> {tb.onclick=(e)=> {e.stopPropagation();state.orgSingleQuery=toggleTagTokenInQuery(state.orgSingleQuery,tb.dataset.singleTag);const inp=listEl.querySelector('#single-search-input');if(inp)inp.value=state.orgSingleQuery;
+uidBtn.onclick=(e)=> {e.stopPropagation();openAuthorUidModal(uidBtn.dataset.jumpUid);};});resBox.querySelectorAll('[data-single-tag]').forEach((tb)=> {tb.onclick=(e)=> {e.stopPropagation();state.orgSingleQuery=toggleTagTokenInQuery(state.orgSingleQuery,tb.dataset.singleTag);const inp=listEl.querySelector('#single-search-input');if(inp)inp.value=state.orgSingleQuery;
 updateSingleResults();};});};const updateSingleFolders=()=> {const fq=String(state.orgSingleFolderSearch||'').trim().toLocaleLowerCase('zh-CN');const filteredFolders=state.orgFolders.filter((f)=> !fq||String(f.name||'').toLocaleLowerCase('zh-CN').includes(fq));
 folderSel.innerHTML=`
           <option value="" ${!state.orgSingleTargetFolderId?'selected':''}>-- 请选择要加入的收藏夹 --</option>
@@ -4289,7 +4290,7 @@ return`
             `;
 }).join(''):'<div class="cmh-empty" style="padding:16px;">没有符合条件的角色卡</div>';listBox.querySelectorAll('[data-orphan-chk]').forEach((cb)=> {cb.onchange=()=> {const cid=cb.dataset.orphanChk;if(cb.checked)state.orphanSelectedIds.add(cid);else state.orphanSelectedIds.delete(cid);updateOrphanList();};});listBox.querySelectorAll('[data-orphan-toggle]').forEach((div)=> {
 div.onclick=(e)=> {if(e.target.closest('[data-jump-uid]'))return;const cid=div.dataset.orphanToggle;if(state.orphanSelectedIds.has(cid))state.orphanSelectedIds.delete(cid);else state.orphanSelectedIds.add(cid);updateOrphanList();};});listBox.querySelectorAll('[data-jump-uid]').forEach((uidBtn)=> {uidBtn.onclick=(e)=> {e.stopPropagation();
-jumpToAuthorUidLookup(uidBtn.dataset.jumpUid);};});listBox.querySelectorAll('[data-orphan-tag]').forEach((tb)=> {tb.onclick=(e)=> {e.stopPropagation();state.orphanQuery=toggleTagTokenInQuery(state.orphanQuery,tb.dataset.orphanTag);const inp=listEl.querySelector('#orphan-search-input');if(inp)inp.value=state.orphanQuery;updateOrphanList();};});};const updateOrphanFolders=()=> {
+openAuthorUidModal(uidBtn.dataset.jumpUid);};});listBox.querySelectorAll('[data-orphan-tag]').forEach((tb)=> {tb.onclick=(e)=> {e.stopPropagation();state.orphanQuery=toggleTagTokenInQuery(state.orphanQuery,tb.dataset.orphanTag);const inp=listEl.querySelector('#orphan-search-input');if(inp)inp.value=state.orphanQuery;updateOrphanList();};});};const updateOrphanFolders=()=> {
 const fq=String(state.orphanFolderSearch||'').trim().toLocaleLowerCase('zh-CN');const filteredFolders=state.orgFolders.filter((f)=> !fq||String(f.name||'').toLocaleLowerCase('zh-CN').includes(fq));
 folderSel.innerHTML=`
             <option value="" ${!state.orphanTargetFolderId?'selected':''}>-- 请选择要加入的收藏夹 --</option>
@@ -4333,10 +4334,56 @@ const rmBtn=e.target.closest('[data-fm-remove-cid]');if(rmBtn){const fid=rmBtn.d
 if(folder&&charItem)void removeCharFromFolderInManager(folder,charItem);return;}
 const delBtn=e.target.closest('[data-fm-del]');if(delBtn){const fid=delBtn.dataset.fmDel;const folder=state.orgFolders.find((x)=>String(x.id)===fid);if(folder)void deleteFolderFromManager(folder);}
 });renderFolderMgrListOnly();}
-function renderCardHtml(r,opts={}){const{showCheck=false,checked=false,isPageItem=false}=opts;const statusCls=r.linkStatus==='active'?'active':r.linkStatus==='expired'?'expired':r.linkStatus==='deleted'?'deleted':'unknown';const visCls=r.visibility==='公开'?'vis-public':r.visibility==='仅链接'?'vis-link':r.visibility==='私密'?'vis-private':'';const displayName=getRoleDisplayName(r);
-const remark=getRoleRemark(r.id);const isRemoved=isRoleRemovedOrDeleted(r);const avatarHtml=r.avatarUrl
+function getAuthorProfileUrl(authorId){const uid=String(authorId||'').trim();return uid?`${ORIGIN}/profile?id=${encodeURIComponent(uid)}`:'';}
+function getUnifiedCardStateBadgeHtml(r,isPageItem=false){const isRemoved=isRoleRemovedOrDeleted(r);const isExpired=!isRemoved&&isRoleLinkExpired(r);if(isRemoved){return'<span class="cmh-pill deleted">已下架</span>';}
+if(isExpired){return'<span class="cmh-pill expired">分享失效</span>';}
+if(r.visibility==='公开'){return'<span class="cmh-pill vis-public">公开</span>';}
+if(r.visibility==='仅链接'){return'<span class="cmh-pill vis-link">仅链接</span>';}
+if(!isPageItem&&r.linkStatus==='active'){return'<span class="cmh-pill active">公开</span>';}
+return'<span class="cmh-pill unknown">待确认</span>';}
+function getCardChatOrFavBadgeHtml(r,isPageItem=false){if(isPageItem){return`<span class="cmh-pill ${r.favoriteKnown?(r.isFav?'active':'unchatted'):'unknown'}">${r.favoriteKnown?(r.isFav?'已收藏':'未收藏'):'状态待核对'}</span>`;}
+return`<span class="cmh-pill ${r.hasChatHistory?'chatted':'unchatted'}">${r.hasChatHistory?'已聊':'未聊'}</span>`;}
+function renderAuthorGroupActionsHtml({authorId,authorName,actionAttr,actionNameAttr,extraAttr='',disabled=false}){const uid=String(authorId||'').trim();if(!uid)return'';const profileUrl=getAuthorProfileUrl(uid);const dispName=getAuthorDisplayName(uid,authorName);
+return`
+      <div style="display:flex;align-items:center;gap:4px;flex:0 0 auto;flex-wrap:wrap;">
+        ${profileUrl?`
+          <a class="cmh-jump-link secondary" href="${escHtml(profileUrl)}" target="_blank" rel="noopener" title="打开「${escHtml(dispName)}」的 Mufy 主页">${ico('link')}<span>去主页</span></a>
+        `:''}
+        <button type="button" class="cmh-jump-link secondary" data-group-author-remark="${escHtml(uid)}" data-group-author-raw="${escHtml(authorName||'')}" title="设置「${escHtml(dispName)}」备注或投稿共创原名">${ico('edit')}<span>备注</span></button>
+        <button type="button" class="cmh-btn sky" style="padding:3.5px 9px;font-size:10.5px;flex:0 0 auto;"
+          ${actionAttr}="${escHtml(actionAttr==='data-page-author-action'?(extraAttr||uid):(extraAttr||`uid:${uid}`))}"
+          ${actionNameAttr?`${actionNameAttr}="${escHtml(authorName||'')}"`:''}
+          ${disabled?'disabled':''} title="按作者收藏或一键归入收藏夹">
+          ${ico('star')}<span>按作者收藏</span>
+        </button>
+      </div>
+    `;
+}
+function openAuthorUidModal(authorId,rawAuthorName=''){const uid=String(authorId||'').trim();if(!uid)return;const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.uid-action-mask')?.remove();const dispName=getAuthorDisplayName(uid,rawAuthorName);const profileUrl=getAuthorProfileUrl(uid);const mask=document.createElement('div');
+mask.className='cmh-pvp-mask uid-action-mask';mask.style.zIndex='2147483647';
+mask.innerHTML=`
+      <div class="cmh-pvp-dialog">
+        <div class="cmh-pvp-head">
+          <span>作者 UID 操作</span>
+          <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
+        </div>
+        <div style="font-size:11px;color:#5D6E82;background:rgba(255,255,255,0.82);padding:8px 10px;border-radius:11px;border:1px solid rgba(203,216,232,0.65);line-height:1.55;">
+          <div>作者：<b>${escHtml(dispName)}</b></div>
+          <div style="margin-top:2px;">UID：<code>${escHtml(uid)}</code></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:7px;">
+          <button type="button" class="cmh-pvp-btn" id="uid-act-copy" style="justify-content:center;padding:8px 12px;">复制 UID</button>
+          ${profileUrl?`<a class="cmh-pvp-btn" href="${escHtml(profileUrl)}" target="_blank" rel="noopener" style="justify-content:center;padding:8px 12px;text-decoration:none;">打开作者主页</a>`:''}
+          <button type="button" class="cmh-pvp-btn primary" id="uid-act-lookup" style="justify-content:center;padding:8px 12px;">查该作者全部作品</button>
+        </div>
+      </div>
+    `;
+portal.appendChild(mask);const closeMask=()=>mask.remove();mask.addEventListener('click',(e)=> {if(e.target===mask)closeMask();});mask.querySelectorAll('[data-close]').forEach((b)=> {b.onclick=closeMask;});mask.querySelector('#uid-act-copy')?.addEventListener('click',()=> {void copyToClipboard(uid).then((ok)=> {showToast(ok?`已复制作者 UID：${uid}`:uid,ok?'ok':'warn');closeMask();
+});});mask.querySelector('#uid-act-lookup')?.addEventListener('click',()=> {closeMask();if(panel)panel.hidden=false;jumpToAuthorUidLookup(uid,false);});}
+function renderCardHtml(r,opts={}){const{showCheck=false,checked=false,isPageItem=false}=opts;const displayName=getRoleDisplayName(r);const remark=getRoleRemark(r.id);const isRemoved=isRoleRemovedOrDeleted(r);const avatarHtml=r.avatarUrl
 ?`<img class="cmh-avatar" src="${escHtml(r.avatarUrl)}" loading="lazy" alt="">`
-:`<div class="cmh-avatar-ph">${escHtml((displayName||'?').slice(0,1))}</div>`;const tags=(r.tags|| []).slice(0,8);const moreTags=(r.tags|| []).length>8?`<span class="cmh-pill unknown">+${r.tags.length-8}</span>`:'';const isNewBadge=!isPageItem&& (state.newRoleBadges.get(r.id)||0)>Date.now();
+:`<div class="cmh-avatar-ph">${escHtml((displayName||'?').slice(0,1))}</div>`;const tags=(r.tags|| []).slice(0,8);const moreTags=(r.tags|| []).length>8?`<span class="cmh-pill unknown">+${r.tags.length-8}</span>`:'';const stateBadge=getUnifiedCardStateBadgeHtml(r,isPageItem);const chatOrFavBadge=getCardChatOrFavBadgeHtml(r,isPageItem);
+const isNewBadge=!isPageItem&& (state.newRoleBadges.get(r.id)||0)>Date.now();
 return`
       <div class="cmh-card ${checked?'checked':''}" data-card-id="${escHtml(r.id)}">
         ${isNewBadge?'<span class="cmh-new-badge">NEW</span>':''}
@@ -4345,18 +4392,16 @@ return`
         <div class="cmh-card-body">
           <div class="cmh-card-top">
             <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
-            <button type="button" class="cmh-star ${r.isFav?'fav':''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav?'取消收藏':'收藏（优先跳转分享页，不加入收藏夹）'}">${r.isFav?'★':'☆'}</button>
+            <div style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">
+              ${stateBadge}
+              ${chatOrFavBadge}
+              <button type="button" class="cmh-star ${r.isFav?'fav':''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav?'取消收藏':'收藏（优先跳转分享页，不加入收藏夹）'}">${r.isFav?'★':'☆'}</button>
+            </div>
           </div>
           <div class="cmh-meta">
             <span>✍️ ${escHtml(getAuthorDisplayName(r.authorId,r.authorName))}</span>
-            ${r.authorId?`<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并查看该作者作品：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0,6))}</button>`:''}
-            ${!isPageItem?`<span class="cmh-pill ${statusCls}">${escHtml(getStatusLabel(r))}</span>`:''}
+            ${r.authorId?`<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击打开 UID 操作菜单：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0,6))}</button>`:''}
             ${remark?`<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>`:''}
-            ${r.visibility&&r.visibility!=='未知'?`<span class="cmh-pill ${visCls}">${escHtml(r.visibility)}</span>`:''}
-            ${isPageItem
-?`<span class="cmh-pill ${r.favoriteKnown?(r.isFav?'active':'unchatted'):'unknown'}">${r.favoriteKnown?(r.isFav?'已收藏':'未收藏'):'状态待核对'}</span>`
-:`<span class="cmh-pill ${r.hasChatHistory?'chatted':'unchatted'}">${r.hasChatHistory?'已聊':'未聊'}</span>`
-}
           </div>
           ${r.detailError&&r.linkStatus==='unknown'?`<div style="margin-top:3px;font-size:10px;color:#b45309;">原因：${escHtml(r.detailError)}</div>`:''}
           ${tags.length?`
@@ -4489,7 +4534,7 @@ chatBadge=`<span class="cmh-pill active" title="一来一回计 1 轮 · 当前�
 if(m.lastChatAt){timeText=`<span class="cmh-pill chatted" title="${escHtml(formatDateTimeShort(m.lastChatAt))}">${escHtml(formatRelativeTime(m.lastChatAt))} · ${escHtml(formatDateTimeShort(m.lastChatAt).slice(0,10))}</span>`;}
 }
 }
-const isNewBadge=(state.newRoleBadges.get(r.id)||0)>Date.now();
+const isNewBadge=(state.newRoleBadges.get(r.id)||0)>Date.now();const chatStateBadge=getUnifiedCardStateBadgeHtml(r,false);
 return`
         <div class="cmh-card ${checked?'checked':''} ${isChattingNow?'is-chatting-now':''}">
           ${isNewBadge?'<span class="cmh-new-badge">NEW</span>':''}
@@ -4498,15 +4543,17 @@ return`
           <div class="cmh-card-body">
             <div class="cmh-card-top">
               <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
-              <button type="button" class="cmh-star ${r.isFav?'fav':''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav?'取消收藏':'收藏（优先跳转分享页，不加入收藏夹）'}">${r.isFav?'★':'☆'}</button>
+              <div style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">
+                ${chatStateBadge}
+                ${chatBadge}
+                <button type="button" class="cmh-star ${r.isFav?'fav':''}" data-toggle-fav="${escHtml(r.id)}" title="${r.isFav?'取消收藏':'收藏（优先跳转分享页，不加入收藏夹）'}">${r.isFav?'★':'☆'}</button>
+              </div>
             </div>
             <div class="cmh-meta">
               <span>✍️ ${escHtml(getAuthorDisplayName(r.authorId,r.authorName))}</span>
-              ${r.authorId?`<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0,6))}</button>`:''}
+              ${r.authorId?`<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击打开 UID 操作菜单：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0,6))}</button>`:''}
               ${isChattingNow?`<span class="cmh-pill vis-public">当前对话</span>`:''}
-              ${isRemoved?`<span class="cmh-pill deleted">已下架/已删</span>`:(isExpired?`<span class="cmh-pill expired">链接失效</span>`:(r.visibility&&r.visibility!=='未知'?`<span class="cmh-pill ${visCls}">${escHtml(r.visibility)}</span>`:''))}
               ${remark?`<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>`:''}
-              ${chatBadge}
               ${timeText}
             </div>
             <div class="cmh-card-footer">
@@ -4520,7 +4567,7 @@ return`
         </div>
       `;
 }).join('');listEl.innerHTML=html;listEl.querySelectorAll('[data-chat-chk]').forEach((cb)=> {cb.onchange=()=> {const id=cb.dataset.chatChk;if(cb.checked)state.chatSelectedIds.add(id);else state.chatSelectedIds.delete(id);cb.closest('.cmh-card')?.classList.toggle('checked',cb.checked);renderControls();};});listEl.querySelectorAll('[data-toggle-fav]').forEach((btn)=> {
-btn.onclick=()=> {const role=state.roles.find((r)=>r.id===btn.dataset.toggleFav);if(role)void handleToggleRoleFavorite(role,btn);};});listEl.querySelectorAll('[data-jump-uid]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();jumpToAuthorUidLookup(btn.dataset.jumpUid);};});listEl.querySelectorAll('[data-edit-remark]').forEach((btn)=> {btn.onclick=(e)=> {
+btn.onclick=()=> {const role=state.roles.find((r)=>r.id===btn.dataset.toggleFav);if(role)void handleToggleRoleFavorite(role,btn);};});listEl.querySelectorAll('[data-jump-uid]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();openAuthorUidModal(btn.dataset.jumpUid);};});listEl.querySelectorAll('[data-edit-remark]').forEach((btn)=> {btn.onclick=(e)=> {
 e.stopPropagation();const role=state.roles.find((r)=>r.id===btn.dataset.editRemark);if(role)void editRoleRemark(role);};});listEl.querySelectorAll('[data-chat-pv]').forEach((btn)=> {btn.onclick=()=> {const role=state.roles.find((r)=>r.id===btn.dataset.chatPv);if(role)void openArchivePreviewModal(role,null,-1);};});listEl.querySelectorAll('[data-chat-exp]').forEach((btn)=> {
 btn.onclick=()=> {const role=state.roles.find((r)=>r.id===btn.dataset.chatExp);if(role)openArchiveExportChoiceModal(role,null,-1);};});listEl.querySelectorAll('[data-chat-recheck]').forEach((btn)=> {btn.onclick=async()=> {const role=state.roles.find((r)=>r.id===btn.dataset.chatRecheck);if(!role)return;btn.disabled=true;try{const m=await inspectSingleRoleChatMeta(role,true);
 scheduleSaveCache();showToast(`「${getRoleDisplayName(role)}」检测结果：约 ${Math.floor(m.total/2)} 轮（共 ${m.total} 条消息）${m.lastChatAt?` · ${formatRelativeTime(m.lastChatAt)}`:''}`,'ok');renderAll();}catch(err){showToast(`重测失败：${err?.message||err}`,'err');btn.disabled=false;}
@@ -4598,12 +4645,14 @@ return`
                 <a class="cmh-name" href="${escHtml(getSessionUrl(r))}" target="_blank" rel="noopener" title="${escHtml(getRoleTitleTooltip(r))}">${escHtml(displayName)}</a>
                 ${isChattingNow?'<span class="cmh-pill active" style="background:var(--salt-grad);color:#fff;flex:0 0 auto;">当前在聊</span>':''}
               </div>
-              ${badge}
+              <div style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">
+                ${getUnifiedCardStateBadgeHtml(r,false)}
+                ${badge}
+              </div>
             </div>
             <div class="cmh-meta">
               <span>✍️ ${escHtml(getAuthorDisplayName(r.authorId,r.authorName))}</span>
-              ${r.authorId?`<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击复制完整 UID 并跳转按UID查询：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0,6))}</button>`:''}
-              ${isRemoved?`<span class="cmh-pill deleted">已下架/已删</span>`:(isExpired?`<span class="cmh-pill expired">链接失效</span>`:'')}
+              ${r.authorId?`<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(r.authorId)}" title="点击打开 UID 操作菜单：${escHtml(r.authorId)}">UID:${escHtml(r.authorId.slice(0,6))}</button>`:''}
               ${remark?`<span class="cmh-pill vis-private" title="平台原名：${escHtml(r.name)}">已备注</span>`:''}
             </div>
             ${statsBanner}
@@ -4617,7 +4666,7 @@ return`
           </div>
         </div>
       `;
-}).join('');listEl.querySelectorAll('[data-jump-uid]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();jumpToAuthorUidLookup(btn.dataset.jumpUid);};});listEl.querySelectorAll('[data-edit-remark]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();const role=state.roles.find((x)=>x.id===btn.dataset.editRemark);if(role)void editRoleRemark(role);};});
+}).join('');listEl.querySelectorAll('[data-jump-uid]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();openAuthorUidModal(btn.dataset.jumpUid);};});listEl.querySelectorAll('[data-edit-remark]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();const role=state.roles.find((x)=>x.id===btn.dataset.editRemark);if(role)void editRoleRemark(role);};});
 listEl.querySelectorAll('[data-arch-toggle]').forEach((btn)=> {btn.onclick=()=> {const role=state.roles.find((x)=>x.id===btn.dataset.archToggle);if(role)void loadArchivesForSingleRole(role,false);};});listEl.querySelectorAll('[data-arch-stats]').forEach((btn)=> {btn.onclick=()=> {const role=state.roles.find((x)=>x.id===btn.dataset.archStats);
 if(role)void computeRoleCrossArchiveStats(role);};});listEl.querySelectorAll('[data-arch-refresh]').forEach((btn)=> {btn.onclick=()=> {const role=state.roles.find((x)=>x.id===btn.dataset.archRefresh);if(role)void loadArchivesForSingleRole(role,true);};});listEl.querySelectorAll('[data-arch-load-role]').forEach((btn)=> {btn.onclick=()=> {
 const role=state.roles.find((x)=>x.id===btn.dataset.archLoadRole);const idx=Number(btn.dataset.archLoadIdx);if(role)void loadArchiveAndOpen(role,idx);};});listEl.querySelectorAll('[data-arch-pv-main]').forEach((btn)=> {btn.onclick=()=> {const role=state.roles.find((x)=>x.id===btn.dataset.archPvMain);if(role)void openArchivePreviewModal(role,null,-1);};});
@@ -4645,23 +4694,21 @@ return`
                   ${g.authorId?`<button type="button" class="cmh-uid-btn" data-jump-uid="${escHtml(g.authorId)}" title="点击复制完整 UID 并查看该作者作品：${escHtml(g.authorId)}">UID:${escHtml(g.authorId.slice(0,6))}</button>`:''}
                   <span style="font-size:10px;color:#96908E;font-weight:600;flex:0 0 auto;">(${g.rows.length}张)</span>
                 </div>
-                <button type="button" class="cmh-btn sky" style="padding:4px 10px;font-size:11px;flex:0 0 auto;"
-                  data-page-author-action="${escHtml(g.key)}" data-page-author-name="${escHtml(g.authorName)}"
-                  ${state.pageBusy||state.orgBusy?'disabled':''} title="点击选择：仅收藏未藏角色、以作者名新建并归入或加入已有收藏夹">
-                  ${ico('star')}<span>按作者收藏</span>
-                </button>
+                ${renderAuthorGroupActionsHtml({
+authorId:g.authorId,authorName:g.authorName,actionAttr:'data-page-author-action',actionNameAttr:'data-page-author-name',extraAttr:g.key,disabled:state.pageBusy||state.orgBusy,
+})}
               </div>
               ${isOpen?`
                 <div class="cmh-author-body">
-                  ${g.rows.map((r)=>renderCardHtml(r,{
-showCheck:true,checked:state.selectedPageIds.has(r.id),isPageItem:true,
+                  ${g.rows.map((r)=>renderCardHtml(r,{showCheck:true,checked:state.selectedPageIds.has(r.id),isPageItem:true,
 })).join('')}
                 </div>
               `:''}
             </div>
-          `;}).join('');listEl.querySelectorAll('[data-page-author-toggle]').forEach((bar)=> {bar.onclick=(e)=> {if(e.target.closest('[data-page-author-action], [data-jump-uid]'))return;const k=bar.dataset.pageAuthorToggle;if(autoOpenAll){
+          `;}).join('');listEl.querySelectorAll('[data-page-author-toggle]').forEach((bar)=> {bar.onclick=(e)=> {if(e.target.closest('[data-page-author-action], [data-group-author-remark], [data-jump-uid]'))return;const k=bar.dataset.pageAuthorToggle;if(autoOpenAll){
 if(state.pageClosedAuthors.has(k))state.pageClosedAuthors.delete(k);else state.pageClosedAuthors.add(k);}else{if(state.pageOpenAuthors.has(k))state.pageOpenAuthors.delete(k);else state.pageOpenAuthors.add(k);}
-renderControls();renderMainList();};});listEl.querySelectorAll('[data-page-author-action]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();const gKey=btn.dataset.pageAuthorAction;const gName=btn.dataset.pageAuthorName;const gObj=sorted.find((x)=>x.key===gKey);if(gObj)void openPageAuthorFolderModal(gKey,gName,gObj.rows);};});bindListEvents(true);return;}
+renderControls();renderMainList();};});listEl.querySelectorAll('[data-group-author-remark]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();editAuthorRemark(btn.dataset.groupAuthorRemark,btn.dataset.groupAuthorRaw||'');};});listEl.querySelectorAll('[data-page-author-action]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();
+const gKey=btn.dataset.pageAuthorAction;const gName=btn.dataset.pageAuthorName;const gObj=sorted.find((x)=>x.key===gKey);if(gObj)void openPageAuthorFolderModal(gKey,gName,gObj.rows);};});bindListEvents(true);return;}
 listEl.innerHTML=items.map((r)=>renderCardHtml(r,{showCheck:true,checked:state.selectedPageIds.has(r.id),isPageItem:true,})).join('');bindListEvents(true);return;}
 const filtered=getFilteredRoles();if(!filtered.length){listEl.innerHTML=state.roles.length
 ?`<div class="cmh-empty">当前筛选条件下没有匹配的角色卡。</div>`
@@ -4679,24 +4726,8 @@ const hiddenNoticeHtml=hiddenInvalidCount>0?`
           <button type="button" class="cmh-jump-link" id="roles-go-invalid"><span>已经失效</span>${ico('arrowRight')}</button>
         </div>
       `:'';const groupsHtml=sorted.length
-?sorted.map((g)=> {const isOpen=state.rolesOpenAuthors.has(g.key);const dispAuthor=g.isUnattributed?g.authorName:getAuthorDisplayName(g.authorId,g.authorName);const isMufyerAuthor=Boolean(!g.isUnattributed&&g.authorId&&isGenericAuthorName(g.authorName));const cleanAuthor=isMufyerAuthor?getAuthorCleanName(g.authorId,g.authorName):'';
-const hasResolvedName=Boolean(cleanAuthor&& !isGenericAuthorName(cleanAuthor));
-const rightActionsHtml=g.isUnattributed?'':`
-              <div style="display:flex;align-items:center;gap:5px;flex:0 0 auto;">
-                ${isMufyerAuthor?`
-                  <button type="button" class="cmh-mufyer-rem-btn ${hasResolvedName?'is-done':''}"
-                    data-roles-author-remark="${escHtml(g.authorId)}" data-roles-author-raw="${escHtml(g.authorName)}"
-                    title="${hasResolvedName?'修改该 mufyer 作者备注 / 投稿共创资料库':'为该 mufyer 作者填写原名备注（可选投稿至共创资料库）'}">
-                    ${ico('edit')}${hasResolvedName?'':'<span>备注</span>'}
-                  </button>
-                `:''}
-                <button type="button" class="cmh-btn sky" style="padding:4px 9px;font-size:10.5px;flex:0 0 auto;"
-                  data-roles-author-action="${escHtml(g.key)}" data-roles-author-name="${escHtml(g.authorName)}"
-                  ${state.orgBusy||state.scanning?'disabled':''} title="按作者收藏或一键归入收藏夹">
-                  ${ico('star')}<span>按作者收藏</span>
-                </button>
-              </div>
-            `;
+?sorted.map((g)=> {const isOpen=state.rolesOpenAuthors.has(g.key);const dispAuthor=g.isUnattributed?g.authorName:getAuthorDisplayName(g.authorId,g.authorName);const rightActionsHtml=g.isUnattributed?'':renderAuthorGroupActionsHtml({authorId:g.authorId,authorName:g.authorName,actionAttr:'data-roles-author-action',actionNameAttr:'data-roles-author-name',extraAttr:g.key,
+disabled:state.orgBusy||state.scanning,});
 return`
               <div class="cmh-author-box">
                 <div class="cmh-author-bar" data-roles-author-toggle="${escHtml(g.key)}">
@@ -4718,12 +4749,13 @@ showCheck,checked:state.selectedRoleIds.has(r.id),isPageItem:false,
               </div>
             `;}).join('')
 :`<div class="cmh-empty">当前筛选条件下没有可按作者分组的有效角色卡。</div>`;listEl.innerHTML=hiddenNoticeHtml+groupsHtml;listEl.querySelector('#roles-go-invalid')?.addEventListener('click',()=> {state.category='invalid';renderControls();renderMainList();});listEl.querySelectorAll('[data-roles-author-toggle]').forEach((bar)=> {bar.onclick=(e)=> {
-if(e.target.closest('[data-jump-uid], [data-roles-author-action], [data-roles-author-remark]'))return;const k=bar.dataset.rolesAuthorToggle;const wasOpen=state.rolesOpenAuthors.has(k);state.rolesOpenAuthors.clear();if(!wasOpen)state.rolesOpenAuthors.add(k);renderMainList();if(!wasOpen){requestAnimationFrame(()=> {
+if(e.target.closest('[data-jump-uid], [data-roles-author-action], [data-group-author-remark]'))return;const k=bar.dataset.rolesAuthorToggle;const wasOpen=state.rolesOpenAuthors.has(k);state.rolesOpenAuthors.clear();if(!wasOpen)state.rolesOpenAuthors.add(k);renderMainList();if(!wasOpen){requestAnimationFrame(()=> {
 const targetBar=[...listEl.querySelectorAll('[data-roles-author-toggle]')].find((el)=>el.dataset.rolesAuthorToggle===k);if(targetBar&&listEl){const box=targetBar.closest('.cmh-author-box')||targetBar;const delta=box.getBoundingClientRect().top-listEl.getBoundingClientRect().top;const nextTop=Math.max(0,listEl.scrollTop+delta-6);listEl.scrollTo({top:nextTop,behavior:'smooth'});
 }
 });}
-};});listEl.querySelectorAll('[data-roles-author-remark]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();editAuthorRemark(btn.dataset.rolesAuthorRemark,btn.dataset.rolesAuthorRaw||'mufyer');};});listEl.querySelectorAll('[data-roles-author-action]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();const gKey=btn.dataset.rolesAuthorAction;
-const gName=btn.dataset.rolesAuthorName;const gObj=sorted.find((x)=>x.key===gKey);if(gObj)void openPageAuthorFolderModal(gKey,gName,gObj.rows,{source:'roles'});};});bindListEvents(false);return;}
+};});listEl.querySelectorAll('[data-roles-author-remark]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();editAuthorRemark(btn.dataset.rolesAuthorRemark,btn.dataset.rolesAuthorRaw||'mufyer');};});listEl.querySelectorAll('[data-group-author-remark]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();
+editAuthorRemark(btn.dataset.groupAuthorRemark,btn.dataset.groupAuthorRaw||'');};});listEl.querySelectorAll('[data-roles-author-action]').forEach((btn)=> {btn.onclick=(e)=> {e.stopPropagation();const gKey=btn.dataset.rolesAuthorAction;const gName=btn.dataset.rolesAuthorName;const gObj=sorted.find((x)=>x.key===gKey);
+if(gObj)void openPageAuthorFolderModal(gKey,gName,gObj.rows,{source:'roles'});};});bindListEvents(false);return;}
 const isAllCat=state.category==='all';const limit=isAllCat?Math.max(200,Number(state.rolesAllRenderLimit)||200):filtered.length;const sliced=filtered.slice(0,limit);const remain=filtered.length-sliced.length;listEl.innerHTML=sliced.map((r)=>renderCardHtml(r,{showCheck,checked:state.selectedRoleIds.has(r.id),isPageItem:false,})).join('')+(remain>0
 ?`<div class="cmh-load-more-bar">
           <button type="button" class="cmh-btn" id="btn-roles-load-more">加载更多（剩余 ${remain} 条）</button>
@@ -4732,7 +4764,7 @@ const isAllCat=state.category==='all';const limit=isAllCat?Math.max(200,Number(s
 :'');listEl.querySelector('#btn-roles-load-more')?.addEventListener('click',()=> {state.rolesAllRenderLimit=limit+200;renderMainList();});listEl.querySelector('#btn-roles-load-all')?.addEventListener('click',()=> {state.rolesAllRenderLimit=filtered.length;renderMainList();});bindListEvents(false);}
 function bindListEvents(isPageTab){listEl.querySelectorAll('[data-chk-id]').forEach((cb)=> {cb.onchange=()=> {const id=cb.dataset.chkId;const set=isPageTab?state.selectedPageIds:state.selectedRoleIds;if(cb.checked)set.add(id);else set.delete(id);cb.closest('.cmh-card')?.classList.toggle('checked',cb.checked);renderControls();};});
 listEl.querySelectorAll('[data-toggle-fav]').forEach((btn)=> {btn.onclick=()=> {const id=btn.dataset.toggleFav;const list=isPageTab?state.pageRoles:state.roles;const role=list.find((r)=>r.id===id);if(role)void handleToggleRoleFavorite(role,btn);};});listEl.querySelectorAll('[data-jump-uid]').forEach((uidBtn)=> {uidBtn.onclick=(e)=> {e.stopPropagation();
-jumpToAuthorUidLookup(uidBtn.dataset.jumpUid);};});listEl.querySelectorAll('[data-click-tag]').forEach((tagBtn)=> {tagBtn.onclick=()=> {const tag=tagBtn.dataset.clickTag;if(state.view==='page'){state.pageSearchQuery=toggleTagTokenInQuery(state.pageSearchQuery,tag);}else{state.searchQuery=toggleTagTokenInQuery(state.searchQuery,tag);}
+openAuthorUidModal(uidBtn.dataset.jumpUid,uidBtn.dataset.authorRaw||'');};});listEl.querySelectorAll('[data-click-tag]').forEach((tagBtn)=> {tagBtn.onclick=()=> {const tag=tagBtn.dataset.clickTag;if(state.view==='page'){state.pageSearchQuery=toggleTagTokenInQuery(state.pageSearchQuery,tag);}else{state.searchQuery=toggleTagTokenInQuery(state.searchQuery,tag);}
 renderControls();renderMainList();};});listEl.querySelectorAll('[data-edit-remark]').forEach((rBtn)=> {rBtn.onclick=(e)=> {e.stopPropagation();const id=rBtn.dataset.editRemark;const list=isPageTab?state.pageRoles:state.roles;const role=list.find((r)=>r.id===id);if(role)void editRoleRemark(role);};});listEl.querySelectorAll('[data-quick-folder]').forEach((fBtn)=> {
 fBtn.onclick=(e)=> {e.stopPropagation();const id=fBtn.dataset.quickFolder;const list=isPageTab?state.pageRoles:state.roles;const role=list.find((r)=>r.id===id);if(role)void openQuickAddToFolderModal(role);};});}
 function renderAll(){if(!uiReady)return;renderHeader();renderControls();renderMainList();setStatus(state.statusText,state.statusTone,true);setProgress(state.phaseText,state.progressPct,true);if(statusWrapEl&& !statusWrapEl.classList.contains('is-hidden')){if(hasActiveBackgroundTask()){stopStatusBarCountdown(true);}else if(!statusFadeTimer){scheduleStatusBarAutoFade(5000);}
