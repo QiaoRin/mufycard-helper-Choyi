@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.5.1
+// @version      2.5.2
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -23,10 +23,10 @@
 // @noframes
 // ==/UserScript==
 // Author: Choyi (ee) | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV251';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV252';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
 const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.5.1';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
+:'2.5.2';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
 const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={
 back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
 book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -49,17 +49,16 @@ arrowRight:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d
 starBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.48"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><polygon points="14,4.8 16.1,11.9 23.2,14 16.1,16.1 14,23.2 11.9,16.1 4.8,14 11.9,11.9" stroke-width="1.15" fill="#ffffff" fill-opacity="0.78"/><circle cx="14" cy="14" r="1.7" fill="#ffffff" stroke="currentColor" stroke-width="0.7"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',
 miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',
 miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',};const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[
-{version:'2.5.1',date:'2026-12-08',added:[
-'角色下拉列表支持每15个分批加载与全库搜索',],fixed:[
-'修改归属默认仅展示近期聊天扫出的角色',],},{version:'2.5.0',date:'2026-12-08',added:[
-'补查角色改为轻量实时搜索下拉框',],fixed:[
-'修复补查卡死与筛选全选按钮排版',],},{version:'2.4.11',date:'2026-12-08',added:[
-'口粮统计点表筛选与模型合并',],fixed:[
+{version:'2.5.2',date:'2026-12-08',added:[],fixed:[
+'补查下拉框默认仅展示近期扫出的角色，输入可搜全部',],},{version:'2.5.1',date:'2026-12-08',added:[
+'角色下拉支持分批加载与全库搜索',],fixed:[
+'修改归属默认仅展示近期扫出的角色',],},{version:'2.5.0',date:'2026-12-08',added:[
+'补查角色改为搜索下拉框',],fixed:[
+'修复补查卡死与筛选按钮排版',],},{version:'2.4.11',date:'2026-12-08',added:[
+'口粮统计点表筛选',],fixed:[
 '精简高级设置与账单汇总',],},{version:'2.4.10',date:'2026-12-08',added:[
-'口粮统计界面美化与说明',],fixed:[
-'优化账号管理与对话同步',],},{version:'2.4.9',date:'2026-12-08',added:[
-'新增口粮统计页面',],fixed:[
-'精简账号管理排版',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
+'口粮统计界面美化',],fixed:[
+'优化账号管理与对话同步',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -5538,7 +5537,7 @@ root.innerHTML=`<style>
           <div class="lj-extra-wrap" id="extraRoleWrap">
             <div class="lj-btn-row">
               <div class="lj-pick-box">
-                <input id="extraRole" type="text" autocomplete="off" placeholder="输入或选择角色名/备注名补查...">
+                <input id="extraRole" type="text" autocomplete="off" placeholder="点选近期扫出的角色，或输入关键词搜索全部角色...">
                 <button type="button" class="lj-pick-clear" id="extraRoleClear" title="清空当前输入" hidden>×</button>
               </div>
               <button type="button" class="pill-btn sky sm" id="extraQuery" data-run>补查</button>
@@ -5560,8 +5559,8 @@ root.innerHTML=`<style>
     <div id="candidateModal" hidden></div>`;
 attachCostLedgerHost();root.querySelector('#query').onclick=()=>void runCostLedgerQuery(true);root.querySelector('#refresh').onclick=()=>void runCostLedgerQuery(false);root.querySelector('#stop').onclick=()=> {costLedger.stop=true;updateLedgerProgress('正在停止口粮反查...',null,'warn',true);};const extraWrap=root.querySelector('#extraRoleWrap');
 const extraInp=root.querySelector('#extraRole');const extraClear=root.querySelector('#extraRoleClear');const extraSuggest=root.querySelector('#extraSuggest');const extraPicker=attachLedgerRolePicker({wrapEl:extraWrap,inputEl:extraInp,listEl:extraSuggest,clearBtn:extraClear,shadowRoot:root,outsideEl:root,batchSize:15,openOnFocus:true,
-getDefaultItems:()=>costLedger.allRolePool|| [],getSearchItems:()=>costLedger.allRolePool|| [],getSelectedId:()=>costLedger.pickedExtraRoleId||'',emptyDefaultText:'暂无角色记录，可直接粘贴角色 ID 补查',emptySearchText:'未找到匹配角色，也可直接粘贴角色 ID',onPick:(id)=> {costLedger.pickedExtraRoleId=id;},onInputChange:()=> {costLedger.pickedExtraRoleId='';},
-onEnter:()=> {root.querySelector('#extraQuery')?.click();},});root.querySelector('#extraQuery').onclick=()=> {extraPicker.close();const resolvedId=costLedger.pickedExtraRoleId||resolveExtraRoleInputToId(extraInp.value);if(!resolvedId){showToast('未找到匹配角色，请从下拉列表选择或输入完整角色 ID','warn');return;}
+getDefaultItems:()=>costLedger.recentRolePool|| [],getSearchItems:()=>costLedger.allRolePool|| [],getSelectedId:()=>costLedger.pickedExtraRoleId||'',defaultBannerText:'近期聊天扫出的角色（共 {n} 个 · 输入关键词可搜全部角色）',emptyDefaultText:'近期聊天暂无扫出的角色，输入关键词可搜全部角色或粘贴 ID',emptySearchText:'未找到匹配角色，也可直接粘贴角色 ID',onPick:(id)=> {costLedger.pickedExtraRoleId=id;},
+onInputChange:()=> {costLedger.pickedExtraRoleId='';},onEnter:()=> {root.querySelector('#extraQuery')?.click();},});root.querySelector('#extraQuery').onclick=()=> {extraPicker.close();const resolvedId=costLedger.pickedExtraRoleId||resolveExtraRoleInputToId(extraInp.value);if(!resolvedId){showToast('未找到匹配角色，请从下拉列表选择或输入完整角色 ID','warn');return;}
 void runCostLedgerQuery(true,[resolvedId]);};const applyRoleSelectionChange=()=> {root.querySelector('#buckets').innerHTML='';buildCostLedgerBuckets();costLedger.viewPage=0;renderCostLedgerTables();};root.querySelector('#rolesAll').onclick=()=> {const boxes=[...root.querySelectorAll('[data-role]')];if(!boxes.length)return;const allChecked=boxes.every((e)=>e.checked);
 boxes.forEach((e)=> {e.checked=!allChecked;});applyRoleSelectionChange();};root.querySelector('#rolesUnassigned').onclick=()=> {const boxes=[...root.querySelectorAll('[data-role]')];const checked=boxes.filter((e)=>e.checked);const onlyUnassigned=checked.length===1&&checked[0].value==='unassigned';boxes.forEach((e)=> {e.checked=!onlyUnassigned&&e.value==='unassigned';});
 applyRoleSelectionChange();};root.querySelector('#rolesClear').onclick=()=> {root.querySelectorAll('[data-role],[data-bucket]').forEach((e)=> {e.checked=false;});applyRoleSelectionChange();};root.querySelector('#rolesToggleZero').onclick=()=> {costLedger.showZeroRoles=!costLedger.showZeroRoles;buildCostLedgerFilters();};
