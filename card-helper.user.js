@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.5.7
+// @version      2.5.8
 // @author       Choyi
 // @description  角色扫描与链接状态检测、标签加载与搜索、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -23,10 +23,10 @@
 // @noframes
 // ==/UserScript==
 // Author: Choyi (ee) | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV257';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV258';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
 const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.5.7';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
+:'2.5.8';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
 const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={
 back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
 book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -50,15 +50,15 @@ send:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="
 starBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.48"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><polygon points="14,4.8 16.1,11.9 23.2,14 16.1,16.1 14,23.2 11.9,16.1 4.8,14 11.9,11.9" stroke-width="1.15" fill="#ffffff" fill-opacity="0.78"/><circle cx="14" cy="14" r="1.7" fill="#ffffff" stroke="currentColor" stroke-width="0.7"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',
 miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',
 miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',};const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[
-{version:'2.5.7',date:'2026-12-09',added:[],fixed:[
-'精简首页多余数字，优化任务结束 3 秒倒计时收起',],},{version:'2.5.6',date:'2026-12-09',added:[
-'管理收藏夹多选批量删除，快捷追更一键关注',],fixed:[
+{version:'2.5.8',date:'2026-12-09',added:[],fixed:[
+'优化快捷追更按钮、展开定位与同步进度显示','精简存档整理轮数与初识展示格式',],},{version:'2.5.7',date:'2026-12-09',added:[],fixed:[
+'精简首页多余数字，优化任务结束 3 秒倒计时',],},{version:'2.5.6',date:'2026-12-09',added:[
+'管理收藏夹批量删除，快捷追更一键关注',],fixed:[
 '优化侧边图标、改备注显示与说明文案',],},{version:'2.5.5',date:'2026-12-09',added:[
 '快捷追更折叠展示仅链接角色',],fixed:[
 '优化主页底部与快捷追更排版',],},{version:'2.5.4',date:'2026-12-09',added:[
 '新增「快捷追更」专区',],fixed:[
-'主页与收藏整理排版优化',],},{version:'2.5.3',date:'2026-12-08',added:[],fixed:[
-'精简口粮账单，修复非首页误弹',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
+'主页与收藏整理排版优化',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -1228,11 +1228,13 @@ folderId,selectedCards.map((c)=>c.id),(done,total)=>setProgress(`加入收藏夹
 state.orgBusy=false;renderAll();}
 }
 function extractAuthorUidFromInput(raw){const s=String(raw||'').trim();if(!s)return'';const m=s.match(/[?&](?:id|userId|creatorId)=([0-9a-f-]{8,})/i);if(m&&m[1])return m[1].trim();if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s))return s;return'';}
-async function requestFollowedAuthorsList(){const authorMap=new Map();const seenSigs=new Set();const pageSize=20;for(let page=1;page<=200;page++ ){const env=await apiRequest(`/api/users/follows/list?pageNum=${page}&pageSize=${pageSize}&type=1`,'GET',null,undefined,true);const rows=extractRowsFromPayload(env).filter((r)=>r&& (r.userId||r.id));if(!rows.length)break;
-const sig=rows.map((r)=>String(r.userId||r.id)).join('|');if(sig&&seenSigs.has(sig))break;if(sig)seenSigs.add(sig);const before=authorMap.size;for(const r of rows){const uid=String(r.userId||r.id||'').trim();if(!uid||authorMap.has(uid))continue;const username=String(r.username||r.nickname||r.name||'').trim();const avatarUrl=String(r.avatarUrl||r.avatar||'').trim();
-const followedAt=String(r.followedAt||'').trim();authorMap.set(uid,{userId:uid,username,avatarUrl,followedAt,isManualLookup:false});if(username&& !isGenericAuthorName(username)){state.authorCache.set(uid,username);if(state.authorOrigNameMap.get(uid)!==username){state.authorOrigNameMap.set(uid,username);}
+async function requestFollowedAuthorsList(onProgress=null){const authorMap=new Map();const seenSigs=new Set();const pageSize=20;let apiTotal=null;for(let page=1;page<=200;page++ ){const env=await apiRequest(`/api/users/follows/list?pageNum=${page}&pageSize=${pageSize}&type=1`,'GET',null,undefined,true);const rows=extractRowsFromPayload(env).filter((r)=>r&& (r.userId||r.id));
+const meta=readPaginationMeta(env);if(meta.total!=null)apiTotal=meta.total;if(!rows.length)break;const sig=rows.map((r)=>String(r.userId||r.id)).join('|');if(sig&&seenSigs.has(sig))break;if(sig)seenSigs.add(sig);const before=authorMap.size;for(const r of rows){const uid=String(r.userId||r.id||'').trim();if(!uid||authorMap.has(uid))continue;
+const username=String(r.username||r.nickname||r.name||'').trim();const avatarUrl=String(r.avatarUrl||r.avatar||'').trim();const followedAt=String(r.followedAt||'').trim();authorMap.set(uid,{userId:uid,username,avatarUrl,followedAt,isManualLookup:false});if(username&& !isGenericAuthorName(username)){state.authorCache.set(uid,username);
+if(state.authorOrigNameMap.get(uid)!==username){state.authorOrigNameMap.set(uid,username);}
 }
 }
+if(typeof onProgress==='function'){onProgress(authorMap.size,apiTotal,page);}
 if(authorMap.size===before)break;if(!payloadHasMore(env,rows,page,pageSize,authorMap.size))break;await sleep(75);}
 return[...authorMap.values()];}
 async function fetchAuthorProfileMeta(uid){const key=String(uid||'').trim();if(!key)return{userId:'',username:'',avatarUrl:''};try{const d=await apiRequest(`/api/users/profiles?userId=${encodeURIComponent(key)}`);const prof=d?.data||d?.profile||d|| {};const username=String(prof?.username||prof?.nickname||prof?.nickName||prof?.name||prof?.displayName||'').trim();
@@ -1240,8 +1242,10 @@ const avatarUrl=String(prof?.avatarUrl||prof?.avatar||prof?.profileImage||prof?.
 return{userId:key,username,avatarUrl};}catch(_){return{userId:key,username:state.authorCache.get(key)||'',avatarUrl:''};}
 }
 async function syncFollowedAuthorsList(silent=false){if(state.followListLoading)return false;scanStoredAuth();if(!authToken){if(!silent)showToast('未检测到登录凭证，请先确认已登录','err');return false;}
-state.followListLoading=true;syncBackgroundRunningUI();if(state.view==='follow')renderControls();try{setStatus('正在同步关注作者列表...');const fetched=await requestFollowedAuthorsList();const fetchedIds=new Set(fetched.map((a)=>a.userId));const manualKept=(state.followAuthors|| []).filter((a)=>a&&a.isManualLookup&& !fetchedIds.has(a.userId));
-state.followAuthors=[...manualKept,...fetched];state.followLoadedOnce=true;await saveCacheNow();if(!silent){const msg=`已同步 ${fetched.length} 位关注作者`;setStatus(msg,'ok');showToast(msg,'ok');}
+state.followListLoading=true;syncBackgroundRunningUI();if(state.view==='follow')renderControls();try{setProgress('同步关注列表',10);setStatus('正在同步关注作者列表...');const fetched=await requestFollowedAuthorsList((count,total,page)=> {const pct=total&&total>0
+?Math.min(95,Math.max(12,Math.round((count/total)*95)))
+:Math.min(92,12+page*12);setProgress('同步关注列表',pct);setStatus(`正在同步关注作者列表（已获取 ${count}${total?`/${total}`:''} 位）...`);});const fetchedIds=new Set(fetched.map((a)=>a.userId));const manualKept=(state.followAuthors|| []).filter((a)=>a&&a.isManualLookup&& !fetchedIds.has(a.userId));state.followAuthors=[...manualKept,...fetched];state.followLoadedOnce=true;await saveCacheNow();
+setProgress('同步完成',100);if(!silent){const msg=`已同步 ${fetched.length} 位关注作者`;setStatus(msg,'ok');showToast(msg,'ok');}
 return true;}catch(err){if(!silent){setStatus(`同步关注列表失败：${err?.message||err}`,'err');showToast(`同步关注列表失败：${err?.message||err}`,'err');}
 return false;}finally{state.followListLoading=false;syncBackgroundRunningUI();if(state.view==='follow'||state.view==='home')renderAll();}
 }
@@ -1300,15 +1304,17 @@ async function lookupFollowAuthorByUid(uidOverride=''){const raw=String(uidOverr
 scanStoredAuth();if(!authToken){showToast('未检测到登录凭证，请先确认已登录','err');return;}
 clearManualFollowLookups();let author=state.followAuthors.find((a)=>a.userId===uid);setStatus(`正在拉取作者 UID：${uid.slice(0,12)}...`);if(!author){const prof=await fetchAuthorProfileMeta(uid);author={userId:uid,username:prof.username||'',avatarUrl:prof.avatarUrl||'',followedAt:'',isManualLookup:true,};state.followAuthors.unshift(author);
 }else if(!author.avatarUrl|| !author.username){const prof=await fetchAuthorProfileMeta(uid);if(prof.username&& !author.username)author.username=prof.username;if(prof.avatarUrl&& !author.avatarUrl)author.avatarUrl=prof.avatarUrl;}
-state.followExpandedIds.add(uid);if(state.followSearchQuery&&extractAuthorUidFromInput(state.followSearchQuery)===uid){state.followSearchQuery=uid;}
+state.followExpandedIds.clear();state.followExpandedIds.add(uid);if(state.followSearchQuery&&extractAuthorUidFromInput(state.followSearchQuery)===uid){state.followSearchQuery=uid;}
 renderAll();const res=await refreshFollowAuthorCards(author,{silent:false});if(res.ok&&res.count===0){const disp=getAuthorDisplayName(uid,author.username);showToast(`作者「${disp}」当前暂无公开角色卡`,'warn');}
 if(state.view==='follow'){renderAll();if(listEl)listEl.scrollTop=0;}
 }
 function toggleFollowAuthorPin(uid){const id=String(uid||'').trim();if(!id)return;if(state.followPinnedIds.has(id)){state.followPinnedIds.delete(id);showToast('已取消置顶','ok');}else{state.followPinnedIds.add(id);showToast('已置顶，下次进入将自动刷新上新','ok');}
 scheduleSaveCache();renderAll();}
 function toggleFollowAuthorExpand(uid){const id=String(uid||'').trim();if(!id)return;if(state.followExpandedIds.has(id)){state.followExpandedIds.delete(id);renderAll();return;}
-state.followExpandedIds.add(id);const unreadNew=state.followNewIdsMap.get(id);if(Array.isArray(unreadNew)&&unreadNew.length){const orderSet=state.followSessionNewOrderMap.get(id)||new Set();unreadNew.forEach((cid)=>orderSet.add(cid));state.followSessionNewOrderMap.set(id,orderSet);markRolesAsNew(unreadNew,6500);state.followNewIdsMap.delete(id);scheduleSaveCache();}
-renderAll();if(!state.followCardsMap.has(id)){const author=state.followAuthors.find((a)=>a.userId===id);if(author)void refreshFollowAuthorCards(author,{silent:true});}
+state.followExpandedIds.clear();state.followExpandedIds.add(id);const unreadNew=state.followNewIdsMap.get(id);if(Array.isArray(unreadNew)&&unreadNew.length){const orderSet=state.followSessionNewOrderMap.get(id)||new Set();unreadNew.forEach((cid)=>orderSet.add(cid));state.followSessionNewOrderMap.set(id,orderSet);markRolesAsNew(unreadNew,6500);state.followNewIdsMap.delete(id);
+scheduleSaveCache();}
+renderAll();requestAnimationFrame(()=> {const targetCard=[...(listEl?.querySelectorAll('[data-fw-au]')|| [])].find((el)=>el.dataset.fwAu===id);if(targetCard&&listEl){const delta=targetCard.getBoundingClientRect().top-listEl.getBoundingClientRect().top;const nextTop=Math.max(0,listEl.scrollTop+delta-6);listEl.scrollTo({top:nextTop,behavior:'smooth'});}
+});if(!state.followCardsMap.has(id)){const author=state.followAuthors.find((a)=>a.userId===id);if(author)void refreshFollowAuthorCards(author,{silent:true});}
 }
 function getSortedFollowAuthorsForView(){const q=String(state.followSearchQuery||'').trim().toLocaleLowerCase('zh-CN');const qUid=extractAuthorUidFromInput(state.followSearchQuery).toLocaleLowerCase('zh-CN');const list=state.followAuthors.filter((a)=> {if(!q)return true;const uidLow=String(a.userId||'').toLocaleLowerCase('zh-CN');if(qUid&&uidLow===qUid)return true;
 const dispName=getAuthorDisplayName(a.userId,a.username);const authorHay=`${dispName} ${a.username||''} ${a.userId||''}`.toLocaleLowerCase('zh-CN');const terms=q.split(/[\s,，、]+/).filter(Boolean);const plainTerms=terms.filter((t)=> !t.startsWith('#')&& !t.startsWith('-#'));if(plainTerms.length&&terms.length===plainTerms.length&&plainTerms.every((t)=>authorHay.includes(t))){
@@ -2489,7 +2495,7 @@ const STATUS_FADE_MS=3000;function resetProgressBarVisual(){state.progressPct=0;
 function syncBackgroundRunningUI(){const running=hasActiveBackgroundTask();const justStarted=!wasBgRunning&&running;const justFinished=wasBgRunning&& !running;wasBgRunning=running;if(fab){fab.classList.toggle('is-bg-running',running);fab.title=running
 ?'角色卡小助手ᗜ×ᗜ（任务后台运行中，点击展开查看）'
 :'角色卡小助手ᗜ×ᗜ（点击展开，可拖动吸附边缘）';if(justFinished)triggerFabDoneSparkle();}
-const track=progressFillEl?.parentElement;if(track){track.hidden=!running;track.classList.toggle('is-running',running);if(!running){track.classList.remove('is-done');}
+const track=progressFillEl?.parentElement;if(track){const showTrack=running&&state.progressPct>0;track.hidden=!showTrack;track.classList.toggle('is-running',showTrack);if(!showTrack){track.classList.remove('is-done');}
 }
 if(bgHintEl){if(running&& (justStarted|| !bgHintShownForRun)){bgHintShownForRun=true;startBgHintCountdown(3000);}else if(!running){bgHintShownForRun=false;stopBgHintCountdown(true);}
 }
@@ -2513,8 +2519,8 @@ function setStatus(text,tone='info',silentSync=false){state.statusText=text;stat
 syncBackgroundRunningUI();if(!silentSync&&statusWrapEl){if(hasActiveBackgroundTask()){revealStatusBar(0);}else{revealStatusBar(STATUS_FADE_MS);}
 }
 }
-function setProgress(phaseText,pct,silentSync=false){state.phaseText=phaseText;state.progressPct=Math.max(0,Math.min(100,Number(pct)||0));const running=hasActiveBackgroundTask();if(progressFillEl){progressFillEl.style.width=`${state.progressPct}%`;const track=progressFillEl.parentElement;if(track){track.hidden=!running;
-track.classList.toggle('has-pct',running&&state.progressPct>0);if(running&&state.progressPct>=100){track.classList.remove('is-done');void track.offsetWidth;track.classList.add('is-done');}else{track.classList.remove('is-done');}
+function setProgress(phaseText,pct,silentSync=false){state.phaseText=phaseText;state.progressPct=Math.max(0,Math.min(100,Number(pct)||0));const running=hasActiveBackgroundTask();if(progressFillEl){progressFillEl.style.width=`${state.progressPct}%`;const track=progressFillEl.parentElement;if(track){const showTrack=running&&state.progressPct>0;track.hidden=!showTrack;
+track.classList.toggle('has-pct',showTrack);if(running&&state.progressPct>=100){track.classList.remove('is-done');void track.offsetWidth;track.classList.add('is-done');}else{track.classList.remove('is-done');}
 }
 }
 syncBackgroundRunningUI();if(!silentSync&&statusWrapEl){if(!running&&state.progressPct>=100){revealStatusBar(STATUS_FADE_MS);}else if(running){revealStatusBar(0);}
@@ -2738,7 +2744,7 @@ function openGuideModal(){const old=panel.querySelector('.cmh-modal-mask');if(ol
 ['按作者整理','点「扫描作者列表」按 UID 分组，勾选作品后选夹或一键以作者名新建并归入（默认名作者支持改备注与投稿）。'],['按角色/标签整理','搜角色名、作者或空格组合 #标签，也可粘贴角色链接/ID 查询，勾选后归入收藏夹。'],['未在收藏夹','一键排查已收藏但未归入任何收藏夹的角色，勾选后批量归夹。'],['管理收藏夹','支持新增、搜索夹名或角色、筛选空夹、单张移出，以及多选/全选一键批量删除收藏夹（均不取消角色收藏）。'],],},follow:{title:'快捷追更 · 说明',items:[
 ['关注同步与自动查上新','进入自动同步关注作者；有置顶则自动刷置顶作者，无置顶且关注少于 5 人时自动全刷。上新作者左上角标红 NEW，展开后新卡置顶并闪烁。'],['按 UID 查作者与关注','在搜索栏粘贴作者 UID 或主页链接点「查UID」临时拉取作品；未关注作者可直接点「关注」，清空搜索或离开页面自动清理临时卡片。'],['仅链接折叠与一键收藏','展开作品后，当前账号可打开的仅链接角色默认折叠在虚线框底部；点作者「一键收藏」自动排除已藏并支持直接收藏或归夹。'],['快捷打招呼','可单点角色右下角「Hi」立刻静默发送，或跨作者多选后点顶部「一键静默打招呼」。'],],},chat:{title:'当前对话 · 说明',items:[
 ['主对话检测与导出','检测各角色当前主对话轮数（不含历史存档），支持快捷预览与导出原版/纯净版；正在聊天的角色自动置顶，超 450 轮会高亮提醒。'],['对话轮数提醒气泡','默认开启（可在主页「当前对话」卡片右下角开关）：进聊天页顶部轻量显示轮数，超 450 轮变红并提供「去导出」入口。'],['无记录排查与排序','切「无记录」可找出实际为空的会话并勾选补发打招呼；支持按最近聊过、最久未聊与轮数最多排序。'],],},archives:{title:'存档整理 · 说明',items:[
-['扫描或单卡查看','点「扫描全部存档」统计全号存档，也可搜索单个角色点「查看存档」读取。'],['估算轮数与初识','默认按存档数降序；点顶部「估算轮数」或单卡「统计轮数/初识」可查看跨档累计轮数与初识日期。'],['载入 / 预览 / 改名 / 删除','点「载入」设为当前对话并打开；点「预览」进入小说阅读模式（支持隐藏/折叠片段、改名与删除），已下架角色支持改备注。','※ 该界面的载入、更改备注或删除会同步修改本账号数据，请谨慎操作。'],['双版本导出','分页拉取完整存档内容，支持导出原版或纯净阅读版 .txt，途中可随时停止并保存已读。'],],},accounts:{title:'账号管理 · 说明',items:[
+['扫描或单卡查看','点「扫描全部存档」统计全号存档，也可搜索单个角色点「查看存档」读取。'],['估算轮数与初识','默认按存档数降序；点顶部「估算轮数」或单卡「统计轮数」可查看累计对话轮数与初识日期。'],['载入 / 预览 / 改名 / 删除','点「载入」设为当前对话并打开；点「预览」进入小说阅读模式（支持隐藏/折叠片段、改名与删除），已下架角色支持改备注。','※ 该界面的载入、更改备注或删除会同步修改本账号数据，请谨慎操作。'],['双版本导出','分页拉取完整存档内容，支持导出原版或纯净阅读版 .txt，途中可随时停止并保存已读。'],],},accounts:{title:'账号管理 · 说明',items:[
 ['保存与编辑账号','支持保存多个账号并设备注，点右上角「编辑」可修改备注、邮箱或密码；密码仅存于本地，仅在登录和签到时发往官方接口。'],['即时扣费提醒','顶部开关默认开启（按账号记忆）：每条回复结算后在侧边栏旁飘出扣费数值（免费猫粮海盐蓝、付费罐头柔玫瑰粉）。'],['账单速览与口粮统计','「账单速览」查看今日/昨日消耗（00:00 刷新）；「口粮统计」按日期、角色、模型与存档反查流水明细。'],['签到与切号隔离','进入自动刷新当前号状态，按凌晨 04:00 周期判定签到状态；一键切号会自动隔离各号本地数据。'],],},ledger:{title:'口粮统计 · 说明',items:[
 ['查询与刷新流水','选日期点「查询」读取官方流水（平台最多开放最近 10 页）并自动匹配角色与存档；聊完点「刷新流水」即可更新。'],['点表一键筛选','点击「角色消耗」表任意角色行即可只看该角色明细，再点或点「清除筛选」恢复；多选可展开「角色筛选」。'],['自动匹配与待归属','保持勾选「含自动匹配」可自动归类；无法唯一判定的扣费暂放「待归属」，可在底部点「候选」或「归属」手动确认。'],['高级设置与补查','模型默认自动对应；补查历史角色可在「高级设置与补查」搜选角色名补查，点「导出」保存 JSON 备份。'],],},};const g=guides[state.view]||guides.home;const mask=document.createElement('div');
 mask.className='cmh-modal-mask';
@@ -3735,9 +3741,7 @@ const unfavSel=vis.filter((r)=>state.selectedPageIds.has(r.id)&& !(r.favoriteKno
 const favBtn=controlsEl.querySelector('#btn-page-fav');if(favBtn){favBtn.innerHTML=`${ico('star')}<span>一键收藏 (${unfavSel})</span>`;favBtn.disabled=state.pageBusy|| !unfavSel;}
 renderMainList();};pageSearchInput.addEventListener('compositionstart',()=> {pageComposing=true;});pageSearchInput.addEventListener('compositionend',()=> {pageComposing=false;syncPageSearch();});pageSearchInput.addEventListener('input',()=> {if(pageComposing)return;syncPageSearch();});return;}
 if(state.view==='follow'){const pinnedTargets=state.followAuthors.filter((a)=> !a.isManualLookup&&state.followPinnedIds.has(a.userId));const followedOnly=state.followAuthors.filter((a)=> !a.isManualLookup);const expandedCards=getFollowExpandedVisibleCards();const selectedN=state.followSelectedCardIds.size;
-const allExpandedSelected=expandedCards.length>0&&expandedCards.every((c)=>state.followSelectedCardIds.has(c.id));const busy=state.followBatchRefreshing||state.followGreetRunning;const primaryRefreshLabel=pinnedTargets.length>0
-?`更新置顶作者 (${pinnedTargets.length})`
-:`更新作者上新 (${followedOnly.length})`;
+const allExpandedSelected=expandedCards.length>0&&expandedCards.every((c)=>state.followSelectedCardIds.has(c.id));const busy=state.followBatchRefreshing||state.followGreetRunning;const hasPinned=pinnedTargets.length>0;const primaryRefreshLabel=hasPinned?'更新置顶作者':'更新全部作者';
 controlsEl.innerHTML=`
         <div class="cmh-soft-box" style="gap:6px;">
           <div class="cmh-inline-row" style="flex-wrap:nowrap;">
@@ -3750,13 +3754,13 @@ controlsEl.innerHTML=`
           <div class="cmh-btn-row">
             ${state.followBatchRefreshing
 ?`<button type="button" class="cmh-btn danger flex1" id="fw-stop-refresh">${ico('stopSq')}<span>停止更新</span></button>`
-:`<button type="button" class="cmh-btn primary flex1" id="fw-refresh-primary" ${busy|| !state.followAuthors.length?'disabled':''}>${ico('refresh')}<span>${escHtml(primaryRefreshLabel)}</span></button>`
+:`<button type="button" class="cmh-btn primary flex1" id="fw-refresh-primary" style="padding:6px 9px;font-size:11px;" ${busy|| !followedOnly.length?'disabled':''}>${ico('refresh')}<span>${escHtml(primaryRefreshLabel)}</span></button>`
 }
-            ${!state.followBatchRefreshing&&pinnedTargets.length>0&&followedOnly.length>pinnedTargets.length
-?`<button type="button" class="cmh-btn" id="fw-refresh-all" ${busy?'disabled':''} title="刷新全部 ${followedOnly.length} 位关注作者">全刷</button>`
+            ${!state.followBatchRefreshing&&hasPinned
+?`<button type="button" class="cmh-btn flex1" id="fw-refresh-all" style="padding:6px 9px;font-size:11px;" ${busy|| !followedOnly.length?'disabled':''} title="刷新全部 ${followedOnly.length} 位关注作者作品">${ico('refresh')}<span>更新全部作者</span></button>`
 :''
 }
-            <button type="button" class="cmh-btn" id="fw-toggle-sel-all" ${!expandedCards.length?'disabled':''} title="勾选或取消当前已展开作者下的全部作品">
+            <button type="button" class="cmh-btn" id="fw-toggle-sel-all" style="padding:6px 9px;font-size:11px;" ${!expandedCards.length?'disabled':''} title="勾选或取消当前已展开作者下的全部作品">
               ${ico('check')}<span>${expandedCards.length?(allExpandedSelected?'取消全选':`全选展开 (${expandedCards.length})`):'展开后可全选'}</span>
             </button>
           </div>
@@ -3766,9 +3770,9 @@ controlsEl.innerHTML=`
 }
         </div>
         <div class="cmh-search-row">
-          <input type="search" class="cmh-input" id="fw-search-input" autocomplete="off" placeholder="搜作者/UID/角色/标签，或粘贴作者UID点查UID..." value="${escHtml(state.followSearchQuery)}">
-          <button type="button" class="cmh-btn primary" id="fw-lookup-uid" style="padding:6px 10px;font-size:11px;" ${state.followListLoading?'disabled':''} title="按输入的作者 UID 或主页链接直接拉取作品">查UID</button>
-          <button type="button" class="cmh-btn" id="fw-sync-list" style="padding:6px 8px;" ${state.followListLoading?'disabled':''} title="从官方同步最新关注作者列表（当前 ${followedOnly.length} 位）">${ico('refresh')}</button>
+          <input type="search" class="cmh-input" id="fw-search-input" autocomplete="off" placeholder="搜作者/UID/角色/标签，或粘贴UID点查UID..." value="${escHtml(state.followSearchQuery)}">
+          <button type="button" class="cmh-btn primary" id="fw-lookup-uid" style="padding:6px 9px;font-size:11px;" ${state.followListLoading?'disabled':''} title="按输入的作者 UID 或主页链接直接拉取作品">查UID</button>
+          <button type="button" class="cmh-btn" id="fw-sync-list" style="padding:6px 9px;font-size:11px;" ${state.followListLoading?'disabled':''} title="从官方同步最新关注作者名单（当前 ${followedOnly.length} 位，不刷作品）">${ico('refresh')}<span>同步关注列表</span></button>
         </div>
       `;
 controlsEl.querySelector('#fw-msg-input')?.addEventListener('input',(e)=> {state.silentMessage=e.target.value;});controlsEl.querySelector('#fw-delay-min')?.addEventListener('change',(e)=> {const v=Math.max(0.5,Number(e.target.value)||1.2);state.silentDelayMin=v;if(state.silentDelayMax<v)state.silentDelayMax=v;});
@@ -4029,7 +4033,7 @@ mask.innerHTML=`
             </div>
 
             <div style="font-size:10px;color:#7A8A9D;line-height:1.45;text-align:center;">
-              小提示：只想看某一张卡时，直接点卡片底部的「统计轮数/初识」，1～2 秒即可出结果。
+              小提示：只想看某一张卡时，直接点卡片底部的「统计轮数」，1～2 秒即可出结果。
             </div>
           </div>
         `;
@@ -4787,12 +4791,12 @@ const displayName=getRoleDisplayName(r);const remark=getRoleRemark(id);const isR
 :`<div class="cmh-avatar-ph">${escHtml((displayName||'?').slice(0,1))}</div>`;let badge='<span class="cmh-pill unknown">未查询</span>';if(isLoading)badge='<span class="cmh-pill chatted">读取中...</span>';else if(cached?.error)badge='<span class="cmh-pill deleted">读取失败</span>';else if(isList)badge=cached.length>0
 ?`<span class="cmh-pill active">${cached.length} 个存档</span>`
 :'<span class="cmh-pill unknown">0 个存档</span>';let statsBanner='';if(statsBusy){statsBanner=`<div style="margin-top:5px;padding:5px 8px;border-radius:10px;background:#EEF4FB;font-size:10.5px;color:#557CAB;">正在跨存档统计总对话轮数与初识日期...</div>`;}else if(stats&& !stats.error){const firstPart=stats.firstMetTs
-?`初次见面：<b>${escHtml(formatDateOnly(stats.firstMetTs))}</b> · 距今：<b>${calcDaysSince(stats.firstMetTs)}</b> 天`
-:'初次见面：暂未获取到时间';
+?`初次见面 <b>${escHtml(formatDateOnly(stats.firstMetTs))}</b> · 距今<b>${calcDaysSince(stats.firstMetTs)}</b>天`
+:'初次见面 暂未获取到时间';
 statsBanner=`
           <div style="margin-top:5px;padding:6px 9px;border-radius:11px;background:linear-gradient(135deg,#F0F6FC,#FAF7F2);border:1px solid rgba(206,220,236,0.75);font-size:10.5px;color:#4C4340;line-height:1.55;">
             <div>${firstPart}</div>
-            <div>跨 <b>${stats.sessionCount}</b> 个会话，累计 <b>${stats.totalRounds}</b> 轮（共 ${stats.totalMessages} 条消息 · <span style="color:#96908E;">仅参考</span>）</div>
+            <div>对话<b>${stats.totalRounds}</b>轮<span style="color:#96908E;">（仅参考）</span></div>
           </div>
         `;
 }
@@ -4857,7 +4861,7 @@ return`
             ${statsBanner}
             <div class="cmh-card-footer">
               <button type="button" class="cmh-jump-link" data-arch-toggle="${escHtml(id)}" ${isLoading?'disabled':''}>${ico('archive')}<span>${isExpanded?'收起存档':'查看存档'}</span></button>
-              <button type="button" class="cmh-jump-link secondary" data-arch-stats="${escHtml(id)}" ${statsBusy||jobBusy||state.statsBatchScanning?'disabled':''}>${ico('clock')}<span>${stats?'重算轮数/初识':'统计轮数/初识'}</span></button>
+              <button type="button" class="cmh-jump-link secondary" data-arch-stats="${escHtml(id)}" ${statsBusy||jobBusy||state.statsBatchScanning?'disabled':''}>${ico('clock')}<span>${stats?'重算轮数':'统计轮数'}</span></button>
               ${(isRemoved||remark)?`<button type="button" class="cmh-jump-link secondary" data-edit-remark="${escHtml(id)}" title="为已下架/已删除角色设置自定义备注，全页面同步显示">${ico('edit')}<span>改备注</span></button>`:''}
               <button type="button" class="cmh-jump-link secondary" data-arch-refresh="${escHtml(id)}" ${isLoading?'disabled':''} style="margin-left:auto;">${ico('refresh')}<span>刷新</span></button>
             </div>
