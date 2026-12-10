@@ -8036,9 +8036,9 @@ panelEl.innerHTML=`
             </button>
           </div>
           <div class="cmh-mem-subfold" data-mem-conflict-box hidden>
-            <div style="font-weight:700;color:#47658A;">输入需禁用的原卡模块名（保存后立即同步当前在聊面具，多个逗号分隔）</div>
+            <div style="font-weight:700;color:#47658A;">输入需禁用的原卡记忆区折叠栏标题（保存后立即同步当前在聊面具，多个逗号分隔）</div>
             <div class="cmh-mem-subfold-row">
-              <input type="text" class="cmh-mem-mini-inp" data-mem-conflict-inp placeholder="如：来煎人寿, Diary">
+              <input type="text" class="cmh-mem-mini-inp" data-mem-conflict-inp placeholder="如：原卡中自带记忆区折叠栏标题-Diary等。">
               <button type="button" class="cmh-pvp-btn primary" data-mem-conflict-save style="padding:4px 9px;font-size:10.5px;flex:0 0 auto;">保存并同步</button>
             </div>
           </div>
@@ -8066,7 +8066,7 @@ if(inp){inp.value=remembered;inp.focus();}
 }else{showPortalToast('已关闭禁用原卡记忆区',1600,false);}
 }
 });panelEl.querySelector('[data-mem-conflict-save]')?.addEventListener('click',async(ev)=> {const roleId=getCurrentChatRoleKey();if(!roleId){showPortalToast('未识别到当前角色 ID',1800,false);return;}
-if(blockSyncBusy)return;const saveBtn=ev.currentTarget;const inp=panelEl.querySelector('[data-mem-conflict-inp]');const val=String(inp?.value||'').trim().slice(0,120);if(!val){showPortalToast('请输入需要禁用的原卡模块名，不想禁用可直接关闭上方开关',2400,false);inp?.focus();return;}
+if(blockSyncBusy)return;const saveBtn=ev.currentTarget;const inp=panelEl.querySelector('[data-mem-conflict-inp]');const val=String(inp?.value||'').trim().slice(0,120);if(!val){showPortalToast('请输入需要禁用的原卡折叠栏标题，不想禁用可直接关闭上方开关',2400,false);inp?.focus();return;}
 const cfg=getMemoryConfig();cfg.roleBlockNames[roleId]=val;cfg.roleBlockEnabled[roleId]=true;await saveMemoryZoneConfig();blockSyncBusy=true;if(saveBtn){saveBtn.disabled=true;saveBtn.textContent='同步中...';}
 renderUI();try{const res=await syncRoleBlockToCurrentMask(roleId,true,val);blockEditorOpen=false;showPortalToast(res.msg,2600,false);}catch(err){showPortalToast(`已保存禁用词，但同步当前面具失败：${err?.message||err}`,2800,false);}finally{blockSyncBusy=false;if(saveBtn){saveBtn.disabled=false;saveBtn.textContent='保存并同步';}
 renderUI();}
