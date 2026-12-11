@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.7.4
+// @version      2.7.5
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -23,11 +23,11 @@
 // @noframes
 // ==/UserScript==
 // Author: Choyi (ee) | 禁止二传二改，仅限交流学习使用
-// CMH_UPDATE_META: {"level":"recommended","note":"推荐更新：修复记忆区错位问题，优化网页面具刷新同步"}
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV274';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
+// CMH_UPDATE_META: {"level":"recommended","note":"推荐更新：修复一键签到与主号原地签到，保留记忆区错位修复"}
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV275';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
 const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.7.4';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
+:'2.7.5';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
 const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={
 back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
 book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -54,15 +54,14 @@ moonBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cm
 miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',
 miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',lock:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',};
 const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[
-{version:'2.7.4',date:'2026-12-10',added:[
-'「存入面具库」存完后自动切换为「刷新同步」并支持 NEW 闪烁提示；新增重要修复推荐更新提醒',],fixed:[
-'修复多轮对话记忆错位与编号倒挂问题（推荐更新）',],},{version:'2.7.3',date:'2026-12-10',added:[
-'优化面具导入匹配与自定义分隔标签还原',],fixed:[],},{version:'2.7.2',date:'2026-12-10',added:[],fixed:[
-'修复重进对话记忆异常与偶发不飘扣费数字',],},{version:'2.7.1',date:'2026-12-10',added:[
-'打招呼支持全模型与猫粮/罐头切换；新增共享面具母本与口粮批量归属',],fixed:[
-'精简部分页面顶部空间',],},{version:'2.7.0',date:'2026-12-10',added:[
-'记忆区新增归档小工具、禁用原卡与永久记忆开关',],fixed:[
-'修复记忆提取与手机端放大框滑动',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
+{version:'2.7.5',date:'2026-12-11',added:[
+'主号支持原地直接签到，不再跳转主页刷新',],fixed:[
+'修复一键签到仅查余额未领猫粮的问题，已签小号顺带刷新余额',],},{version:'2.7.4',date:'2026-12-10',added:[
+'面具支持「刷新同步」与 NEW 闪烁提示',],fixed:[
+'修复多轮对话记忆错位问题',],},{version:'2.7.3',date:'2026-12-10',added:[
+'优化面具导入匹配与分隔标签还原',],fixed:[],},{version:'2.7.2',date:'2026-12-10',added:[],fixed:[
+'修复重进对话记忆异常与扣费提醒',],},{version:'2.7.1',date:'2026-12-10',added:[
+'打招呼全模型与币种切换；共享面具与口粮归属',],fixed:[],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -2313,8 +2312,8 @@ rawFetch(url,{method:'GET',cache:'no-store',credentials:'omit'})
 .then((res)=> {if(!res.ok)throw new Error(`HTTP ${res.status}`);return res.text();})
 .then(resolve)
 .catch((err)=>reject(err));});}
-const UPDATE_PORTAL_REMIND_KEY='cmh_rec_update_reminded_v1';const WHATSNEW_SEEN_KEY='cmh_whatsnew_seen_v1';const CURRENT_RELEASE_NOTICE={version:'2.7.4',level:'recommended',note:'已修复记忆区多轮错位问题，并优化网页面具「存入/刷新同步」（若旧对话已有错位记忆，删掉错位那条重发即可恢复）',};function parseRemoteUpdateMeta(headerText){let level='';let note='';try{
-const m=String(headerText||'').match(/^\/\/\s*CMH_UPDATE_META\s*:\s*(\{[^\n]+\})/mi);if(m&&m[1]){const obj=JSON.parse(m[1]);if(obj&&typeof obj==='object'){level=String(obj.level||'').trim().toLowerCase();note=String(obj.note||'').trim().slice(0,120);}
+const UPDATE_PORTAL_REMIND_KEY='cmh_rec_update_reminded_v1';const WHATSNEW_SEEN_KEY='cmh_whatsnew_seen_v1';const CURRENT_RELEASE_NOTICE={version:'2.7.5',level:'recommended',note:'已修复多账号一键签到（真正领取猫粮并顺带刷新已签小号余额）与主号原地直接签到',};function parseRemoteUpdateMeta(headerText){let level='';let note='';try{const m=String(headerText||'').match(/^\/\/\s*CMH_UPDATE_META\s*:\s*(\{[^\n]+\})/mi);
+if(m&&m[1]){const obj=JSON.parse(m[1]);if(obj&&typeof obj==='object'){level=String(obj.level||'').trim().toLowerCase();note=String(obj.note||'').trim().slice(0,120);}
 }
 }catch(_){}
 return{level,note};}
@@ -2383,7 +2382,7 @@ if(userObj.email)acc.maskedEmail=String(userObj.email);if(userObj.username)acc.u
 if(userObj.freeGem!=null&&Number.isFinite(Number(userObj.freeGem)))acc.freeGem=Number(userObj.freeGem);if(userObj.paidGem!=null&&Number.isFinite(Number(userObj.paidGem)))acc.paidGem=Number(userObj.paidGem);if(userObj.rebateGem!=null&&Number.isFinite(Number(userObj.rebateGem)))acc.rebateGem=Number(userObj.rebateGem);acc.basicVipDays=Number(userObj.basicVipDays||0)||0;
 acc.middleVipDays=Number(userObj.middleVipDays||0)||0;acc.advancedVipDays=Number(userObj.advancedVipDays||0)||0;acc.vipLabel=extractVipLabelFromUser(userObj);if(typeof userObj.needCheckIn==='boolean'){acc.needCheckIn=userObj.needCheckIn;if(userObj.needCheckIn===false){acc.lastCheckInDate=today;}else if(!checkInHit&&acc.lastCheckInDate===today){acc.lastCheckInDate='';}
 }
-if(checkInHit){acc.lastCheckInDate=today;acc.lastCheckInReward=Number(checkInHit.amount||0);acc.lastCheckInAt=String(checkInHit.createdAt||'');acc.needCheckIn=false;}
+if(checkInHit){const hitAmt=Number(checkInHit.amount||0)||0;const keepPrevReward=acc.lastCheckInDate===today&&Number(acc.lastCheckInReward||0)>0;acc.lastCheckInDate=today;acc.lastCheckInReward=hitAmt>0?hitAmt:(keepPrevReward?Number(acc.lastCheckInReward||0):0);if(checkInHit.createdAt)acc.lastCheckInAt=String(checkInHit.createdAt);acc.needCheckIn=false;}
 acc.infoUpdatedAt=Date.now();acc.lastErr='';}
 function locateSiteTokenSlot(){const storages=[];try{if(W.localStorage)storages.push(['localStorage',W.localStorage]);}catch(_){}
 try{if(W.sessionStorage)storages.push(['sessionStorage',W.sessionStorage]);}catch(_){}
@@ -2430,15 +2429,30 @@ async function currentAccountApiCall(path,{method='GET',body=null}={}){scanStore
 const cookieRes=await rawAccountApiCall(path,{method,body,token:'',credentials:'include'});if(!isAuthExpiredResponse(cookieRes))return cookieRes;res=cookieRes;}
 await sleep(450);scanStoredAuth();if(authToken&&authToken!==initialTok){const retryWithNew=await rawAccountApiCall(path,{method,body,token:authToken,credentials:'include'});if(!isAuthExpiredResponse(retryWithNew))return retryWithNew;res=retryWithNew;}
 return res;}
-async function syncCurrentAccountSnapshot(silent=true){scanStoredAuth();try{const curRes=await currentAccountApiCall('/api/users/current',{method:'GET'});if(!curRes.ok||Number(curRes.json?.code)!==200|| !curRes.json?.data?.userId){if(!silent)showToast('当前未登录或获取账号信息失败','warn');return null;}
+async function performOfficialCheckIn({useCurrent=false,token='',credentials='omit'}={}){const res=useCurrent
+?await currentAccountApiCall('/api/users/checkin',{method:'POST',body:{}})
+:await rawAccountApiCall('/api/users/checkin',{method:'POST',body:{},token,credentials});if(!useCurrent&&credentials==='omit'&& (res.isCfBlock||res.status===403||isAuthExpiredResponse(res))){return{ok:false,needCookieFallback:true,checkedNow:false,alreadyChecked:false,reward:0,reason:res.json?.reason||res.json?.message||`HTTP ${res.status}`,};}
+if(res.ok&& (res.json?.code==null||Number(res.json.code)===200)){const rawAmt=res.json?.data?.freeGemAmount??res.json?.data?.amount??res.json?.freeGemAmount??0;const reward=Number(rawAmt)||0;return{ok:true,checkedNow:true,alreadyChecked:false,reward,reason:''};}
+const reason=String(res.json?.reason||res.json?.message||`HTTP ${res.status}`).trim();if(/already|已签|重复签到|checked\s*in/i.test(reason)){return{ok:true,checkedNow:false,alreadyChecked:true,reward:0,reason:''};}
+return{ok:false,checkedNow:false,alreadyChecked:false,reward:0,reason};}
+async function syncCurrentAccountSnapshot(silent=true,options={}){const autoCheckIn=Boolean(options&&options.autoCheckIn);scanStoredAuth();try{const fetchCurrentAndHistory=async()=> {const curRes=await currentAccountApiCall('/api/users/current',{method:'GET'});if(!curRes.ok||Number(curRes.json?.code)!==200|| !curRes.json?.data?.userId){
+return{ok:false,reason:curRes.json?.reason||curRes.json?.message||`HTTP ${curRes.status}`};}
 const userObj=curRes.json.data;if(userObj.accessToken){rejectedTokens.delete(normalizeBearer(userObj.accessToken));adoptToken(userObj.accessToken);}
 const nextScope=computeScopeFromUid(userObj.userId);if(nextScope!=='default'&&nextScope!==accountScope){accountScope=nextScope;resetAccountScopedMemoryState();await loadCachedDataForAccount();}
 let checkInHit=null;let latestTxRows=[];try{const histRes=await currentAccountApiCall('/api/transactions/history',{method:'POST',body:{pageNum:1,pageSize:10},});if(histRes.ok&&Number(histRes.json?.code)===200){latestTxRows=extractRowsFromPayload(histRes.json);checkInHit=parseCheckInFromHistoryRows(latestTxRows);}
 }catch(_){}
 if(latestTxRows.length&&typeof seedCostAlertBaseline==='function'){seedCostAlertBaseline(latestTxRows);}
-const today=getCheckInDateKey();const snapshot={userId:String(userObj.userId),scope:nextScope,maskedEmail:String(userObj.email||''),username:String(userObj.username||''),avatarUrl:String(userObj.avatarUrl||userObj.avatar||userObj.profileImage||userObj.headImg||'').trim(),totalGem:Number(userObj.totalGem??0),freeGem:Number(userObj.freeGem??0),paidGem:Number(userObj.paidGem??0),
-rebateGem:Number(userObj.rebateGem??0),basicVipDays:Number(userObj.basicVipDays||0)||0,middleVipDays:Number(userObj.middleVipDays||0)||0,advancedVipDays:Number(userObj.advancedVipDays||0)||0,vipLabel:extractVipLabelFromUser(userObj),needCheckIn:typeof userObj.needCheckIn==='boolean'?userObj.needCheckIn:null,lastCheckInDate:(checkInHit||userObj.needCheckIn===false)?today:'',
-lastCheckInReward:checkInHit?Number(checkInHit.amount||0):0,lastCheckInAt:checkInHit?String(checkInHit.createdAt||''):'',updatedAt:Date.now(),};state.currentAccountInfo=snapshot;const matched=findMatchedSavedAccount(snapshot);if(matched){applySnapshotToSavedAccount(matched,userObj,checkInHit);matched.lastUsedAt=Date.now();await saveAccountVault();}
+return{ok:true,userObj,nextScope,checkInHit};};let fetched=await fetchCurrentAndHistory();if(!fetched.ok){if(!silent)showToast('当前未登录或获取账号信息失败','warn');return null;}
+let checkedNow=false;let claimedReward=0;let checkInErr='';const today=getCheckInDateKey();if(autoCheckIn&&fetched.userObj.needCheckIn===true&& !fetched.checkInHit){const ck=await performOfficialCheckIn({useCurrent:true});if(ck.ok&&ck.checkedNow){checkedNow=true;claimedReward=Number(ck.reward||0)||0;await sleep(280);const refreshed=await fetchCurrentAndHistory();
+if(refreshed.ok)fetched=refreshed;fetched.userObj.needCheckIn=false;if(!fetched.checkInHit){fetched.checkInHit={date:today,amount:claimedReward,createdAt:formatDateTimeShort(Date.now()),description:'每日签到',};}else if(claimedReward>0&&Number(fetched.checkInHit.amount||0)<=0){fetched.checkInHit.amount=claimedReward;}
+}else if(ck.alreadyChecked){fetched.userObj.needCheckIn=false;}else{checkInErr=ck.reason||'签到接口未返回成功';addDiagLog('warn','主账号调用官方签到接口失败',checkInErr);}
+}
+const{userObj,nextScope,checkInHit}=fetched;const prevSnap=state.currentAccountInfo;const prevSameToday=prevSnap&&prevSnap.userId===String(userObj.userId)&&prevSnap.lastCheckInDate===today;const hitReward=checkInHit?(Number(checkInHit.amount||0)||0):0;const resolvedReward=claimedReward||hitReward|| (prevSameToday?Number(prevSnap.lastCheckInReward||0):0);const snapshot={
+userId:String(userObj.userId),scope:nextScope,maskedEmail:String(userObj.email||''),username:String(userObj.username||''),avatarUrl:String(userObj.avatarUrl||userObj.avatar||userObj.profileImage||userObj.headImg||'').trim(),totalGem:Number(userObj.totalGem??0),freeGem:Number(userObj.freeGem??0),paidGem:Number(userObj.paidGem??0),rebateGem:Number(userObj.rebateGem??0),
+basicVipDays:Number(userObj.basicVipDays||0)||0,middleVipDays:Number(userObj.middleVipDays||0)||0,advancedVipDays:Number(userObj.advancedVipDays||0)||0,vipLabel:extractVipLabelFromUser(userObj),needCheckIn:typeof userObj.needCheckIn==='boolean'?userObj.needCheckIn:null,lastCheckInDate:(checkedNow||checkInHit||userObj.needCheckIn===false)?today:'',
+lastCheckInReward:resolvedReward,lastCheckInAt:checkInHit?String(checkInHit.createdAt||''):(prevSameToday?String(prevSnap.lastCheckInAt||''):''),updatedAt:Date.now(),checkedNow,claimedReward,checkInErr,};state.currentAccountInfo=snapshot;const matched=findMatchedSavedAccount(snapshot);if(matched){applySnapshotToSavedAccount(matched,userObj,checkInHit);
+if(checkedNow&&claimedReward>0){matched.lastCheckInDate=today;matched.lastCheckInReward=Math.max(Number(matched.lastCheckInReward||0),claimedReward);matched.needCheckIn=false;}
+matched.lastUsedAt=Date.now();await saveAccountVault();}
 if(uiReady&& (state.view==='home'||state.view==='accounts'))renderAll();return snapshot;}catch(err){if(!silent)showToast(`刷新当前账号失败：${err?.message||err}`,'err');return null;}
 }
 async function probeSingleAccountSilentOmit(acc,pwd){const loginRes=await rawAccountApiCall('/api/users/login',{method:'POST',body:{email:acc.email,password:pwd},credentials:'omit',});if(loginRes.isCfBlock)return{needCookieFallback:true,reason:'需要浏览器验证 Cookie'};if(!loginRes.ok|| (loginRes.json?.code!=null&&Number(loginRes.json.code)!==200)){
@@ -2446,11 +2460,16 @@ const reason=loginRes.json?.reason||loginRes.json?.message||`HTTP ${loginRes.sta
 let tok=extractTokenFromAuthResponse(loginRes);if(!tok)return{needCookieFallback:true,reason:'登录依赖会话 Cookie，需走会话模式'};const readStatus=async()=> {const curRes=await rawAccountApiCall('/api/users/current',{method:'GET',token:tok,credentials:'omit',});if(isAuthExpiredResponse(curRes)){
 return{needCookieFallback:true,reason:curRes.json?.reason||curRes.json?.message||`HTTP ${curRes.status}`};}
 if(!curRes.ok||Number(curRes.json?.code)!==200|| !curRes.json?.data){return{ok:false,reason:curRes.json?.reason||curRes.json?.message||`HTTP ${curRes.status}`};}
-let checkInHit=null;const latestTok=curRes.json.data.accessToken||curRes.json.data.token||tok;try{const hRes=await rawAccountApiCall('/api/transactions/history',{method:'POST',body:{pageNum:1,pageSize:10},token:latestTok,credentials:'omit',});if(hRes.ok&&Number(hRes.json?.code)===200){checkInHit=parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));}
+let checkInHit=null;const latestTok=curRes.json.data.accessToken||curRes.json.data.token||tok;tok=latestTok;try{const hRes=await rawAccountApiCall('/api/transactions/history',{method:'POST',body:{pageNum:1,pageSize:10},token:latestTok,credentials:'omit',});if(hRes.ok&&Number(hRes.json?.code)===200){checkInHit=parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));}
 }catch(_){}
-return{ok:true,userObj:curRes.json.data,checkInHit};};let info=await readStatus();if(info.needCookieFallback|| !info.ok)return info;if(info.userObj.needCheckIn===true&& !info.checkInHit){await sleep(750);const retry=await readStatus();if(retry.ok)info=retry;}
-applySnapshotToSavedAccount(acc,info.userObj,info.checkInHit);return{ok:true,reward:acc.lastCheckInReward,totalGem:acc.totalGem};}
-async function probeSingleAccountWithCookie(acc,pwd,prevToken=''){try{await rawAccountApiCall('/api/users/logout',{method:'POST',token:prevToken,credentials:'include'});}catch(_){}
+return{ok:true,userObj:curRes.json.data,checkInHit,token:latestTok};};let info=await readStatus();if(info.needCookieFallback|| !info.ok)return info;let checkedNow=false;let claimedReward=0;let checkInErr='';const today=getCheckInDateKey();if(info.userObj.needCheckIn===true&& !info.checkInHit){const ck=await performOfficialCheckIn({token:info.token,credentials:'omit'});
+if(ck.needCookieFallback)return{needCookieFallback:true,reason:ck.reason};if(ck.ok&&ck.checkedNow){checkedNow=true;claimedReward=Number(ck.reward||0)||0;await sleep(320);const retry=await readStatus();if(retry.ok)info=retry;info.userObj.needCheckIn=false;if(!info.checkInHit){info.checkInHit={date:today,amount:claimedReward,createdAt:formatDateTimeShort(Date.now()),
+description:'每日签到',};}else if(claimedReward>0&&Number(info.checkInHit.amount||0)<=0){info.checkInHit.amount=claimedReward;}
+}else if(ck.alreadyChecked){info.userObj.needCheckIn=false;}else{checkInErr=ck.reason||'签到接口未返回成功';addDiagLog('warn',`账号「${acc.note}」调用签到接口失败`,checkInErr);}
+}
+applySnapshotToSavedAccount(acc,info.userObj,info.checkInHit);if(checkedNow&&claimedReward>0){acc.lastCheckInDate=today;acc.lastCheckInReward=Math.max(Number(acc.lastCheckInReward||0),claimedReward);acc.needCheckIn=false;}
+if(checkInErr)acc.lastErr=`签到未通过：${checkInErr}`;return{ok:true,checkedNow,alreadyChecked:!checkedNow&&acc.lastCheckInDate===today,reward:checkedNow?claimedReward:(acc.lastCheckInReward||0),totalGem:acc.totalGem,checkInErr,};}
+async function probeSingleAccountWithCookie(acc,pwd,prevToken='',options={}){const doCheckIn=options.doCheckIn!==false;try{await rawAccountApiCall('/api/users/logout',{method:'POST',token:prevToken,credentials:'include'});}catch(_){}
 await sleep(260);const loginRes=await rawAccountApiCall('/api/users/login',{method:'POST',body:{email:acc.email,password:pwd},credentials:'include',});if(!loginRes.ok|| (loginRes.json?.code!=null&&Number(loginRes.json.code)!==200)){const reason=loginRes.json?.reason||loginRes.json?.message||`HTTP ${loginRes.status}`;
 addDiagLog('warn',`账号「${acc.note}」登录未通过`,`status=${loginRes.status}, code=${loginRes.json?.code??''}`);return{ok:false,reason};}
 let tok=extractTokenFromAuthResponse(loginRes);let refreshedOnce=false;if(!tok){await sleep(160);tok=await requestSessionRefreshToken('','include');refreshedOnce=true;}
@@ -2459,47 +2478,67 @@ credentials:'include',});}
 if(isAuthExpiredResponse(curRes)&&tok){const cookieOnlyRes=await rawAccountApiCall('/api/users/current',{method:'GET',token:'',credentials:'include',});if(cookieOnlyRes.ok&&Number(cookieOnlyRes.json?.code)===200&&cookieOnlyRes.json?.data){curRes=cookieOnlyRes;tok=cookieOnlyRes.json.data.accessToken||cookieOnlyRes.json.data.token||tok;}
 }
 if(!curRes.ok||Number(curRes.json?.code)!==200|| !curRes.json?.data){const reason=curRes.json?.reason||curRes.json?.message||`HTTP ${curRes.status}`;addDiagLog('warn',`账号「${acc.note}」读取余额失败`,`status=${curRes.status}, code=${curRes.json?.code??''}, hasTok=${Boolean(tok)}`);return{ok:false,reason};}
-const latestTok=curRes.json.data.accessToken||curRes.json.data.token||tok;let checkInHit=null;try{const hRes=await rawAccountApiCall('/api/transactions/history',{method:'POST',body:{pageNum:1,pageSize:10},token:latestTok,credentials:'include',});if(hRes.ok&&Number(hRes.json?.code)===200){checkInHit=parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));}
+const latestTok=curRes.json.data.accessToken||curRes.json.data.token||tok;tok=latestTok;let checkInHit=null;try{const hRes=await rawAccountApiCall('/api/transactions/history',{method:'POST',body:{pageNum:1,pageSize:10},token:latestTok,credentials:'include',});if(hRes.ok&&Number(hRes.json?.code)===200){checkInHit=parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));}
 }catch(_){}
-return{ok:true,userObj:curRes.json.data,checkInHit,token:latestTok};};let info=await fetchInfo();if(!info.ok)return info;if(info.userObj.needCheckIn===true&& !info.checkInHit){await sleep(750);const retry=await fetchInfo();if(retry.ok)info=retry;}
-applySnapshotToSavedAccount(acc,info.userObj,info.checkInHit);return{ok:true,token:info.token,reward:acc.lastCheckInReward,totalGem:acc.totalGem};}
-async function refreshSingleSavedAccount(acc){if(!acc||state.accountCheckinRunning||state.accountSwitching||state.accountRefreshingId)return;const isCurrent=findMatchedSavedAccount()?.id===acc.id;if(isCurrent){state.accountRefreshingId=acc.id;renderAll();try{await syncCurrentAccountSnapshot(false);showToast(`已刷新「${acc.note}」余额与签到状态`,'ok');}finally{state.accountRefreshingId='';
-renderAll();}
+return{ok:true,userObj:curRes.json.data,checkInHit,token:latestTok};};let info=await fetchInfo();if(!info.ok)return info;let checkedNow=false;let claimedReward=0;let checkInErr='';const today=getCheckInDateKey();if(doCheckIn&&info.userObj.needCheckIn===true&& !info.checkInHit){let ck=await performOfficialCheckIn({token:info.token,credentials:'include'});if(!ck.ok&&info.token){
+ck=await performOfficialCheckIn({token:'',credentials:'include'});}
+if(ck.ok&&ck.checkedNow){checkedNow=true;claimedReward=Number(ck.reward||0)||0;await sleep(320);const retry=await fetchInfo();if(retry.ok)info=retry;info.userObj.needCheckIn=false;if(!info.checkInHit){info.checkInHit={date:today,amount:claimedReward,createdAt:formatDateTimeShort(Date.now()),description:'每日签到',};}else if(claimedReward>0&&Number(info.checkInHit.amount||0)<=0){
+info.checkInHit.amount=claimedReward;}
+}else if(ck.alreadyChecked){info.userObj.needCheckIn=false;}else{checkInErr=ck.reason||'签到接口未返回成功';addDiagLog('warn',`账号「${acc.note}」会话签到失败`,checkInErr);}
+}
+applySnapshotToSavedAccount(acc,info.userObj,info.checkInHit);if(checkedNow&&claimedReward>0){acc.lastCheckInDate=today;acc.lastCheckInReward=Math.max(Number(acc.lastCheckInReward||0),claimedReward);acc.needCheckIn=false;}
+if(checkInErr)acc.lastErr=`签到未通过：${checkInErr}`;return{ok:true,token:info.token,checkedNow,alreadyChecked:!checkedNow&&acc.lastCheckInDate===today,reward:checkedNow?claimedReward:(acc.lastCheckInReward||0),totalGem:acc.totalGem,checkInErr,};}
+async function refreshSingleSavedAccount(acc){if(!acc||state.accountCheckinRunning||state.accountSwitching||state.accountRefreshingId)return;const isCurrent=findMatchedSavedAccount()?.id===acc.id;if(isCurrent){state.accountRefreshingId=acc.id;setStatus(`正在核验并签到「${acc.note}」...`);renderAll();try{const snap=await syncCurrentAccountSnapshot(false,{autoCheckIn:true});if(snap){
+let tip='';if(snap.checkedNow){tip=`「${acc.note}」签到成功${snap.claimedReward>0?` (+${formatGemNumber(snap.claimedReward)} 猫粮)`:''} · 剩余口粮 ${formatGemCompact(snap.totalGem)}`;}else if(snap.checkInErr){tip=`「${acc.note}」余额已刷新，但签到失败：${snap.checkInErr}`;}else{
+tip=`「${acc.note}」${snap.lastCheckInDate===getCheckInDateKey()?'今日已签，已刷新余额':'已刷新余额'} · 剩余口粮 ${formatGemCompact(snap.totalGem)}`;}
+setStatus(tip,snap.checkInErr?'warn':'ok');showToast(tip,snap.checkInErr?'warn':'ok');}
+}finally{state.accountRefreshingId='';renderAll();}
 return;}
 const pwd=await getAccountCred(acc.id);if(!pwd){showToast(`「${acc.note}」未保存密码，请点击「编辑」补充密码后再静默签到`,'warn');return;}
-state.accountRefreshingId=acc.id;setStatus(`正在静默签到并查询「${acc.note}」...`);renderAll();try{const omitRes=await probeSingleAccountSilentOmit(acc,pwd);if(omitRes.ok){await saveAccountVault();const tip=`「${acc.note}」${acc.lastCheckInDate===getCheckInDateKey()?`今日已签${acc.lastCheckInReward?` (+${acc.lastCheckInReward})`:''}`:'已更新'} · 剩余口粮 ${formatGemCompact(acc.totalGem)}`;
-setStatus(tip,'ok');showToast(tip,'ok');return;}
+state.accountRefreshingId=acc.id;setStatus(`正在静默签到并刷新「${acc.note}」...`);renderAll();try{const formatSingleResultTip=(res,suffix='')=> {if(res.checkedNow){return`「${acc.note}」签到成功${res.reward>0?` (+${formatGemNumber(res.reward)} 猫粮)`:''}${suffix} · 剩余口粮 ${formatGemCompact(acc.totalGem)}`;}
+if(res.checkInErr){return`「${acc.note}」已刷新余额，但签到失败（${res.checkInErr}）${suffix}`;}
+return`「${acc.note}」${acc.lastCheckInDate===getCheckInDateKey()?'今日已签，已刷新余额':'已刷新余额'}${suffix} · 剩余口粮 ${formatGemCompact(acc.totalGem)}`;};const omitRes=await probeSingleAccountSilentOmit(acc,pwd);if(omitRes.ok){await saveAccountVault();const tip=formatSingleResultTip(omitRes);setStatus(tip,omitRes.checkInErr?'warn':'ok');showToast(tip,omitRes.checkInErr?'warn':'ok');return;}
 if(omitRes.needCookieFallback){const curAcc=findMatchedSavedAccount();const curPwd=curAcc?await getAccountCred(curAcc.id):'';if(!curAcc|| !curPwd){acc.lastErr='需会话验证（当前主号未存密码）';await saveAccountVault();showToast('网站需携带当前会话验证；请先保存当前主号密码后再静默签到其他号','warn');return;}
-const slot=locateSiteTokenSlot();const ckRes=await probeSingleAccountWithCookie(acc,pwd,authToken);const backRes=await probeSingleAccountWithCookie(curAcc,curPwd,ckRes.token||'');if(backRes.ok){if(backRes.token){writeTokenToSiteStorage(backRes.token,slot);authToken=normalizeBearer(backRes.token);}
+const slot=locateSiteTokenSlot();const ckRes=await probeSingleAccountWithCookie(acc,pwd,authToken,{doCheckIn:true});const backRes=await probeSingleAccountWithCookie(curAcc,curPwd,ckRes.token||'',{doCheckIn:false});if(backRes.ok){if(backRes.token){writeTokenToSiteStorage(backRes.token,slot);authToken=normalizeBearer(backRes.token);}
 await syncCurrentAccountSnapshot(true);}
-if(ckRes.ok){await saveAccountVault();const tip=`「${acc.note}」签到完成（已自动切回「${curAcc.note}」）· 剩余口粮 ${formatGemCompact(acc.totalGem)}`;setStatus(tip,'ok');showToast(tip,'ok');}else{acc.lastErr=ckRes.reason||'登录失败';await saveAccountVault();showToast(`「${acc.note}」签到失败：${acc.lastErr}`,'err');}
+if(ckRes.ok){await saveAccountVault();const tip=formatSingleResultTip(ckRes,`（已切回「${curAcc.note}」）`);setStatus(tip,ckRes.checkInErr?'warn':'ok');showToast(tip,ckRes.checkInErr?'warn':'ok');}else{acc.lastErr=ckRes.reason||'登录失败';await saveAccountVault();showToast(`「${acc.note}」签到失败：${acc.lastErr}`,'err');}
 return;}
 acc.lastErr=omitRes.reason||'登录失败';await saveAccountVault();showToast(`「${acc.note}」签到失败：${acc.lastErr}`,'err');}finally{state.accountRefreshingId='';renderAll();}
 }
-async function runSilentBatchCheckIn(){if(state.accountCheckinRunning||state.accountSwitching)return;if(!state.savedAccounts.length){showToast('请先添加或保存至少一个账号','warn');return;}
-state.accountCheckinRunning=true;state.accountCheckinStopRequested=false;renderAll();try{setStatus('正在刷新当前登录账号的签到与猫粮余额...');await syncCurrentAccountSnapshot(true);const curMatched=findMatchedSavedAccount();const credList=[];for(const acc of state.savedAccounts){const pwd=await getAccountCred(acc.id);acc.hasPwd=Boolean(pwd);if(pwd&& (!curMatched||acc.id!==curMatched.id)){
-credList.push({acc,pwd});}
+async function runSilentBatchCheckIn(){if(state.accountCheckinRunning||state.accountSwitching)return;if(!state.savedAccounts.length&& !state.currentAccountInfo){showToast('请先添加或保存至少一个账号','warn');return;}
+state.accountCheckinRunning=true;state.accountCheckinStopRequested=false;renderAll();try{let newlySignedCount=0;let totalClaimedReward=0;let alreadyRefreshedCount=0;let failCount=0;setStatus('正在核验并签到当前登录主号...');const mainSnap=await syncCurrentAccountSnapshot(true,{autoCheckIn:true});if(mainSnap){if(mainSnap.checkedNow){newlySignedCount++ ;
+totalClaimedReward+=Number(mainSnap.claimedReward||0)||0;}else if(mainSnap.checkInErr){failCount++ ;}else{alreadyRefreshedCount++ ;}
 }
-if(!credList.length){await saveAccountVault();const curMsg=curMatched
-?`已更新当前号「${curMatched.note}」（${curMatched.lastCheckInDate===getCheckInDateKey()?'今日已签':'未签'} · 剩余口粮 ${formatGemCompact(curMatched.totalGem)}）；其他账号未保存密码`
-:'已刷新当前登录账号；没有其他已保存密码的账号可执行批量签到';setStatus(curMsg,'ok');showToast(curMsg,'ok');return;}
-let okCount=curMatched?1:0;let failCount=0;const needCookieQueue=[];for(let i=0;i<credList.length;i++ ){if(state.accountCheckinStopRequested)break;const{acc,pwd}=credList[i];setProgress(`静默签到 (${i+1}/${credList.length})`,Math.round(((i+1)/credList.length)*100));setStatus(`正在后台静默签到 (${i+1}/${credList.length})：${acc.note}...`);renderMainList();
-const res=await probeSingleAccountSilentOmit(acc,pwd);if(res.ok){okCount++ ;}else if(res.needCookieFallback){needCookieQueue.push({acc,pwd});if(i===0&&credList.length>1){for(let j=1;j<credList.length;j++ )needCookieQueue.push(credList[j]);break;}
+const curMatched=findMatchedSavedAccount();const credList=[];for(const acc of state.savedAccounts){const pwd=await getAccountCred(acc.id);acc.hasPwd=Boolean(pwd);if(pwd&& (!curMatched||acc.id!==curMatched.id)){credList.push({acc,pwd});}
+}
+if(!credList.length){await saveAccountVault();const curName=curMatched?.note||mainSnap?.username||'当前主号';let curMsg='';if(mainSnap?.checkedNow){curMsg=`「${curName}」签到成功${mainSnap.claimedReward>0?` (+${formatGemNumber(mainSnap.claimedReward)} 猫粮)`:''} · 剩余口粮 ${formatGemCompact(mainSnap.totalGem)}`;}else if(mainSnap?.checkInErr){
+curMsg=`「${curName}」余额已刷新，但签到失败：${mainSnap.checkInErr}`;}else if(mainSnap){curMsg=`「${curName}」${mainSnap.lastCheckInDate===getCheckInDateKey()?'今日已签，已刷新余额':'已刷新余额'} · 剩余口粮 ${formatGemCompact(mainSnap.totalGem)}${state.savedAccounts.length>1?'（其他账号未保存密码）':''}`;}else{curMsg='未检测到在线账号，且没有其他已保存密码的账号';}
+setStatus(curMsg,mainSnap?.checkInErr?'warn':'ok');showToast(curMsg,mainSnap?.checkInErr?'warn':'ok');return;}
+const needCookieQueue=[];const tallyResult=(res)=> {if(res.checkedNow){newlySignedCount++ ;totalClaimedReward+=Number(res.reward||0)||0;}else if(res.checkInErr){failCount++ ;}else{alreadyRefreshedCount++ ;}
+};for(let i=0;i<credList.length;i++ ){if(state.accountCheckinStopRequested)break;const{acc,pwd}=credList[i];const isAlreadyMarked=acc.lastCheckInDate===getCheckInDateKey();setProgress(`静默签到 (${i+1}/${credList.length})`,Math.round(((i+1)/credList.length)*100));setStatus(`正在后台${isAlreadyMarked?'刷新余额':'签到并刷余额'} (${i+1}/${credList.length})：${acc.note}...`);renderMainList();
+const res=await probeSingleAccountSilentOmit(acc,pwd);if(res.ok){tallyResult(res);}else if(res.needCookieFallback){needCookieQueue.push({acc,pwd});if(i===0&&credList.length>1){for(let j=1;j<credList.length;j++ )needCookieQueue.push(credList[j]);break;}
 }else{acc.lastErr=res.reason||'登录失败';failCount++ ;}
 await saveAccountVault();renderMainList();if(i<credList.length-1&& !state.accountCheckinStopRequested)await jitterSleep(450,900);}
 if(needCookieQueue.length&& !state.accountCheckinStopRequested){const curPwd=curMatched?await getAccountCred(curMatched.id):'';if(!curMatched|| !curPwd){const tip=`检测到网站需要携带 Cookie 验证，但当前主号尚未保存密码；为避免签完后退出当前主号，请先保存当前主号并填写密码后再试。`;setStatus(tip,'warn');showToast(tip,'warn');return;}
 const allowFallback=W.confirm(
-`Mufy 登录校验需要携带当前浏览器验证状态。\n\n`+
-`脚本可在后台依次静默登录其余 ${needCookieQueue.length} 个账号完成签到并读取余额，全部完成后自动切回当前主号「${curMatched.note}」。\n\n确认继续吗？`
-);if(allowFallback){const slot=locateSiteTokenSlot();let lastStepTok=authToken;for(let i=0;i<needCookieQueue.length;i++ ){if(state.accountCheckinStopRequested)break;const{acc,pwd}=needCookieQueue[i];setProgress(`轮询签到 (${i+1}/${needCookieQueue.length})`,Math.round(((i+1)/(needCookieQueue.length+1))*100));setStatus(`正在签到 (${i+1}/${needCookieQueue.length})：${acc.note}...`);
-const res=await probeSingleAccountWithCookie(acc,pwd,lastStepTok);if(res.token)lastStepTok=res.token;if(res.ok)okCount++ ;else{acc.lastErr=res.reason||'登录失败';failCount++ ;}
+`Mufy 登录校验需要携带当前浏览器验证状态。
+
+`+
+`脚本可在后台依次静默登录其余 ${needCookieQueue.length} 个账号完成每日签到并刷新余额（已签的同步更新余额），全部完成后自动切回当前主号「${curMatched.note}」。
+
+确认继续吗？`
+);if(allowFallback){const slot=locateSiteTokenSlot();let lastStepTok=authToken;for(let i=0;i<needCookieQueue.length;i++ ){if(state.accountCheckinStopRequested)break;const{acc,pwd}=needCookieQueue[i];const isAlreadyMarked=acc.lastCheckInDate===getCheckInDateKey();setProgress(`轮询签到 (${i+1}/${needCookieQueue.length})`,Math.round(((i+1)/(needCookieQueue.length+1))*100));
+setStatus(`正在${isAlreadyMarked?'刷新余额':'签到并刷余额'} (${i+1}/${needCookieQueue.length})：${acc.note}...`);const res=await probeSingleAccountWithCookie(acc,pwd,lastStepTok,{doCheckIn:true});if(res.token)lastStepTok=res.token;if(res.ok)tallyResult(res);else{acc.lastErr=res.reason||'登录失败';failCount++ ;}
 await saveAccountVault();renderMainList();await jitterSleep(500,900);}
-setStatus(`正在自动切回原主号「${curMatched.note}」...`);const back=await probeSingleAccountWithCookie(curMatched,curPwd,lastStepTok);if(back.ok){if(back.token){writeTokenToSiteStorage(back.token,slot);authToken=normalizeBearer(back.token);}
+setStatus(`正在自动切回原主号「${curMatched.note}」...`);const back=await probeSingleAccountWithCookie(curMatched,curPwd,lastStepTok,{doCheckIn:false});if(back.ok){if(back.token){writeTokenToSiteStorage(back.token,slot);authToken=normalizeBearer(back.token);}
 await syncCurrentAccountSnapshot(true);}else{showToast(`切回原主号「${curMatched.note}」时出现异常，请手动点切换`,'warn');}
 }
 }
-await saveAccountVault();setProgress('签到完成',100);const summary=`${state.accountCheckinStopRequested?'已停止签到':'静默一键签到完成'}：成功 ${okCount} 个${failCount?`，失败 ${failCount} 个`:''}`;setStatus(summary,failCount?'warn':'ok');showToast(summary,failCount?'warn':'ok');}catch(err){setStatus(`一键签到异常：${err?.message||err}`,'err');showToast(`一键签到异常：${err?.message||err}`,'err');}finally{
-state.accountCheckinRunning=false;state.accountCheckinStopRequested=false;renderAll();}
+await saveAccountVault();setProgress('签到完成',100);const parts=[];if(newlySignedCount>0){parts.push(`新签到 ${newlySignedCount} 个${totalClaimedReward>0?`（共领 +${formatGemNumber(totalClaimedReward)} 猫粮）`:''}`);}
+if(alreadyRefreshedCount>0){parts.push(`已签刷新余额 ${alreadyRefreshedCount} 个`);}
+if(failCount>0){parts.push(`失败 ${failCount} 个`);}
+const head=state.accountCheckinStopRequested?'已停止签到':'静默一键签到完成';const summary=parts.length?`${head}：${parts.join('，')}`:`${head}`;setStatus(summary,failCount?'warn':'ok');showToast(summary,failCount?'warn':'ok');}catch(err){setStatus(`一键签到异常：${err?.message||err}`,'err');showToast(`一键签到异常：${err?.message||err}`,'err');}finally{state.accountCheckinRunning=false;
+state.accountCheckinStopRequested=false;renderAll();}
 }
 async function switchToAccount(acc){if(!acc||state.accountSwitching||state.accountCheckinRunning)return;const isCurrent=findMatchedSavedAccount()?.id===acc.id;if(isCurrent){showToast(`当前已经登录「${acc.note}」`,'ok');return;}
 const pwd=await getAccountCred(acc.id);const hasPwd=Boolean(pwd);const confirmTip=hasPwd
@@ -2522,8 +2561,10 @@ applySnapshotToSavedAccount(acc,userObj,checkInHit);}
 acc.lastUsedAt=Date.now();acc.lastErr='';await saveAccountVault();addDiagLog('info',`已切换账号至「${acc.note}」`);setStatus(`已切换到「${acc.note}」，正在刷新页面加载对应账号数据...`,'ok');showToast(`已切换到「${acc.note}」，正在刷新...`,'ok');setTimeout(()=>W.location.assign('/'),320);}catch(err){addDiagLog('error',`切换账号失败: ${acc.note}`,err?.message||String(err));setStatus(`切换失败：${err?.message||err}`,'err');
 showToast(`切换失败：${err?.message||err}`,'err');state.accountSwitching=false;renderAll();}
 }
-function triggerMainAccountCheckIn(){try{W.sessionStorage.setItem(MAIN_CHECKIN_PENDING_KEY,JSON.stringify({fromUrl:W.location.href,ts:Date.now(),}));}catch(_){}
-const path=String(W.location.pathname||'/').replace(/\/+$/,'')||'/';const onMainHome=path==='/'||/^\/(?:explore|discover|home)$/i.test(path);if(onMainHome){showToast('当前已在主界面，正在刷新以触发每日签到...','ok');W.location.reload();}else{showToast('正在前往主界面触发每日签到...','ok');W.location.assign('/');}
+async function triggerMainAccountCheckIn(){if(state.accountSwitching||state.accountCheckinRunning||state.accountRefreshingId)return;const matchedCur=findMatchedSavedAccount();state.accountRefreshingId=matchedCur?.id||'__current__';setStatus('正在原地为主账号执行每日签到...');renderAll();try{const snap=await syncCurrentAccountSnapshot(false,{autoCheckIn:true});if(!snap)return;
+const curName=matchedCur?.note||snap.username||'当前主号';if(snap.checkedNow){const rw=snap.claimedReward>0?` (+${formatGemNumber(snap.claimedReward)} 猫粮)`:'';const tip=`「${curName}」签到成功${rw} · 剩余口粮 ${formatGemCompact(snap.totalGem)}`;setStatus(tip,'ok');showToast(tip,'ok');}else if(snap.checkInErr){const tip=`「${curName}」签到失败：${snap.checkInErr}`;setStatus(tip,'err');
+showToast(tip,'err');}else{const tip=`「${curName}」今日已签，已刷新最新余额 · 剩余口粮 ${formatGemCompact(snap.totalGem)}`;setStatus(tip,'ok');showToast(tip,'ok');}
+}catch(err){const tip=`主账号签到异常：${err?.message||err}`;setStatus(tip,'err');showToast(tip,'err');}finally{state.accountRefreshingId='';renderAll();}
 }
 async function resumePendingMainCheckIn(){let task=null;try{const raw=W.sessionStorage.getItem(MAIN_CHECKIN_PENDING_KEY);task=raw?JSON.parse(raw):null;}catch(_){}
 if(!task||Date.now()-Number(task.ts||0)>2*60*1000){try{W.sessionStorage.removeItem(MAIN_CHECKIN_PENDING_KEY);}catch(_){}
@@ -6153,7 +6194,7 @@ function getPageSelectAllTargets(items=getVisiblePageRoles()){if(!state.pageGrou
 return out;}
 function renderAccountsView(){const today=getCheckInDateKey();const curInfo=state.currentAccountInfo;const matchedCur=findMatchedSavedAccount(curInfo);const busy=state.accountSwitching||state.accountCheckinRunning;const isCheckedInToday=(obj)=> {if(!obj)return false;if(obj.lastCheckInDate===today)return true;const syncedAt=Number(obj.infoUpdatedAt||obj.updatedAt||0);
 if(obj.needCheckIn===false&&syncedAt>0&&getCheckInDateKey(syncedAt)===today)return true;return false;};const renderCheckInBadge=(obj)=> {if(!obj)return'<span class="cmh-pill expired">未签到</span>';if(isCheckedInToday(obj)){const parts=[];if(obj.lastCheckInReward>0)parts.push(`+${formatGemNumber(obj.lastCheckInReward)}`);if(obj.lastCheckInAt)parts.push(obj.lastCheckInAt);
-const titleAttr=parts.length?` title="今日已签：${escHtml(parts.join(' · '))}"`:'';return`<span class="cmh-pill active"${titleAttr}>今日已签</span>`;}
+const titleAttr=parts.length?` title="今日已签：${escHtml(parts.join(' · '))}"`:'';const rwTag=obj.lastCheckInReward>0?` +${escHtml(formatGemNumber(obj.lastCheckInReward))}`:'';return`<span class="cmh-pill active"${titleAttr}>今日已签${rwTag}</span>`;}
 return`<span class="cmh-pill expired" title="本周期尚未签到（每日凌晨 04:00 刷新）">未签到</span>`;};const renderAccountAvatarHtml=(obj,fallbackLabel)=> {const av=String(obj?.avatarUrl||'').trim();const ch=String(fallbackLabel||obj?.note||obj?.username||'?').trim().slice(0,1)||'?';if(av){
 return`<img class="cmh-acc-avatar" src="${escHtml(av)}" loading="lazy" alt="" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';"><div class="cmh-acc-avatar-ph" style="display:none;">${escHtml(ch)}</div>`;}
 return`<div class="cmh-acc-avatar-ph">${escHtml(ch)}</div>`;};const renderGemDetailsHtml=(obj)=> {if(!obj||obj.totalGem==null){return'<div class="cmh-acc-gem-box"><span>剩余口粮：暂未读取（签到或刷新后显示）</span></div>';}
@@ -6173,7 +6214,7 @@ return`
           ${vipHtml}
         </div>
       `;
-};const curCheckedIn=isCheckedInToday(curInfo);
+};const curCheckedIn=isCheckedInToday(curInfo);const curRefreshing=state.accountRefreshingId==='__current__';
 const curBannerHtml=curInfo&& !matchedCur?`
       <div class="cmh-acc-card is-current">
         <div class="cmh-acc-head-row">
@@ -6197,8 +6238,8 @@ const curBannerHtml=curInfo&& !matchedCur?`
         ${renderGemDetailsHtml(curInfo)}
         <div class="cmh-card-footer" style="margin-top:0;padding-top:6px;">
           <button type="button" class="cmh-jump-link" id="acc-cur-save" ${busy?'disabled':''}>${ico('plus')}<span>保存此账号</span></button>
-          ${!curCheckedIn?`<button type="button" class="cmh-jump-link checkin-btn" id="acc-cur-checkin" ${busy?'disabled':''} title="前往 Mufy 主界面触发今日签到并刷新余额">${ico('bolt')}<span>签到</span></button>`:''}
-          <button type="button" class="cmh-jump-link secondary" id="acc-cur-refresh" ${busy?'disabled':''}>${ico('refresh')}<span>刷新</span></button>
+          ${!curCheckedIn?`<button type="button" class="cmh-jump-link checkin-btn" id="acc-cur-checkin" ${busy||curRefreshing?'disabled':''} title="原地直接触发今日签到并刷新余额（不跳转刷新页面）">${ico('bolt')}<span>${curRefreshing?'签到中...':'签到'}</span></button>`:''}
+          <button type="button" class="cmh-jump-link secondary" id="acc-cur-refresh" ${busy||curRefreshing?'disabled':''}>${ico('refresh')}<span>${curRefreshing?'刷新中...':'刷新'}</span></button>
           <button type="button" class="cmh-jump-link secondary" id="acc-cur-bill" ${busy?'disabled':''}>${ico('log')}<span>账单速览</span></button>
           <button type="button" class="cmh-jump-link" id="acc-cur-ledger" ${busy?'disabled':''}>${ico('scan')}<span>口粮统计</span></button>
         </div>
@@ -6228,7 +6269,7 @@ return`
           ${renderGemDetailsHtml(acc)}
           <div class="cmh-card-footer" style="margin-top:0;padding-top:6px;">
             ${!isCur?`<button type="button" class="cmh-jump-link" data-acc-switch="${escHtml(acc.id)}" ${busy?'disabled':''}>${ico('switchAcc')}<span>${acc.hasPwd?'一键切换':'填表切换'}</span></button>`:''}
-            ${isCur&& !checkedIn?`<button type="button" class="cmh-jump-link checkin-btn" data-acc-main-checkin="1" ${busy?'disabled':''} title="前往 Mufy 主界面触发今日签到并刷新余额">${ico('bolt')}<span>签到</span></button>`:''}
+            ${isCur&& !checkedIn?`<button type="button" class="cmh-jump-link checkin-btn" data-acc-main-checkin="1" ${busy||isRefreshing?'disabled':''} title="原地直接触发今日签到并刷新余额（不跳转刷新页面）">${ico('bolt')}<span>${isRefreshing?'签到中...':'签到'}</span></button>`:''}
             <button type="button" class="cmh-jump-link ${!isCur&& !checkedIn?'checkin-btn':'secondary'}" data-acc-refresh="${escHtml(acc.id)}" ${busy||isRefreshing?'disabled':''}>${!isCur&& !checkedIn?ico('bolt'):ico('refresh')}<span>${isRefreshing?(!isCur&& !checkedIn?'签到中...':'刷新中...'):(!isCur&& !checkedIn?'签到':'刷新')}</span></button>
             <button type="button" class="cmh-jump-link secondary" data-acc-bill="${escHtml(acc.id)}" ${busy?'disabled':''}>${ico('log')}<span>账单速览</span></button>
             ${isCur?`<button type="button" class="cmh-jump-link" data-acc-ledger="1" ${busy?'disabled':''}>${ico('scan')}<span>口粮统计</span></button>`:''}
@@ -6247,8 +6288,8 @@ listEl.innerHTML=`
       ${cardsHtml|| (!curBannerHtml?`<div class="cmh-empty">还没有保存任何账号。<br>如果已登录 Mufy，稍候片刻会自动显示当前账号卡片；也可直接点上方「添加账号」录入。</div>`:`<div class="cmh-empty" style="padding:18px 12px;">还没有保存账号，点击上方「保存此账号」或「添加账号」开始管理多账号。</div>`)}
       ${vaultTipHtml}
     `;
-listEl.querySelector('#acc-cur-save')?.addEventListener('click',()=>void openAccountEditorModal(null,true));listEl.querySelector('#acc-cur-refresh')?.addEventListener('click',()=>void syncCurrentAccountSnapshot(false));listEl.querySelector('#acc-cur-checkin')?.addEventListener('click',triggerMainAccountCheckIn);
-listEl.querySelector('#acc-cur-bill')?.addEventListener('click',()=>openBillGuidePopover(null,{yesterdayFirst:false}));listEl.querySelector('#acc-cur-ledger')?.addEventListener('click',()=>void openCostLedgerView());listEl.querySelectorAll('[data-acc-main-checkin]').forEach((btn)=> {btn.onclick=triggerMainAccountCheckIn;});
+listEl.querySelector('#acc-cur-save')?.addEventListener('click',()=>void openAccountEditorModal(null,true));listEl.querySelector('#acc-cur-refresh')?.addEventListener('click',()=>void triggerMainAccountCheckIn());listEl.querySelector('#acc-cur-checkin')?.addEventListener('click',()=>void triggerMainAccountCheckIn());
+listEl.querySelector('#acc-cur-bill')?.addEventListener('click',()=>openBillGuidePopover(null,{yesterdayFirst:false}));listEl.querySelector('#acc-cur-ledger')?.addEventListener('click',()=>void openCostLedgerView());listEl.querySelectorAll('[data-acc-main-checkin]').forEach((btn)=> {btn.onclick=()=>void triggerMainAccountCheckIn();});
 listEl.querySelectorAll('[data-acc-ledger]').forEach((btn)=> {btn.onclick=()=>void openCostLedgerView();});listEl.querySelectorAll('[data-acc-bill]').forEach((btn)=> {btn.onclick=()=> {const acc=state.savedAccounts.find((a)=>a.id===btn.dataset.accBill);if(acc)openBillGuidePopover(acc,{yesterdayFirst:false});};});listEl.querySelectorAll('[data-acc-switch]').forEach((btn)=> {
 btn.onclick=()=> {const acc=state.savedAccounts.find((a)=>a.id===btn.dataset.accSwitch);if(acc)void switchToAccount(acc);};});listEl.querySelectorAll('[data-acc-refresh]').forEach((btn)=> {btn.onclick=()=> {const acc=state.savedAccounts.find((a)=>a.id===btn.dataset.accRefresh);if(acc)void refreshSingleSavedAccount(acc);};});
 listEl.querySelectorAll('[data-acc-edit]').forEach((btn)=> {btn.onclick=()=> {const acc=state.savedAccounts.find((a)=>a.id===btn.dataset.accEdit);if(acc)void openAccountEditorModal(acc,false);};});listEl.querySelectorAll('[data-acc-del]').forEach((btn)=> {btn.onclick=()=> {const acc=state.savedAccounts.find((a)=>a.id===btn.dataset.accDel);if(acc)void deleteSavedAccount(acc);};
