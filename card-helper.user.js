@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.7.8
+// @version      2.7.9
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -23,11 +23,11 @@
 // @noframes
 // ==/UserScript==
 // Author: Choyi (ee) | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV278';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];
-const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)?String(GM_info.script.version):'2.7.8';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV279';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];
+const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)?String(GM_info.script.version):'2.7.9';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
 const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;
 const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',resize:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',close:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',scan:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',radar:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>',refresh:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',eye:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',eyeOff:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',user:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',check:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',star:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',link:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',folder:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',trash:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',chat:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',ban:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>',spark:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',archive:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',clock:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>',download:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',edit:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',doubleUp:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>',toTop:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="5"/><polyline points="17 14 12 9 7 14"/><line x1="12" y1="9" x2="12" y2="20"/></svg>',toBottom:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="19"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="4" x2="12" y2="15"/></svg>',scrollTool:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="8 9 12 5 16 9"/><polyline points="8 15 12 19 16 15"/></svg>',stopSq:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',switchAcc:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>',plus:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',bolt:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',cloudSync:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 13 12 17 16 13"/><line x1="12" y1="9" x2="12" y2="17"/></svg>',arrowRight:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',pin:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h1V3H7v2h1a1 1 0 0 1 1 1z"/></svg>',send:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',mask:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M3 7c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v4c0 4.4-3.8 8-9 8s-9-3.6-9-8V7z"/><path d="M7.5 10.5c.8-.8 2.2-.8 3 0"/><path d="M13.5 10.5c.8-.8 2.2-.8 3 0"/><path d="M9.5 14.5c1.5 1.1 3.5 1.1 5 0"/></svg>',starBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.48"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><polygon points="14,4.8 16.1,11.9 23.2,14 16.1,16.1 14,23.2 11.9,16.1 4.8,14 11.9,11.9" stroke-width="1.15" fill="#ffffff" fill-opacity="0.78"/><circle cx="14" cy="14" r="1.7" fill="#ffffff" stroke="currentColor" stroke-width="0.7"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',moonBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.46"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><path d="M16.4 8.3 A6.0 6.0 0 1 0 19.6 17.7 A4.6 4.6 0 1 1 16.4 8.3 Z" fill="#ffffff" fill-opacity="0.84" stroke="currentColor" stroke-width="1.18" stroke-linejoin="round"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',lock:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',};
-const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[{version:'2.7.8',date:'2026-12-11',added:['面具支持「完整面具 / 拼接面具」双模式切换，完整面具支持可选记忆区结束标识','打招呼模型支持按次 / 直连分区折叠、预设分组与常用排序，提示气泡移至屏幕顶部',],fixed:['修复拼接面具同步误吞设定与通用指令改动弹窗按钮无响应问题',],},{version:'2.7.7',date:'2026-12-11',added:['记忆区总开关统一控制指令注入，通用指令改动弹窗支持仅看差异高亮',],fixed:['修复一键签到报错与复制共享导出混入记忆指令问题',],},{version:'2.7.6',date:'2026-12-11',added:['刷新同步支持检测网页通用指令变动',],fixed:['修复刷新同步时通用指令混入记忆区的问题',],},{version:'2.7.5',date:'2026-12-11',added:['主号支持原地直接签到',],fixed:['修复一键签到未领猫粮的问题',],},{version:'2.7.4',date:'2026-12-10',added:['面具支持刷新同步与 NEW 提示',],fixed:['修复多轮对话记忆错位',],},];
+const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[{version:'2.7.9',date:'2026-12-11',added:['全局新增「归档工具 / 记忆区」切换（默认归档工具），全站角色/收藏夹/指令等下拉框统一升级可搜索','新增面具常用名词解释气泡，记忆区域起始标题与结束标识解锁提示弹窗',],fixed:['修复暂存处下拉被裁切、切回记忆区状态字残留与自定义记忆标题/结束标识定位边界问题',],},{version:'2.7.8',date:'2026-12-11',added:['面具支持完整与拼接双模式，模型选择支持按次/直连分区与排序',],fixed:['修复拼接同步误吞设定与差异弹窗无响应问题',],},{version:'2.7.7',date:'2026-12-11',added:['记忆区总开关统一控制指令注入，差异弹窗支持仅看差异',],fixed:['修复一键签到报错与导出混入记忆指令问题',],},{version:'2.7.6',date:'2026-12-11',added:['刷新同步支持检测网页通用指令变动',],fixed:['修复刷新同步时通用指令混入记忆区',],},{version:'2.7.5',date:'2026-12-11',added:['主号支持原地直接签到',],fixed:['修复一键签到未领猫粮',],},];
 let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'').replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]').replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]').replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
 function loadDiagLogs(){try{const raw=W.localStorage.getItem(DIAG_LOG_KEY);const parsed=raw?JSON.parse(raw):[];if(Array.isArray(parsed))diagLogs=parsed.slice(-DIAG_LOG_MAX);}catch(_){diagLogs=[];}}
 function saveDiagLogs(){try{W.localStorage.setItem(DIAG_LOG_KEY,JSON.stringify(diagLogs.slice(-DIAG_LOG_MAX)));}catch(_){}}
@@ -2057,17 +2057,17 @@ const DEFAULT_MEM_OUTPUT_PROMPT=buildLockedOutputPrompt(DEFAULT_MEM_OUT_BODY);co
 const SCENE_MEM_LTM_ARCHIVE_PROMPT=buildLockedArchivePrompt(COMPACT_MEM_LTM_BODY,'ltm');const LEGACY_MEM_OUTPUT_PROMPTS=[['＄禁止输出原本记忆区，每次回复末尾必须输出<记忆区>，格式严格如下：','<记忆区>','【当前记忆】','（$简洁概括当前发生的事件内容，不遗漏时间地点事件的起因经过和细节，重要对话。不加编号。$无需复述之前的记忆内容）','</记忆区>',].join('\n'),['＄禁止输出原本记忆区，每次回复末尾必须输出【记忆区】，格式严格如下：','【记忆区】','【当前记忆】','（$简洁概括当前发生的事件内容，不遗漏时间地点事件的起因经过和细节，重要对话。不加编号。$无需复述之前的记忆内容）','【/记忆区】',].join('\n'),];
 const LEGACY_COMPACT_MEM_OUTPUT_PROMPTS=[['＄禁止输出原本记忆区，每次回复末尾必须输出<记忆区>，格式严格如下：','<记忆区>','【当前记忆】','（$35～50字概括本轮核心动作与结果；仅遇关键决策原话、称呼/关系突破或重要道具约定时顺带记入，琐事寒暄不记。不加编号。$无需复述之前的记忆内容）','</记忆区>',].join('\n'),['＄禁止输出原本记忆区，每次回复末尾必须输出【记忆区】，格式严格如下：','【记忆区】','【当前记忆】','（$35～50字概括本轮核心动作与结果；仅遇关键决策原话、称呼/关系突破或重要道具约定时顺带记入，琐事寒暄不记。不加编号。$无需复述之前的记忆内容）','【/记忆区】',].join('\n'),];const BUILTIN_MEM_PRESETS=[{id:'default',name:'默认',locked:true,outputPrompt:DEFAULT_MEM_OUTPUT_PROMPT,stmArchivePrompt:DEFAULT_MEM_STM_ARCHIVE_PROMPT,ltmArchivePrompt:DEFAULT_MEM_LTM_ARCHIVE_PROMPT,},{id:'compact',name:'限制字数版',locked:true,outputPrompt:SCENE_MEM_OUTPUT_PROMPT,stmArchivePrompt:SCENE_MEM_STM_ARCHIVE_PROMPT,ltmArchivePrompt:SCENE_MEM_LTM_ARCHIVE_PROMPT,},];
 function getAllMemoryPresets(cfg=getMemoryConfig()){const customs=Array.isArray(cfg?.customPresets)?cfg.customPresets:[];return[...BUILTIN_MEM_PRESETS,...customs.map((p)=>({...p,locked:false}))];}
-function getDefaultMemoryConfig(){return{enabled:false,defaultInjectCmd:false,enablePm:false,displayMode:'hide',autoWrite:true,popupSec:10,stmLimit:10,ltmLimit:10,part2Format:'star_full',part2CustomTpl:'* [回忆{{n}}]：{{text}}',activePresetId:'default',customPresets:[],outputPrompt:DEFAULT_MEM_OUTPUT_PROMPT,stmArchivePrompt:DEFAULT_MEM_STM_ARCHIVE_PROMPT,ltmArchivePrompt:DEFAULT_MEM_LTM_ARCHIVE_PROMPT,roleModes:{},roleBlockNames:{},roleBlockEnabled:{},fabPos:null,};
+function getDefaultMemoryConfig(){return{enabled:false,defaultMode:'native',defaultInjectCmd:false,enablePm:false,displayMode:'hide',autoWrite:true,popupSec:10,stmLimit:10,ltmLimit:10,part2Format:'star_full',part2CustomTpl:'* [回忆{{n}}]：{{text}}',activePresetId:'default',customPresets:[],outputPrompt:DEFAULT_MEM_OUTPUT_PROMPT,stmArchivePrompt:DEFAULT_MEM_STM_ARCHIVE_PROMPT,ltmArchivePrompt:DEFAULT_MEM_LTM_ARCHIVE_PROMPT,roleModes:{},roleBlockNames:{},roleBlockEnabled:{},fabPos:null,};
 }
 function normalizeMemoryConfig(raw){const def=getDefaultMemoryConfig();const o=(raw&&typeof raw==='object')?raw:{};const clampInt=(v,min,max,fb)=>{const n=Math.round(Number(v));return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fb;};const validFormats=new Set(['star_full','star_half','bracket','custom']);const customPresets=Array.isArray(o.customPresets)?o.customPresets.filter((p)=>p&&typeof p==='object'&&p.id&&!['default','compact'].includes(String(p.id))).map((p)=>({id:String(p.id),name:String(p.name||'自定义模板').trim().slice(0,28)||'自定义模板',outputPrompt:buildLockedOutputPrompt(extractOutputPromptBody(p.outputPrompt||DEFAULT_MEM_OUTPUT_PROMPT)),stmArchivePrompt:buildLockedArchivePrompt(extractArchivePromptBody(p.stmArchivePrompt||DEFAULT_MEM_STM_ARCHIVE_PROMPT,'stm'),'stm'),ltmArchivePrompt:buildLockedArchivePrompt(extractArchivePromptBody(p.ltmArchivePrompt||DEFAULT_MEM_LTM_ARCHIVE_PROMPT,'ltm'),'ltm'),})):[];
 let rawOut=String(o.outputPrompt??def.outputPrompt).replace(/\r\n/g,'\n').trim()||def.outputPrompt;let rawStm=String(o.stmArchivePrompt??def.stmArchivePrompt).replace(/\r\n/g,'\n').trim()||def.stmArchivePrompt;let rawLtm=String(o.ltmArchivePrompt??def.ltmArchivePrompt).replace(/\r\n/g,'\n').trim()||def.ltmArchivePrompt;let activePresetId=String(o.activePresetId||'').trim();
 if(!activePresetId){if(LEGACY_COMPACT_MEM_OUTPUT_PROMPTS.includes(rawOut)||rawOut===SCENE_MEM_OUTPUT_PROMPT){activePresetId='compact';}else if(LEGACY_MEM_OUTPUT_PROMPTS.includes(rawOut)||rawOut===DEFAULT_MEM_OUTPUT_PROMPT){activePresetId='default';}else{const migratedId=`mp_${Date.now().toString(36)}`;customPresets.push({id:migratedId,name:'我的自定义规则',outputPrompt:buildLockedOutputPrompt(extractOutputPromptBody(rawOut)),stmArchivePrompt:buildLockedArchivePrompt(extractArchivePromptBody(rawStm,'stm'),'stm'),ltmArchivePrompt:buildLockedArchivePrompt(extractArchivePromptBody(rawLtm,'ltm'),'ltm'),});
 activePresetId=migratedId;}}
-const allPresets=[...BUILTIN_MEM_PRESETS,...customPresets];const hitPreset=allPresets.find((p)=>p.id===activePresetId)||BUILTIN_MEM_PRESETS[0];activePresetId=hitPreset.id;rawOut=hitPreset.outputPrompt;rawStm=hitPreset.stmArchivePrompt;rawLtm=hitPreset.ltmArchivePrompt;const roleModes={};if(o.roleModes&&typeof o.roleModes==='object'&&!Array.isArray(o.roleModes)){for(const[k,v]of Object.entries(o.roleModes)){if(k&&v==='native')roleModes[String(k)]='native';
+const allPresets=[...BUILTIN_MEM_PRESETS,...customPresets];const hitPreset=allPresets.find((p)=>p.id===activePresetId)||BUILTIN_MEM_PRESETS[0];activePresetId=hitPreset.id;rawOut=hitPreset.outputPrompt;rawStm=hitPreset.stmArchivePrompt;rawLtm=hitPreset.ltmArchivePrompt;const defaultMode=o.defaultMode==='assistant'?'assistant':'native';const roleModes={};if(o.roleModes&&typeof o.roleModes==='object'&&!Array.isArray(o.roleModes)){for(const[k,v]of Object.entries(o.roleModes)){if(k&&(v==='native'||v==='assistant'))roleModes[String(k)]=v;
 }}
 const roleBlockNames={};if(o.roleBlockNames&&typeof o.roleBlockNames==='object'&&!Array.isArray(o.roleBlockNames)){for(const[k,v]of Object.entries(o.roleBlockNames)){const cleanV=String(v||'').trim().slice(0,120);if(k&&cleanV)roleBlockNames[String(k)]=cleanV;}}
 const roleBlockEnabled={};if(o.roleBlockEnabled&&typeof o.roleBlockEnabled==='object'&&!Array.isArray(o.roleBlockEnabled)){for(const[k,v]of Object.entries(o.roleBlockEnabled)){if(k&&Boolean(v))roleBlockEnabled[String(k)]=true;}}else if(o.roleBlockEnabled===undefined){for(const k of Object.keys(roleBlockNames)){roleBlockEnabled[k]=true;}}
-return{enabled:Boolean(o.enabled),defaultInjectCmd:Boolean(o.defaultInjectCmd),enablePm:Boolean(o.enablePm),displayMode:o.displayMode==='fold'?'fold':'hide',autoWrite:o.autoWrite!==false,popupSec:clampInt(o.popupSec,5,30,def.popupSec),stmLimit:clampInt(o.stmLimit,2,50,def.stmLimit),ltmLimit:clampInt(o.ltmLimit,2,50,def.ltmLimit),part2Format:validFormats.has(o.part2Format)?o.part2Format:def.part2Format,part2CustomTpl:String(o.part2CustomTpl||def.part2CustomTpl).trim()||def.part2CustomTpl,activePresetId,customPresets,outputPrompt:rawOut,stmArchivePrompt:rawStm,ltmArchivePrompt:rawLtm,roleModes,roleBlockNames,roleBlockEnabled,fabPos:(o.fabPos&&Number.isFinite(Number(o.fabPos.left))&&Number.isFinite(Number(o.fabPos.top)))?{left:Math.round(Number(o.fabPos.left)),top:Math.round(Number(o.fabPos.top))}:null,};
+return{enabled:Boolean(o.enabled),defaultMode,defaultInjectCmd:Boolean(o.defaultInjectCmd),enablePm:Boolean(o.enablePm),displayMode:o.displayMode==='fold'?'fold':'hide',autoWrite:o.autoWrite!==false,popupSec:clampInt(o.popupSec,5,30,def.popupSec),stmLimit:clampInt(o.stmLimit,2,50,def.stmLimit),ltmLimit:clampInt(o.ltmLimit,2,50,def.ltmLimit),part2Format:validFormats.has(o.part2Format)?o.part2Format:def.part2Format,part2CustomTpl:String(o.part2CustomTpl||def.part2CustomTpl).trim()||def.part2CustomTpl,activePresetId,customPresets,outputPrompt:rawOut,stmArchivePrompt:rawStm,ltmArchivePrompt:rawLtm,roleModes,roleBlockNames,roleBlockEnabled,fabPos:(o.fabPos&&Number.isFinite(Number(o.fabPos.left))&&Number.isFinite(Number(o.fabPos.top)))?{left:Math.round(Number(o.fabPos.left)),top:Math.round(Number(o.fabPos.top))}:null,};
 }
 function getMemoryConfig(){if(!state.memoryConfig)state.memoryConfig=getDefaultMemoryConfig();return state.memoryConfig;}
 async function loadMemoryZoneConfig(){try{const raw=await storeGet(MEMORY_CFG_STORAGE_KEY,null);const parsed=typeof raw==='string'?JSON.parse(raw):raw;state.memoryConfig=normalizeMemoryConfig(parsed);}catch(_){state.memoryConfig=getDefaultMemoryConfig();}
@@ -2077,13 +2077,15 @@ function resolveMaskRoleIdForMem(localMask){if(!localMask)return'';if(isRealRole
 return'';}
 function buildRoleExtraBlockLine(roleId){const rid=String(roleId||'').trim();if(!rid)return'';const cfg=getMemoryConfig();if(!cfg.roleBlockEnabled?.[rid])return'';const raw=String(cfg.roleBlockNames?.[rid]||'').trim();if(!raw)return'';const items=raw.split(/[，,、;；/]+/).map((s)=>s.trim()).filter(Boolean);if(!items.length)return'';return`$严禁输出${items.map((x)=>`「${x}」`).join('、')}及其相关内容。`;
 }
-function isMaskAttachingMemCmd(localMask,roleIdOverride=''){if(!localMask)return false;if(localMask._explicitAttach!==undefined)return Boolean(localMask._explicitAttach);const cfg=getMemoryConfig();if(!cfg.enabled)return false;const rid=String(roleIdOverride||'').trim()||resolveMaskRoleIdForMem(localMask);if(rid&&cfg.roleModes?.[rid]==='native')return false;return true;
+function isRoleNativeMemoryMode(roleId=''){const cfg=getMemoryConfig();const rid=String(roleId||'').trim();if(rid&&(cfg.roleModes?.[rid]==='native'||cfg.roleModes?.[rid]==='assistant')){return cfg.roleModes[rid]==='native';}
+return(cfg.defaultMode||'native')==='native';}
+function isMaskAttachingMemCmd(localMask,roleIdOverride=''){if(!localMask)return false;if(localMask._explicitAttach!==undefined)return Boolean(localMask._explicitAttach);const cfg=getMemoryConfig();if(!cfg.enabled)return false;const rid=String(roleIdOverride||'').trim()||resolveMaskRoleIdForMem(localMask);if(isRoleNativeMemoryMode(rid))return false;return true;
 }
 function getEffectiveMaskCommand(localMask,roleIdOverride=''){const base=String(localMask?.command??'');if(!isMaskAttachingMemCmd(localMask,roleIdOverride))return base;const basePrompt=String(getMemoryConfig().outputPrompt||DEFAULT_MEM_OUTPUT_PROMPT).trim();if(!basePrompt)return base;const rid=String(roleIdOverride||'').trim()||resolveMaskRoleIdForMem(localMask);
 const extraBlock=buildRoleExtraBlockLine(rid);const memParts=[basePrompt];if(extraBlock)memParts.push(extraBlock);const memBlock=memParts.join('\n\n');const normBase=base.replace(/\r\n/g,'\n').trim();if(!normBase)return memBlock;if(normBase.includes(memBlock))return base;return`${memBlock}\n\n${normBase}`;}
 function extractBlockNamesFromExtraLine(lineText){const s=String(lineText||'').trim();if(!s)return'';const m1=s.match(/^[＄$]严禁输出(.+?)及其相关内容[。.]?$/);if(m1&&m1[1]){const quoted=[...m1[1].matchAll(/「([^」\n]+)」/g)].map((x)=>x[1].trim()).filter(Boolean);if(quoted.length)return quoted.join('、').slice(0,120);return m1[1].replace(/[「」]/g,'').trim().slice(0,120);}
 const m2=s.match(/^[＄$]补充屏蔽[：:]\s*(.+)$/);if(m2&&m2[1])return m2[1].trim().slice(0,120);return'';}
-function adoptMaskBlockNamesForRole(roleId,blockNames,options={}){const rid=String(roleId||'').trim();const names=String(blockNames||'').trim().slice(0,120);if(!rid||!names)return false;const cfg=getMemoryConfig();if(cfg.roleModes?.[rid]==='native')return false;const existingName=String(cfg.roleBlockNames?.[rid]||'').trim();const alreadyOn=Boolean(cfg.roleBlockEnabled?.[rid]);
+function adoptMaskBlockNamesForRole(roleId,blockNames,options={}){const rid=String(roleId||'').trim();const names=String(blockNames||'').trim().slice(0,120);if(!rid||!names)return false;const cfg=getMemoryConfig();if(isRoleNativeMemoryMode(rid))return false;const existingName=String(cfg.roleBlockNames?.[rid]||'').trim();const alreadyOn=Boolean(cfg.roleBlockEnabled?.[rid]);
 if(!alreadyOn&&!existingName){cfg.roleBlockNames[rid]=names;cfg.roleBlockEnabled[rid]=true;if(options.save!==false)void saveMemoryZoneConfig();return true;}
 return false;}
 function trySplitSiteCommandWithMemPrompt(rawCommand){const raw0=String(rawCommand||'').replace(/\r\n/g,'\n').trim();if(!raw0)return{command:'',attachMemCmd:false,blockNames:''};const extraLineRe=/^[＄$](?:严禁输出「[^\n]+?及其相关内容[。.]?|补充屏蔽[：:][^\n]*)$/;const leadingExtraRe=/^\s*([＄$](?:严禁输出「[^\n]+?及其相关内容[。.]?|补充屏蔽[：:][^\n]*))(?:\n+|$)/;const trailingExtraRe=/(?:^|\n+)([＄$](?:严禁输出「[^\n]+?及其相关内容[。.]?|补充屏蔽[：:][^\n]*))\s*$/;
@@ -2115,10 +2117,16 @@ targetMask.lastSyncedHash=computeMaskPayloadHash(nextPayload);targetMask.updated
 maskDataLoaded=true;await saveMaskDataNow();lastMemLazySyncSig=lazySig;const isOnThisChat=Boolean(chatCtx.roleId&&chatCtx.roleId===roleId);if(showRefreshToast&&isOnThisChat){const mTitle=getMaskDisplayTitle(targetMask);const toastMsg=options.actionHint?`${options.actionHint}，刷新后生效`:(shouldAttach?`已为「${mTitle}」写入记忆指令，刷新后生效`:`已为「${mTitle}」撤出记忆指令，刷新后生效`);showPortalToast(toastMsg,6500,false,{actionLabel:'立即刷新',onAction:()=>W.location.reload(),});
 }
 return{ok:true,changed:true,shouldAttach,mask:targetMask};}catch(err){addDiagLog('warn',`同步当前面具记忆指令失败: ${getMaskDisplayTitle(targetMask)}`,err?.message||String(err));return{ok:false,changed:false,reason:'error',error:String(err?.message||err),mask:targetMask};}}
-function setMemoryZoneEnabled(nextEnabled,fromUser=true){const cfg=getMemoryConfig();const flag=Boolean(nextEnabled);if(cfg.enabled===flag&&!fromUser)return;cfg.enabled=flag;lastMemLazySyncSig='';void saveMemoryZoneConfig();if(fromUser){const chatCtx=getCurrentChatContextForMasks();const inChat=Boolean(chatCtx.roleId);if(flag){const msg=inChat?'已开启常驻记忆区，正在同步当前面具指令…':'已开启常驻记忆区（进入对话时将自动为绑定面具生效）';
-setStatus(msg,'ok');showToast(msg,'ok');}else{const msg=inChat?'已关闭常驻记忆区，正在撤出当前面具记忆指令…':'已关闭常驻记忆区（星月挂件已隐藏，进入旧对话时将自动撤出指令）';setStatus(msg,'ok');showToast(msg,'ok');}
+function setMemoryZoneEnabled(nextEnabled,fromUser=true){const cfg=getMemoryConfig();const flag=Boolean(nextEnabled);if(cfg.enabled===flag&&!fromUser)return;cfg.enabled=flag;lastMemLazySyncSig='';void saveMemoryZoneConfig();if(fromUser){const chatCtx=getCurrentChatContextForMasks();const inChat=Boolean(chatCtx.roleId);const modeName=(cfg.defaultMode||'native')==='native'?'归档工具':'记忆区';
+const curIsNative=isRoleNativeMemoryMode(chatCtx.roleId);if(flag){const msg=curIsNative?`已开启「${modeName}」（不会往面具注入记忆指令）`:(inChat?'已开启「记忆区」，正在同步当前面具指令…':'已开启「记忆区」（进入对话时将自动为绑定面具生效）');setStatus(msg,'ok');showToast(msg,'ok');}else{const msg=inChat?`已关闭「${modeName}」，正在检查并撤出当前面具记忆指令…`:`已关闭「${modeName}」（聊天页星月挂件已隐藏）`;setStatus(msg,'ok');showToast(msg,'ok');}
 if(inChat){void syncCurrentChatMaskMemCmd(chatCtx.roleId,{lazy:false,silent:false,showRefreshToast:true,}).then((res)=>{if(res?.reason==='overflow'&&res.mask){openMemOverflowAlertModal([{mask:res.mask,tok:res.tok,over:res.over}]);}
 if(uiReady&&(state.view==='home'||state.view==='memory'||state.view==='masks'))renderAll();});}}
+if(uiReady&&(state.view==='home'||state.view==='memory'||state.view==='masks'))renderAll();}
+function setMemoryDefaultMode(nextMode){const cfg=getMemoryConfig();const mode=nextMode==='assistant'?'assistant':'native';if((cfg.defaultMode||'native')===mode)return;cfg.defaultMode=mode;const chatCtx=getCurrentChatContextForMasks();if(chatCtx.roleId&&cfg.roleModes&&Object.prototype.hasOwnProperty.call(cfg.roleModes,chatCtx.roleId)){delete cfg.roleModes[chatCtx.roleId];
+}
+lastMemLazySyncSig='';void saveMemoryZoneConfig();const tip=mode==='native'?'全局已切换为「归档工具」（不往面具注入记忆指令，下方记忆区设置已锁定）':'全局已切换为「记忆区」（已解锁记忆区设置与规则）';setStatus(tip,'ok');showToast(tip,'ok');if(cfg.enabled&&chatCtx.roleId){void syncCurrentChatMaskMemCmd(chatCtx.roleId,{lazy:false,silent:true,showRefreshToast:true,actionHint:mode==='native'?'已切至「归档工具」并撤出记忆与屏蔽指令':'已切至「记忆区」并写入面具记忆指令',}).then((res)=>{if(res?.reason==='overflow'&&res.mask){openMemOverflowAlertModal([{mask:res.mask,tok:res.tok,over:res.over}]);
+}
+if(uiReady&&(state.view==='home'||state.view==='memory'||state.view==='masks'))renderAll();});}
 if(uiReady&&(state.view==='home'||state.view==='memory'||state.view==='masks'))renderAll();}
 function openMemOverflowAlertModal(overflowList,options={}){if(!Array.isArray(overflowList)||!overflowList.length)return;const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.mem-overflow-mask')?.remove();const rowsHtml=overflowList.map((item)=>`
       <div class="cmh-mem-ovf-row">
@@ -2168,15 +2176,19 @@ function splitLegacyCombinedMemoryField(rawMemText){const norm=String(rawMemText
 const m=norm.match(/^(###\s*历史回忆总结(?:\n-[^\n]*[：:])?)(?:\n+([\s\S]*))?$/);if(m){return{header:String(m[1]||DEFAULT_MASK_MEMORY_HEADER).trim(),body:String(m[2]||'').trim(),};}
 return{header:DEFAULT_MASK_MEMORY_HEADER,body:norm};}
 function isMaskPlainMode(localMask){return localMask?.editMode==='plain';}
-function collectKnownMemoryHeaders(preferredHeader=''){const known=new Set([DEFAULT_MASK_MEMORY_HEADER,LEGACY_MASK_MEMORY_HEADER]);const addH=(rawH)=>{const h=String(rawH||'').replace(/\r\n/g,'\n').trim();if(h&&h.length>=4)known.add(h);};addH(preferredHeader);for(const m of[...(state.maskLibrary||[]),...(state.maskSharedLibrary||[])]){addH(m?.memoryHeader);}
-return[...known].sort((a,b)=>b.length-a.length);}
+function collectKnownMemoryHeaders(preferredHeader=''){const pref=String(preferredHeader||'').replace(/\r\n/g,'\n').trim();const others=new Set([DEFAULT_MASK_MEMORY_HEADER,LEGACY_MASK_MEMORY_HEADER]);const addH=(rawH)=>{const h=String(rawH||'').replace(/\r\n/g,'\n').trim();if(h&&h.length>=2&&h!==pref)others.add(h);};for(const m of[...(state.maskLibrary||[]),...(state.maskSharedLibrary||[])]){addH(m?.memoryHeader);
+}
+const sortedOthers=[...others].filter((h)=>h!==pref).sort((a,b)=>b.length-a.length);return(pref&&pref.length>=2)?[pref,...sortedOthers]:sortedOthers;}
 function normalizePlainMemoryEndTag(rawTag){return String(rawTag??'').replace(/\r\n/g,'\n').trim().slice(0,80);}
+function findHeaderLineSpan(raw,header){const hLines=String(header||'').split('\n').map((l)=>l.trim()).filter(Boolean);if(!hLines.length)return null;const rawLines=raw.split('\n');const offsets=[];let pos=0;for(let i=0;i<rawLines.length;i++){offsets.push(pos);pos+=rawLines[i].length+1;}
+for(let i=rawLines.length-hLines.length;i>=0;i--){let ok=true;for(let j=0;j<hLines.length;j++){if(rawLines[i+j].trim()!==hLines[j]){ok=false;break;}}
+if(ok){const startIdx=offsets[i];const endLineIdx=i+hLines.length-1;const endIdx=offsets[endLineIdx]+rawLines[endLineIdx].length;return{startIdx,endIdx,matchedText:raw.slice(startIdx,endIdx).trim()};}}
+return null;}
 function findPlainMaskMemorySection(fullDesc,preferredHeader='',preferredEndTag=''){const raw=String(fullDesc??'').replace(/\r\n/g,'\n');const cleanEndTag=normalizePlainMemoryEndTag(preferredEndTag);if(!raw.trim()){return{found:false,startIdx:-1,headerText:'',beforeText:raw.trim(),memoryBody:'',afterText:'',endTagFound:false,endTagText:''};}
-const headers=collectKnownMemoryHeaders(preferredHeader);let startIdx=-1;let foundHeader='';for(const h of headers){if(raw.startsWith(h)){startIdx=0;foundHeader=h;break;}
-const pos=raw.lastIndexOf('\n'+h);if(pos!==-1){startIdx=pos+1;foundHeader=h;break;}}
-if(startIdx===-1){const re=/(?:^|\n)(###\s*历史回忆总结(?:\n-[^\n]*[：:])?|【(?:历史回忆总结|记忆区域|故事回忆|与\{\{char\}\}的经历)】)/g;let lastM=null;let m;while((m=re.exec(raw)))lastM=m;if(lastM&&lastM.index!=null){const offset=lastM[0].startsWith('\n')?1:0;startIdx=lastM.index+offset;foundHeader=String(lastM[1]||'').trim();}}
+const headers=collectKnownMemoryHeaders(preferredHeader);let startIdx=-1;let endHeaderIdx=-1;let foundHeader='';for(const h of headers){const span=findHeaderLineSpan(raw,h);if(span){startIdx=span.startIdx;endHeaderIdx=span.endIdx;foundHeader=span.matchedText;break;}}
+if(startIdx===-1){const re=/(?:^|\n)[ \t]*(###\s*历史回忆总结(?:\n[ \t]*-[^\n]*[：:])?|【(?:历史回忆总结|记忆区域|故事回忆|与\{\{char\}\}的经历)】)/g;let lastM=null;let m;while((m=re.exec(raw)))lastM=m;if(lastM&&lastM.index!=null){const offset=lastM[0].startsWith('\n')?1:0;startIdx=lastM.index+offset;endHeaderIdx=lastM.index+lastM[0].length;foundHeader=String(lastM[1]||'').trim();}}
 if(startIdx===-1||!foundHeader){return{found:false,startIdx:-1,headerText:'',beforeText:raw.trim(),memoryBody:'',afterText:'',endTagFound:false,endTagText:''};}
-const beforeText=raw.slice(0,startIdx).trim();const rest=raw.slice(startIdx+foundHeader.length).trim();let memoryBody=rest;let afterText='';let endTagFound=false;let endTagText='';if(rest&&cleanEndTag){const restLines=rest.split('\n');const endLineIdx=restLines.findIndex((ln)=>ln.trim()===cleanEndTag);if(endLineIdx!==-1){memoryBody=restLines.slice(0,endLineIdx).join('\n').trim();
+const beforeText=raw.slice(0,startIdx).trim();const rest=raw.slice(endHeaderIdx).trim();let memoryBody=rest;let afterText='';let endTagFound=false;let endTagText='';if(rest&&cleanEndTag){const restLines=rest.split('\n');const endLineIdx=restLines.findIndex((ln)=>ln.trim()===cleanEndTag);if(endLineIdx!==-1){memoryBody=restLines.slice(0,endLineIdx).join('\n').trim();
 afterText=restLines.slice(endLineIdx+1).join('\n').trim();endTagFound=true;endTagText=cleanEndTag;}}
 if(rest&&!endTagFound){const boundRe=/\n\n(?=<[A-Za-z_\/]|<!--|----\s*(?:\n|$)|#{1,4}\s)/;const bm=boundRe.exec(rest);if(bm&&bm.index>0){memoryBody=rest.slice(0,bm.index).trim();afterText=rest.slice(bm.index).trim();}}
 return{found:true,startIdx,headerText:foundHeader,beforeText,memoryBody,afterText,endTagFound,endTagText};}
@@ -2184,6 +2196,8 @@ function stripPlainMaskMemorySection(fullDesc,preferredHeader='',preferredEndTag
 function appendMemoryToPlainMaskDesc(localMask,appendText){const add=String(appendText||'').replace(/\r\n/g,'\n').trim();if(!add)return String(localMask?.userDesc??'');const curDesc=String(localMask?.userDesc??'').replace(/\r\n/g,'\n').trim();const prefHead=String(localMask?.memoryHeader||DEFAULT_MASK_MEMORY_HEADER).replace(/\r\n/g,'\n').trim()||DEFAULT_MASK_MEMORY_HEADER;
 const endTag=normalizePlainMemoryEndTag(localMask?.plainMemoryEndTag);const endJoin=endTag?(/^<[^>]+>$/.test(endTag)?'\n':'\n\n'):'';const sec=findPlainMaskMemorySection(curDesc,prefHead,endTag);if(sec.found){const nextMem=sec.memoryBody?`${sec.memoryBody}\n${add}`:add;const useEnd=endTag||sec.endTagText;const memChunk=useEnd?`${sec.headerText}\n\n${nextMem}${/^<[^>]+>$/.test(useEnd)?'\n':'\n\n'}${useEnd}`:`${sec.headerText}\n\n${nextMem}`;
 const parts=[sec.beforeText,memChunk,sec.afterText].filter(Boolean);return parts.join('\n\n');}
+if(curDesc&&endTag){const descLines=curDesc.split('\n');let existingEndIdx=-1;for(let i=descLines.length-1;i>=0;i--){if(descLines[i].trim()===endTag){existingEndIdx=i;break;}}
+if(existingEndIdx!==-1){const beforeEnd=descLines.slice(0,existingEndIdx).join('\n').trim();const afterEnd=descLines.slice(existingEndIdx+1).join('\n').trim();const memChunk=`${prefHead}\n\n${add}${endJoin}${endTag}`;const parts=[beforeEnd,memChunk,afterEnd].filter(Boolean);return parts.join('\n\n');}}
 const memBlock=endTag?`${prefHead}\n\n${add}${endJoin}${endTag}`:`${prefHead}\n\n${add}`;return curDesc?`${curDesc}\n\n${memBlock}`:memBlock;}
 function hasMeaningfulMaskMemory(maskOrText){if(maskOrText&&typeof maskOrText==='object'){if(isMaskPlainMode(maskOrText)){const sec=findPlainMaskMemorySection(maskOrText.userDesc,maskOrText.memoryHeader,maskOrText.plainMemoryEndTag);return Boolean(sec.found&&sec.memoryBody.trim());}
 const body=String(maskOrText.memoryText??'').replace(/\r\n/g,'\n').trim();if(!body)return false;const head=String(maskOrText.memoryHeader??DEFAULT_MASK_MEMORY_HEADER).replace(/\r\n/g,'\n').trim();if(body===head||body===DEFAULT_MASK_MEMORY_HEADER||body===LEGACY_MASK_MEMORY_HEADER)return false;return true;}
@@ -2782,6 +2796,7 @@ const initFavLen=String(existingMask?.favorite||'').length;const initAttachMemCm
                   <button type="button" class="cmh-mask-mode-btn ${!initIsAssembled?'is-active':''}" data-me-mode="plain">完整面具</button>
                   <button type="button" class="cmh-mask-mode-btn ${initIsAssembled?'is-active':''}" data-me-mode="assembled">拼接面具</button>
                 </div>
+                <button type="button" class="cmh-help-q" data-term-tip="maskModes" title="了解完整面具与拼接面具的区别" aria-label="完整面具与拼接面具说明">?</button>
               </div>
               <div class="cmh-mf-row-acts">
                 <span id="me-assembled-tok" style="font-size:10px;color:#557CAB;font-weight:750;">${initIsAssembled?'拼装约 0 token':'约 0 token'}</span>
@@ -2802,6 +2817,7 @@ const initFavLen=String(existingMask?.favorite||'').length;const initAttachMemCm
                   <div class="cmh-mf-row-acts">
                     <button type="button" class="cmh-mf-act-btn" id="me-plain-end-clear" ${initPlainEndTag?'':'hidden'}>清空</button>
                     <button type="button" class="cmh-mf-act-btn" id="me-plain-end-toggle">设置</button>
+                    <button type="button" class="cmh-help-q" id="me-plain-end-help" title="查看记忆区域结束标识说明" aria-label="查看记忆区域结束标识说明">?</button>
                   </div>
                 </div>
                 <div id="me-plain-end-panel" hidden style="display:none;flex-direction:column;gap:5px;padding-top:3px;">
@@ -2828,7 +2844,7 @@ const initFavLen=String(existingMask?.favorite||'').length;const initAttachMemCm
 
               <div class="cmh-mask-field">
                 <div class="cmh-mf-row-head">
-                  <label class="cmh-part-lbl"><span class="cmh-part-tag is-mem">Part 2</span><span>记忆区域</span></label>
+                  <label class="cmh-part-lbl"><span class="cmh-part-tag is-mem">Part 2</span><span class="cmh-term-link" data-term-tip="memoryArea" title="点击查看名词解释">记忆区域</span></label>
                   <div class="cmh-mf-row-acts">
                     <span id="me-mem-tok" style="font-size:10px;color:#677A8F;">未填回忆(不写入)</span>
                     <button type="button" class="cmh-mf-act-btn" id="me-copy-p2">复制</button>
@@ -2842,9 +2858,10 @@ const initFavLen=String(existingMask?.favorite||'').length;const initAttachMemCm
                       <div class="cmh-mf-row-acts">
                         <button type="button" class="cmh-mf-act-btn" id="me-mem-head-reset" ${initMemHeader.replace(/\r\n/g,'\n').trim()===DEFAULT_MASK_MEMORY_HEADER?'hidden':''}>恢复默认</button>
                         <button type="button" class="cmh-mf-act-btn" id="me-mem-head-unlock">解锁</button>
+                        <button type="button" class="cmh-help-q" id="me-mem-head-help" title="查看记忆区域起始标题说明" aria-label="查看记忆区域起始标题说明">?</button>
                       </div>
                     </div>
-                    <textarea class="cmh-mem-head-ta" id="me-mem-head" rows="2" hidden placeholder="自定义记忆区起始标题（用于区分人设与记忆起点）">${escHtml(initMemHeader)}</textarea>
+                    <textarea class="cmh-mem-head-ta" id="me-mem-head" rows="2" hidden placeholder="自定义记忆区域起始标题（推荐如：### 这里是Char和User共同经历的故事）">${escHtml(initMemHeader)}</textarea>
                   </div>
                 </div>
 
@@ -2932,29 +2949,26 @@ const opts=[`<option value="newline" ${normSel==='newline'?'selected':''}>空行
 sepSelEl.innerHTML=opts.join('');sepSelEl.value=normSel;lastValidSepVal=normSel;if(sepDelBtn)sepDelBtn.hidden=!normSel.startsWith('custom:');};renderSepSelectOptions(initSepMode);const syncEditModeUI=()=>{const isPlain=currentEditMode==='plain';if(plainWrapEl){plainWrapEl.hidden=!isPlain;plainWrapEl.style.display=isPlain?'flex':'none';}
 if(assembledWrapEl){assembledWrapEl.hidden=isPlain;assembledWrapEl.style.display=isPlain?'none':'flex';}
 if(previewToggleBtn)previewToggleBtn.hidden=isPlain;if(copyDescFullBtn)copyDescFullBtn.textContent=isPlain?'复制':'复制全文';modeSegEl?.querySelectorAll('[data-me-mode]').forEach((b)=>{b.classList.toggle('is-active',b.dataset.meMode===currentEditMode);});const targetSlot=isPlain?plainHeadSlotEl:p2HeadSlotEl;if(targetSlot&&memHeadBoxEl&&memHeadBoxEl.parentElement!==targetSlot){targetSlot.appendChild(memHeadBoxEl);
-}};const syncMemHeadLockUI=()=>{const isPlain=currentEditMode==='plain';memHeadBoxEl.classList.toggle('is-locked',memHeadLocked);memHeadEl.hidden=memHeadLocked;memHeadUnlockBtn.textContent=memHeadLocked?'解锁':'锁定';memHeadSummaryEl.innerHTML=memHeadLocked?`<span class="cmh-lock-ico" aria-hidden="true">${ico('lock')}</span><span>记忆区起始标题：${escHtml(getMemoryHeaderPreviewTitle(memHeadEl.value))}</span>`:(isPlain?'<span>记忆区起始标题（一键写入时自动识别或追加于末尾）</span>':'<span>记忆区起始标题（用于区分人设与记忆起点）</span>');
-memHeadResetBtn.hidden=memHeadEl.value.replace(/\r\n/g,'\n').trim()===DEFAULT_MASK_MEMORY_HEADER;};const syncPlainEndTagUI=()=>{const val=normalizePlainMemoryEndTag(plainEndInpEl?.value||'');if(plainEndBoxEl)plainEndBoxEl.classList.toggle('is-locked',!plainEndOpen);if(plainEndPanelEl){plainEndPanelEl.hidden=!plainEndOpen;plainEndPanelEl.style.display=plainEndOpen?'flex':'none';
+}};const syncMemHeadLockUI=()=>{const isPlain=currentEditMode==='plain';memHeadBoxEl.classList.toggle('is-locked',memHeadLocked);memHeadEl.hidden=memHeadLocked;memHeadUnlockBtn.textContent=memHeadLocked?'解锁':'锁定';const termSpan=`<span class="cmh-term-link" data-term-tip="memoryArea" title="点击查看名词解释">记忆区域</span>`;memHeadSummaryEl.innerHTML=memHeadLocked?`<span class="cmh-lock-ico" aria-hidden="true">${ico('lock')}</span><span>${termSpan}起始标题：${escHtml(getMemoryHeaderPreviewTitle(memHeadEl.value))}</span>`:(isPlain?`<span>${termSpan}起始标题（一键写入时自动识别或追加于末尾）</span>`:`<span>${termSpan}起始标题（用于区分人设与记忆起点）</span>`);
+memHeadResetBtn.hidden=memHeadEl.value.replace(/\r\n/g,'\n').trim()===DEFAULT_MASK_MEMORY_HEADER;bindTermTriggers(memHeadSummaryEl);};const syncPlainEndTagUI=()=>{const val=normalizePlainMemoryEndTag(plainEndInpEl?.value||'');if(plainEndBoxEl)plainEndBoxEl.classList.toggle('is-locked',!plainEndOpen);if(plainEndPanelEl){plainEndPanelEl.hidden=!plainEndOpen;plainEndPanelEl.style.display=plainEndOpen?'flex':'none';
 }
-if(plainEndToggleBtn)plainEndToggleBtn.textContent=plainEndOpen?'收起':(val?'修改':'设置');if(plainEndClearBtn)plainEndClearBtn.hidden=!val;if(plainEndSummaryEl){plainEndSummaryEl.innerHTML=val?`<span class="cmh-lock-ico" aria-hidden="true">${ico('lock')}</span><span>记忆区结束标识：${escHtml(val)}</span>`:`<span class="cmh-lock-ico" aria-hidden="true">${ico('lock')}</span><span>记忆区结束标识：未设置（可选）</span>`;
-}
+if(plainEndToggleBtn)plainEndToggleBtn.textContent=plainEndOpen?'收起':(val?'修改':'设置');if(plainEndClearBtn)plainEndClearBtn.hidden=!val;if(plainEndSummaryEl){const termSpan=`<span class="cmh-term-link" data-term-tip="memoryArea" title="点击查看名词解释">记忆区域</span>`;plainEndSummaryEl.innerHTML=val?`<span class="cmh-lock-ico" aria-hidden="true">${ico('lock')}</span><span>${termSpan}结束标识：${escHtml(val)}</span>`:`<span class="cmh-lock-ico" aria-hidden="true">${ico('lock')}</span><span>${termSpan}结束标识：未设置（可选）</span>`;
+bindTermTriggers(plainEndSummaryEl);}
 if(plainEndChipsEl&&plainEndOpen){const pool=[...new Set(['---','===',...(state.maskCustomEndTags||[])])].slice(0,8);plainEndChipsEl.innerHTML=`<span style="font-size:9.5px;color:#7C8B9E;font-weight:700;">快捷填入：</span>`+pool.map((t)=>`<button type="button" class="cmh-mf-act-btn" data-end-chip="${escHtml(t)}" style="${val===t?'background:#E2EEF9;border-color:#7EA5D5;color:#356095;':''}">${escHtml(t)}</button>`).join('');
-plainEndChipsEl.querySelectorAll('[data-end-chip]').forEach((b)=>{b.onclick=()=>{if(plainEndInpEl)plainEndInpEl.value=b.dataset.endChip||'';syncPlainEndTagUI();};});}};plainEndToggleBtn?.addEventListener('click',()=>{plainEndOpen=!plainEndOpen;syncPlainEndTagUI();if(plainEndOpen)plainEndInpEl?.focus();});plainEndClearBtn?.addEventListener('click',()=>{if(plainEndInpEl)plainEndInpEl.value='';
+plainEndChipsEl.querySelectorAll('[data-end-chip]').forEach((b)=>{b.onclick=()=>{if(plainEndInpEl)plainEndInpEl.value=b.dataset.endChip||'';syncPlainEndTagUI();};});}};plainEndToggleBtn?.addEventListener('click',()=>{if(plainEndOpen){plainEndOpen=false;syncPlainEndTagUI();return;}
+const doOpenEnd=()=>{plainEndOpen=true;syncPlainEndTagUI();plainEndInpEl?.focus();};if(getMaskHintDismissFlags().end){doOpenEnd();}else{openMaskMarkerHintModal('end',{onConfirm:doOpenEnd});}});mask.querySelector('#me-plain-end-help')?.addEventListener('click',(e)=>{e.stopPropagation();openMaskMarkerHintModal('end',{manualHelp:true});});plainEndClearBtn?.addEventListener('click',()=>{if(plainEndInpEl)plainEndInpEl.value='';
 syncPlainEndTagUI();});plainEndInpEl?.addEventListener('input',syncPlainEndTagUI);syncEditModeUI();syncMemHeadLockUI();syncPlainEndTagUI();const getFormSnap=()=>JSON.stringify([currentEditMode,selectedRoleId,remarkEl.value,nameEl.value,genderEl.value,plainDescEl.value,plainEndInpEl?.value||'',descEl.value,memHeadEl.value,memEl.value,dirSelEl.value,sepSelEl.value,favEl.value,cmdEl.value,]);
-const initialSnap=getFormSnap();memHeadUnlockBtn.onclick=()=>{memHeadLocked=!memHeadLocked;syncMemHeadLockUI();if(!memHeadLocked)memHeadEl.focus();};memHeadResetBtn.onclick=()=>{memHeadEl.value=DEFAULT_MASK_MEMORY_HEADER;syncMemHeadLockUI();refreshCounters();};const renderComboList=(filterText='')=>{const q=String(filterText||'').trim().toLocaleLowerCase('zh-CN');
-const matched=allRoleOptions.filter((o)=>!q||`${o.label} ${o.tag} ${o.id}`.toLocaleLowerCase('zh-CN').includes(q));if(!matched.length){roleListEl.innerHTML=`<div class="cmh-combo-empty">无匹配角色</div>`;return;}
-roleListEl.innerHTML=matched.map((o)=>{const isSel=o.id===selectedRoleId;return`
-          <button type="button" class="cmh-combo-item ${isSel?'is-selected':''}" data-cid="${escHtml(o.id)}" data-clabel="${escHtml(o.label)}" data-ctag="${escHtml(o.tag)}">
-            <span class="cmh-combo-item-name">${escHtml(o.label)}</span>
-            ${o.tag?`<span class="cmh-combo-item-tag">${escHtml(o.tag)}</span>`:''}
-          </button>
-        `;}).join('');roleListEl.querySelectorAll('.cmh-combo-item').forEach((btn)=>{btn.onmousedown=(ev)=>ev.preventDefault();btn.onclick=()=>{selectedRoleId=btn.dataset.cid||'';const lbl=btn.dataset.clabel||'';const tag=btn.dataset.ctag||'';selectedRoleLabel=tag?`${lbl}（${tag}）`:lbl;selectedRoleCleanName=isRealRoleId(selectedRoleId)?lbl:'';roleInputEl.value=selectedRoleLabel;
-closeCombo();syncEditorMemStatusUI();refreshCounters();};});};const openCombo=(showAll=false)=>{comboOpen=true;renderComboList(showAll?'':roleInputEl.value);roleListEl.hidden=false;};const closeCombo=()=>{comboOpen=false;roleListEl.hidden=true;roleInputEl.value=selectedRoleLabel;};roleInputEl.addEventListener('focus',()=>{roleInputEl.select();openCombo(true);
-});roleInputEl.addEventListener('input',()=>{openCombo(false);});roleToggleBtn.addEventListener('mousedown',(e)=>e.preventDefault());roleToggleBtn.addEventListener('click',()=>{if(comboOpen)closeCombo();else{roleInputEl.focus();openCombo(true);}});mask.addEventListener('pointerdown',(e)=>{if(comboOpen&&!roleComboEl.contains(e.target))closeCombo();});const getCurrentMemoryDraftObj=()=>({memoryHeader:memHeadEl.value,memoryText:memEl.value,});
+const initialSnap=getFormSnap();memHeadUnlockBtn.onclick=()=>{if(!memHeadLocked){memHeadLocked=true;syncMemHeadLockUI();return;}
+const doUnlock=()=>{memHeadLocked=false;syncMemHeadLockUI();memHeadEl.focus();};if(getMaskHintDismissFlags().head){doUnlock();}else{openMaskMarkerHintModal('head',{onConfirm:doUnlock});}};mask.querySelector('#me-mem-head-help')?.addEventListener('click',(e)=>{e.stopPropagation();openMaskMarkerHintModal('head',{manualHelp:true});});bindTermTriggers(mask);memHeadResetBtn.onclick=()=>{memHeadEl.value=DEFAULT_MASK_MEMORY_HEADER;
+syncMemHeadLockUI();refreshCounters();};const roleComboOpts=allRoleOptions.map((o)=>({value:o.id,label:o.label,tag:o.tag||'',search:o.id,}));let roleComposing=false;const closeCombo=()=>{if(comboOpen)closeFloatingComboMenu(true);};const openCombo=(showAll=false)=>{comboOpen=true;openFloatingComboMenu({anchorEl:roleComboEl,wrapEl:roleComboEl,options:roleComboOpts,selectedValue:selectedRoleId,filterText:showAll?'':roleInputEl.value,emptyText:'无匹配角色',onPick:(opt)=>{selectedRoleId=opt.value||'';
+const lbl=opt.label||'';const tag=opt.tag||'';selectedRoleLabel=tag?`${lbl}（${tag}）`:lbl;selectedRoleCleanName=isRealRoleId(selectedRoleId)?lbl:'';roleInputEl.value=selectedRoleLabel;comboOpen=false;syncEditorMemStatusUI();refreshCounters();},onClose:()=>{comboOpen=false;roleInputEl.value=selectedRoleLabel;},});};roleInputEl.addEventListener('focus',()=>{try{roleInputEl.select();}catch(_){}
+openCombo(true);});roleInputEl.addEventListener('click',(e)=>{e.stopPropagation();if(!comboOpen)openCombo(true);});roleInputEl.addEventListener('compositionstart',()=>{roleComposing=true;});roleInputEl.addEventListener('compositionend',()=>{roleComposing=false;openCombo(false);});roleInputEl.addEventListener('input',()=>{if(!roleComposing)openCombo(false);});
+roleToggleBtn.addEventListener('mousedown',(e)=>{e.preventDefault();e.stopPropagation();});roleToggleBtn.addEventListener('click',(e)=>{e.preventDefault();e.stopPropagation();if(comboOpen)closeCombo();else{roleInputEl.focus();openCombo(true);}});enhanceSelectToSearchCombo(dirSelEl,{compact:true,placeholder:'搜索或选择全局指令...',});const getCurrentMemoryDraftObj=()=>({memoryHeader:memHeadEl.value,memoryText:memEl.value,});
 const getAssembled3PartText=()=>assembleMaskPayload({editMode:'assembled',userDesc:descEl.value,memoryHeader:memHeadEl.value,memoryText:memEl.value,directiveId:dirSelEl.value,sepMode:lastValidSepVal,}).description;const getAssembledDescText=()=>(currentEditMode==='plain'?String(plainDescEl.value||'').replace(/\r\n/g,'\n').trim():getAssembled3PartText());const getEditorMemStatus=()=>{if(isSharedMode){return{on:false,tip:'共享母本仅保存手写指令，应用到角色时会自动跟随当前账号的「记忆区」开关状态',};
 }
 const cfg=getMemoryConfig();if(!cfg.enabled){return{on:false,tip:'仅展示状态，请先在首页打开「记忆区」开关',};}
-const rid=isRealRoleId(selectedRoleId)?selectedRoleId:'';if(rid&&cfg.roleModes?.[rid]==='native'){return{on:false,tip:'该角色当前为「归档小工具」模式，如需开启请在聊天页悬浮面板切回「助手记忆区」',};}
-return{on:true,tip:'仅展示状态：已由首页「记忆区」自动附加；若此角色不用，请在悬浮面板切换为「归档小工具」',};};const syncEditorMemStatusUI=()=>{const st=getEditorMemStatus();if(attachMemLblEl){attachMemLblEl.classList.toggle('is-on',st.on);const dotEl=attachMemLblEl.querySelector('.cmh-mem-cmd-dot');if(dotEl)dotEl.textContent=st.on?'✓':'·';}
+const rid=isRealRoleId(selectedRoleId)?selectedRoleId:'';if(isRoleNativeMemoryMode(rid)){return{on:false,tip:'当前为「归档工具」模式（不注入记忆指令）；如需开启请在设置页或聊天浮窗切为「记忆区」',};}
+return{on:true,tip:'仅展示状态：已由「记忆区」自动附加；若此角色不用，请在聊天浮窗切换为「归档工具」',};};const syncEditorMemStatusUI=()=>{const st=getEditorMemStatus();if(attachMemLblEl){attachMemLblEl.classList.toggle('is-on',st.on);const dotEl=attachMemLblEl.querySelector('.cmh-mem-cmd-dot');if(dotEl)dotEl.textContent=st.on?'✓':'·';}
 if(attachMemHintEl)attachMemHintEl.hidden=!st.on;};const getEffectiveEditorCommand=()=>(isSharedMode?String(cmdEl.value||''):getEffectiveMaskCommand({command:cmdEl.value,roleId:selectedRoleId},selectedRoleId));let tokSyncTimer=0;let tokSyncSeq=0;const scheduleOfficialTokenCalibration=()=>{clearTimeout(tokSyncTimer);tokSyncTimer=setTimeout(async()=>{if(!mask.isConnected)return;
 const mySeq=++tokSyncSeq;const effCmd=getEffectiveEditorCommand();const fullDesc=getAssembledDescText();const[exactCmd,exactFull]=await Promise.all([effCmd.trim()?fetchOfficialTokenCount(effCmd):Promise.resolve(0),fullDesc.trim()?fetchOfficialTokenCount(fullDesc):Promise.resolve(0),]);if(mySeq!==tokSyncSeq||!mask.isConnected)return;if(exactCmd!=null){cmdTokEl.textContent=`${exactCmd} / 1000 token`;
 cmdTokEl.style.color=exactCmd>1000?'#C25567':'#557CAB';}
@@ -2965,7 +2979,7 @@ cmdTokEl.textContent=`约 ${cTok} / 1000 token`;cmdTokEl.style.color=cTok>1000?'
 });memHeadEl.addEventListener('input',()=>{syncMemHeadLockUI();refreshCounters();});plainDescEl.addEventListener('input',()=>{preSplitPlainBackup=null;refreshCounters();});[descEl,memEl].forEach((el)=>el.addEventListener('input',()=>{preSplitPlainBackup=null;refreshCounters();}));[favEl,cmdEl].forEach((el)=>el.addEventListener('input',refreshCounters));modeSegEl?.querySelectorAll('[data-me-mode]').forEach((btn)=>{btn.onclick=()=>{const nextMode=btn.dataset.meMode==='assembled'?'assembled':'plain';
 if(nextMode===currentEditMode)return;if(nextMode==='assembled'){const rawPlain=String(plainDescEl.value||'');preSplitPlainBackup=rawPlain;const sp=trySplitSiteDescriptionWithDirectives(rawPlain,{memoryHeader:memHeadEl.value,directiveId:existingMask?.directiveId||'',sepMode:existingMask?.sepMode||state.maskDefaultSepMode||'newline',});descEl.value=sp.userDesc;
 if(sp.memoryText){memHeadEl.value=sp.memoryHeader||memHeadEl.value||DEFAULT_MASK_MEMORY_HEADER;}
-memEl.value=sp.memoryText||'';dirSelEl.value=sp.directiveId||'';const preferredSep=(sp.sepMode&&sp.sepMode!=='newline')?sp.sepMode:normalizeMaskSepMode(state.maskDefaultSepMode||'newline');renderSepSelectOptions(preferredSep);currentEditMode='assembled';syncEditModeUI();syncMemHeadLockUI();refreshCounters();const hitParts=[];if(sp.memoryText)hitParts.push('记忆区');
+memEl.value=sp.memoryText||'';dirSelEl.value=sp.directiveId||'';dirSelEl.__syncCombo?.();const preferredSep=(sp.sepMode&&sp.sepMode!=='newline')?sp.sepMode:normalizeMaskSepMode(state.maskDefaultSepMode||'newline');renderSepSelectOptions(preferredSep);currentEditMode='assembled';syncEditModeUI();syncMemHeadLockUI();refreshCounters();const hitParts=[];if(sp.memoryText)hitParts.push('记忆区');
 if(sp.directiveId)hitParts.push('全局指令');showPortalToast(hitParts.length?`已切为拼接面具（已自动拆出${hitParts.join('与')}）`:'已切为拼接面具，可分段管理',2600,false);}else{if(preSplitPlainBackup!==null){plainDescEl.value=preSplitPlainBackup;}else{plainDescEl.value=getAssembled3PartText();}
 preSplitPlainBackup=null;currentEditMode='plain';syncEditModeUI();syncMemHeadLockUI();syncPlainEndTagUI();refreshCounters();showPortalToast('已切为完整面具',2200,false);}};});const applyGlobalDefaultSepMode=async(nextSepMode)=>{const norm=normalizeMaskSepMode(nextSepMode);state.maskDefaultSepMode=norm;let syncedCnt=0;(state.maskLibrary||[]).forEach((m)=>{if(m&&!isMaskPlainMode(m)&&m.sepMode!==norm){m.sepMode=norm;
 syncedCnt++;}});(state.maskSharedLibrary||[]).forEach((m)=>{if(m&&!isMaskPlainMode(m)&&m.sepMode!==norm){m.sepMode=norm;}});maskDataLoaded=true;await saveMaskDataNow();return syncedCnt;};sepSelEl.addEventListener('change',async()=>{const val=String(sepSelEl.value||'newline');if(val==='__new__'){const input=W.prompt('请输入自定义分隔线或结束标签（将紧贴最新一条记忆末尾，其后空一行开始全局指令）：','');
@@ -3042,6 +3056,7 @@ return`
           <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
             <span class="cmh-mask-chevron">${isDirsOpen?'▾':'▸'}</span>
             <span class="cmh-mask-grp-title">通用指令库</span>
+            <button type="button" class="cmh-help-q" data-term-tip="directiveLib" title="查看「通用指令库」说明" aria-label="查看通用指令库说明">?</button>
             ${hasNewDir?'<span class="cmh-new-badge" data-dir-new="1">NEW</span>':''}
             <span class="cmh-pill vis-link">跨账号共享 · ${state.maskDirectives.length} 套</span>
           </div>
@@ -3075,6 +3090,7 @@ const hasMem=hasMeaningfulMaskMemory(m);const willAttachMem=false;const descSnip
           <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
             <span class="cmh-mask-chevron">${isSharedOpen?'▾':'▸'}</span>
             <span class="cmh-mask-grp-title">共享面具</span>
+            <button type="button" class="cmh-help-q" data-term-tip="sharedMasks" title="查看「共享面具」说明" aria-label="查看共享面具说明">?</button>
             <span class="cmh-pill vis-link">跨账号母本 · ${(state.maskSharedLibrary||[]).length} 个</span>
           </div>
           <button type="button" class="cmh-fw-btn fav-act" id="msk-add-shared" title="新建一份跨账号共享的面具母本">${ico('plus')}<span>新建母本</span></button>
@@ -3148,6 +3164,7 @@ const isPlainCard=isMaskPlainMode(m);const middleControlHtml=g.isStaging?`
                 <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
                   <span class="cmh-mask-chevron">${isOpen?'▾':'▸'}</span>
                   <span class="cmh-mask-grp-title" title="${escHtml(g.roleName)}">${escHtml(g.roleName)}</span>
+                  ${g.isStaging?'<button type="button" class="cmh-help-q" data-term-tip="stagingArea" title="查看「面具暂存处」说明" aria-label="查看面具暂存处说明">?</button>':''}
                   ${hasNewInGroup?'<span class="cmh-new-badge" data-mask-new="1">NEW</span>':''}
                   ${g.isStaging?'<span class="cmh-pill vis-link">预设·未分类</span>':''}
                   ${g.isCurrentChat?'<span class="cmh-pill active">当前对话</span>':''}
@@ -3160,30 +3177,24 @@ const isPlainCard=isMaskPlainMode(m);const middleControlHtml=g.isStaging?`
               </div>
               ${isOpen?`<div class="cmh-mask-grp-body">${cardsHtml}</div>`:''}
             </div>
-          `;}).join(''):`<div class="cmh-empty">${q?'没有匹配的面具或角色。':'面具库为空。<br>可先点击上方「存入面具库」把平台现有面具备份进来，或点击「新建面具」。'}</div>`;listEl.innerHTML=directivesSectionHtml+sharedSectionHtml+groupsHtml;listEl.querySelector('#msk-add-dir')?.addEventListener('click',(e)=>{e.stopPropagation();openMaskDirectiveEditorModal(null);});listEl.querySelector('#msk-add-shared')?.addEventListener('click',(e)=>{e.stopPropagation();
+          `;}).join(''):`<div class="cmh-empty">${q?'没有匹配的面具或角色。':'面具库为空。<br>可先点击上方「存入面具库」把平台现有面具备份进来，或点击「新建面具」。'}</div>`;listEl.innerHTML=directivesSectionHtml+sharedSectionHtml+groupsHtml;bindTermTriggers(listEl);listEl.querySelector('#msk-add-dir')?.addEventListener('click',(e)=>{e.stopPropagation();openMaskDirectiveEditorModal(null);});listEl.querySelector('#msk-add-shared')?.addEventListener('click',(e)=>{e.stopPropagation();
 openMaskEditorModal(null,'__shared__');});listEl.querySelectorAll('[data-sm-apply]').forEach((btn)=>{btn.onclick=()=>{const sm=state.maskSharedLibrary.find((x)=>x.id===btn.dataset.smApply);if(sm)void applySharedMaskMaster(sm);};});listEl.querySelectorAll('[data-sm-edit]').forEach((btn)=>{btn.onclick=()=>{const sm=state.maskSharedLibrary.find((x)=>x.id===btn.dataset.smEdit);
 if(sm)openMaskEditorModal(sm,'__shared__');};});listEl.querySelectorAll('[data-sm-del]').forEach((btn)=>{btn.onclick=async()=>{const sm=state.maskSharedLibrary.find((x)=>x.id===btn.dataset.smDel);if(!sm)return;if(!W.confirm(`确认删除共享母本「${getMaskDisplayTitle(sm)}」吗？\n（不会影响各账号已经应用过的本地面具）`))return;state.maskSharedLibrary=state.maskSharedLibrary.filter((x)=>x.id!==sm.id);
 await saveMaskDataNow();showToast(`已删除共享母本「${getMaskDisplayTitle(sm)}」`,'ok');renderMainList();};});listEl.querySelectorAll('[data-mask-grp-toggle]').forEach((head)=>{head.onclick=(e)=>{if(e.target.closest('button'))return;const key=head.dataset.maskGrpToggle;pinListAnchor('data-mask-grp',key,false);if(key==='__directives__'){state.maskDirectivesOpen=!state.maskDirectivesOpen;
 }else if(key==='__shared__'){state.maskSharedOpen=!state.maskSharedOpen;}else{const wasOpen=state.maskExpandedGroups.has(key);state.maskExpandedGroups.clear();if(!wasOpen)state.maskExpandedGroups.add(key);}
-renderMainList();};});listEl.querySelectorAll('[data-msk-new-for]').forEach((btn)=>{btn.onclick=(e)=>{e.stopPropagation();openMaskEditorModal(null,btn.dataset.mskNewFor||'',btn.dataset.mskNewName||'');};});listEl.querySelectorAll('[data-msk-assign-wrap]').forEach((wrap)=>{const mid=wrap.dataset.mskAssignWrap;const inp=wrap.querySelector('[data-msk-assign-input]');
-const tog=wrap.querySelector('[data-msk-assign-toggle]');const lst=wrap.querySelector('[data-msk-assign-list]');if(!inp||!lst)return;let isOpen=false;const renderAssignList=(filterText='')=>{const fq=String(filterText||'').trim().toLocaleLowerCase('zh-CN');const matched=assignRoleOpts.filter((o)=>!fq||`${o.label} ${o.tag} ${o.id}`.toLocaleLowerCase('zh-CN').includes(fq));
-if(!matched.length){lst.innerHTML=`<div class="cmh-combo-empty">无匹配角色</div>`;return;}
-lst.innerHTML=matched.map((o)=>`
-          <button type="button" class="cmh-combo-item" data-as-id="${escHtml(o.id)}" data-as-name="${escHtml(o.label)}">
-            <span class="cmh-combo-item-name">${escHtml(o.label)}</span>
-            ${o.tag?`<span class="cmh-combo-item-tag">${escHtml(o.tag)}</span>`:''}
-          </button>
-        `).join('');lst.querySelectorAll('.cmh-combo-item').forEach((btn)=>{btn.onmousedown=(ev)=>ev.preventDefault();btn.onclick=async()=>{const targetId=btn.dataset.asId||'';const targetName=btn.dataset.asName||'';const m=state.maskLibrary.find((x)=>x.id===mid);if(!m||!targetId)return;pinListAnchor('data-mask-grp',MASK_GROUP_UNCLASSIFIED,false);m.roleId=targetId;
-m.roleName=isRealRoleId(targetId)?targetName:'';m.updatedAt=Date.now();await saveMaskDataNow();showToast(`已将「${getMaskDisplayTitle(m)}」归入「${targetName}」`,'ok');renderMainList();};});};const openBox=(showAll=false)=>{listEl.querySelectorAll('[data-msk-assign-list]').forEach((other)=>{if(other!==lst)other.hidden=true;});isOpen=true;renderAssignList(showAll?'':inp.value);
-lst.hidden=false;};const closeBox=()=>{isOpen=false;lst.hidden=true;};inp.addEventListener('focus',()=>openBox(true));inp.addEventListener('input',()=>openBox(false));inp.addEventListener('blur',()=>setTimeout(closeBox,160));tog?.addEventListener('mousedown',(ev)=>ev.preventDefault());tog?.addEventListener('click',()=>{if(isOpen)closeBox();else{inp.focus();openBox(true);}});
-});listEl.querySelectorAll('[data-mdir-edit]').forEach((btn)=>{btn.onclick=()=>{const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirEdit);if(d)openMaskDirectiveEditorModal(d);};});listEl.querySelectorAll('[data-mdir-copy]').forEach((btn)=>{btn.onclick=()=>{const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirCopy);if(d)void copyToClipboard(d.content).then((ok)=>showToast(ok?`已复制「${d.name}」`:'复制失败',ok?'ok':'warn'));
-};});listEl.querySelectorAll('[data-mdir-del]').forEach((btn)=>{btn.onclick=async()=>{const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirDel);if(!d)return;if(!W.confirm(`确认删除通用指令「${d.name}」吗？（已关联它的面具会改为不使用）`))return;pinListAnchor('data-mask-grp','__directives__',false);state.maskDirectives=state.maskDirectives.filter((x)=>x.id!==d.id);state.maskLibrary.forEach((m)=>{if(m.directiveId===d.id)m.directiveId='';});
-await saveMaskDataNow();showToast(`已删除指令「${d.name}」`,'ok');renderMainList();};});listEl.querySelectorAll('[data-msk-dir-sel]').forEach((sel)=>{sel.onchange=async()=>{const m=state.maskLibrary.find((x)=>x.id===sel.dataset.mskDirSel);if(!m)return;const nextDirId=sel.value||'';const chosenDir=nextDirId?state.maskDirectives.find((d)=>d.id===nextDirId):null;const bodyNow=[m.userDesc,assembleMaskMemoryBlock(m)].filter(Boolean).join('\n\n');
-if(chosenDir&&isDirectiveContentAlreadyInBody(bodyNow,chosenDir.content)){showToast('该面具正文中已包含此通用指令，已拦截防重复拼接（如需统一管理请先进编辑删去正文里的旧指令）','warn');sel.value=m.directiveId||'';return;}
+renderMainList();};});listEl.querySelectorAll('[data-msk-new-for]').forEach((btn)=>{btn.onclick=(e)=>{e.stopPropagation();openMaskEditorModal(null,btn.dataset.mskNewFor||'',btn.dataset.mskNewName||'');};});const assignComboOpts=assignRoleOpts.map((o)=>({value:o.id,label:o.label,tag:o.tag||'',search:o.id,}));listEl.querySelectorAll('[data-msk-assign-wrap]').forEach((wrap)=>{const mid=wrap.dataset.mskAssignWrap;
+const inp=wrap.querySelector('[data-msk-assign-input]');const tog=wrap.querySelector('[data-msk-assign-toggle]');if(!inp)return;let isOpen=false;let isComp=false;const openBox=(showAll=false)=>{isOpen=true;openFloatingComboMenu({anchorEl:wrap,wrapEl:wrap,options:assignComboOpts,selectedValue:'',filterText:showAll?'':inp.value,emptyText:'无匹配角色',onPick:async(opt)=>{isOpen=false;
+const targetId=opt.value||'';const targetName=opt.label||'';const m=state.maskLibrary.find((x)=>x.id===mid);if(!m||!targetId)return;pinListAnchor('data-mask-grp',MASK_GROUP_UNCLASSIFIED,false);m.roleId=targetId;m.roleName=isRealRoleId(targetId)?targetName:'';m.updatedAt=Date.now();await saveMaskDataNow();showToast(`已将「${getMaskDisplayTitle(m)}」归入「${targetName}」`,'ok');
+renderMainList();},onClose:()=>{isOpen=false;inp.value='';},});};const closeBox=()=>{if(isOpen)closeFloatingComboMenu(true);};inp.addEventListener('focus',()=>openBox(true));inp.addEventListener('click',(ev)=>{ev.stopPropagation();if(!isOpen)openBox(true);});inp.addEventListener('compositionstart',()=>{isComp=true;});inp.addEventListener('compositionend',()=>{isComp=false;openBox(false);});
+inp.addEventListener('input',()=>{if(!isComp)openBox(false);});tog?.addEventListener('mousedown',(ev)=>{ev.preventDefault();ev.stopPropagation();});tog?.addEventListener('click',(ev)=>{ev.preventDefault();ev.stopPropagation();if(isOpen)closeBox();else{inp.focus();openBox(true);}});});listEl.querySelectorAll('[data-mdir-edit]').forEach((btn)=>{btn.onclick=()=>{const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirEdit);
+if(d)openMaskDirectiveEditorModal(d);};});listEl.querySelectorAll('[data-mdir-copy]').forEach((btn)=>{btn.onclick=()=>{const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirCopy);if(d)void copyToClipboard(d.content).then((ok)=>showToast(ok?`已复制「${d.name}」`:'复制失败',ok?'ok':'warn'));};});listEl.querySelectorAll('[data-mdir-del]').forEach((btn)=>{btn.onclick=async()=>{const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirDel);
+if(!d)return;if(!W.confirm(`确认删除通用指令「${d.name}」吗？（已关联它的面具会改为不使用）`))return;pinListAnchor('data-mask-grp','__directives__',false);state.maskDirectives=state.maskDirectives.filter((x)=>x.id!==d.id);state.maskLibrary.forEach((m)=>{if(m.directiveId===d.id)m.directiveId='';});await saveMaskDataNow();showToast(`已删除指令「${d.name}」`,'ok');renderMainList();};});listEl.querySelectorAll('[data-msk-dir-sel]').forEach((sel)=>{enhanceSelectToSearchCombo(sel,{compact:true,placeholder:'搜通用指令...'});
+sel.onchange=async()=>{const m=state.maskLibrary.find((x)=>x.id===sel.dataset.mskDirSel);if(!m)return;const nextDirId=sel.value||'';const chosenDir=nextDirId?state.maskDirectives.find((d)=>d.id===nextDirId):null;const bodyNow=[m.userDesc,assembleMaskMemoryBlock(m)].filter(Boolean).join('\n\n');if(chosenDir&&isDirectiveContentAlreadyInBody(bodyNow,chosenDir.content)){showToast('该面具正文中已包含此通用指令，已拦截防重复拼接（如需统一管理请先进编辑删去正文里的旧指令）','warn');
+sel.value=m.directiveId||'';sel.__syncCombo?.();return;}
 pinListAnchor('data-mask-card',m.id,false);const prevSyncedHash=m.lastSyncedHash||computeMaskPayloadHash(assembleMaskPayload(m));m.directiveId=nextDirId;m.updatedAt=Date.now();await saveMaskDataNow();if(m.sourceMaskId){const syncRes=await syncUpdatedLocalMaskToSiteIfPresent(m,prevSyncedHash);if(syncRes.synced&&!syncRes.unchanged){showToast('已切换通用指令并自动同步更新网页面具','ok');
 }else{showToast('已切换通用指令，点「应用并绑定」即可写入平台','ok');}}else{showToast('已切换通用指令，点「应用并绑定」即可拼接写入平台','ok');}
-renderMainList();};});listEl.querySelectorAll('[data-msk-cat-sel]').forEach((sel)=>{sel.onchange=async()=>{const m=state.maskLibrary.find((x)=>x.id===sel.dataset.mskCatSel);if(!m)return;const targetId=String(sel.value||'').trim();const oldRoleId=isRealRoleId(m.roleId)?m.roleId:'';if(targetId===oldRoleId)return;let targetLabel='面具暂存处';if(isRealRoleId(targetId)){const hitRole=state.roles.find((r)=>r.id===targetId);
-targetLabel=hitRole?getRoleDisplayName(hitRole):(sel.options[sel.selectedIndex]?.textContent?.replace(/（当前对话）$/,'')||`角色 ${targetId.slice(0,8)}`);}
+renderMainList();};});listEl.querySelectorAll('[data-msk-cat-sel]').forEach((sel)=>{enhanceSelectToSearchCombo(sel,{compact:true,placeholder:'搜角色归类...'});sel.onchange=async()=>{const m=state.maskLibrary.find((x)=>x.id===sel.dataset.mskCatSel);if(!m)return;const targetId=String(sel.value||'').trim();const oldRoleId=isRealRoleId(m.roleId)?m.roleId:'';if(targetId===oldRoleId)return;
+let targetLabel='面具暂存处';if(isRealRoleId(targetId)){const hitRole=state.roles.find((r)=>r.id===targetId);targetLabel=hitRole?getRoleDisplayName(hitRole):(sel.options[sel.selectedIndex]?.textContent?.replace(/（当前对话）$/,'')||`角色 ${targetId.slice(0,8)}`);}
 let unboundOld=false;if(oldRoleId&&state.maskBindings[oldRoleId]===m.id){delete state.maskBindings[oldRoleId];unboundOld=true;}
 m.roleId=isRealRoleId(targetId)?targetId:'';m.roleName=isRealRoleId(targetId)?targetLabel:'';m.updatedAt=Date.now();const destGrpKey=m.roleId||MASK_GROUP_UNCLASSIFIED;state.maskExpandedGroups.clear();state.maskExpandedGroups.add(destGrpKey);await saveMaskDataNow();showToast(`已将「${getMaskDisplayTitle(m)}」移至「${targetLabel}」${unboundOld?'（已解除原角色绑定）':''}`,'ok');renderMainList();
 };});listEl.querySelectorAll('[data-msk-apply]').forEach((btn)=>{btn.onclick=()=>{const m=state.maskLibrary.find((x)=>x.id===btn.dataset.mskApply);if(m)void applyLocalMaskToCharacter(m,{isAuto:false});};});listEl.querySelectorAll('[data-msk-edit]').forEach((btn)=>{btn.onclick=()=>{const m=state.maskLibrary.find((x)=>x.id===btn.dataset.mskEdit);if(m)openMaskEditorModal(m);
@@ -3658,6 +3669,19 @@ const STYLE_CSS=`
       border-radius: 15px; padding: 9px 10px;
       box-shadow: var(--shadow-card);
       display: flex; flex-direction: column; gap: 7px;
+      transition: opacity .18s ease, filter .18s ease;
+    }
+    .cmh-mem-cfg-card.is-locked-mode {
+      opacity: 0.48;
+      filter: grayscale(0.65);
+      pointer-events: none;
+      user-select: none;
+    }
+    .cmh-mem-lock-pill {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 1.5px 7px; border-radius: 999px;
+      background: rgba(214, 222, 232, 0.72); color: #5D6A79;
+      font-size: 9.5px; font-weight: 750;
     }
     .cmh-mem-cfg-head {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -4640,6 +4664,45 @@ const STYLE_CSS=`
       background: #EDF3FA; color: #557CAB;
     }
     .cmh-combo-empty { padding: 8px; text-align: center; font-size: 10.5px; color: #9C9694; }
+    .cmh-scombo-wrap {
+      position: relative; flex: 1 1 auto; min-width: 0; width: 100%; display: flex; align-items: center;
+    }
+    .cmh-scombo-input {
+      width: 100%; min-width: 0; padding: 6.5px 26px 6.5px 11px;
+      font-size: 12px; font-family: inherit; color: #3E3431;
+      border-radius: 999px; border: 1px solid rgba(196, 214, 236, 0.92);
+      background: rgba(255, 255, 255, 0.94); outline: none; transition: all .15s ease;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    .cmh-scombo-input:focus {
+      border-color: #84A9D6; box-shadow: 0 0 0 2px rgba(132, 169, 214, 0.22); background: #ffffff;
+    }
+    .cmh-scombo-input:disabled { opacity: 0.55; cursor: not-allowed; }
+    .cmh-scombo-wrap.is-compact .cmh-scombo-input {
+      padding: 4px 22px 4px 9px; font-size: 10.5px; border-radius: 9px;
+    }
+    .cmh-scombo-arrow {
+      position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+      width: 22px; height: 22px; border: 0; background: transparent;
+      color: #6E94C4; font-size: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .cmh-scombo-wrap.is-compact .cmh-scombo-arrow { width: 18px; height: 18px; right: 3px; font-size: 10px; }
+    .cmh-help-q {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 15px; height: 15px; min-width: 15px; padding: 0; border-radius: 50%;
+      border: 1px solid rgba(154, 184, 220, 0.88);
+      background: rgba(238, 245, 253, 0.94); color: #4A73A6;
+      font-size: 9.5px; font-weight: 800; line-height: 1; cursor: pointer;
+      flex: 0 0 auto; transition: all .14s ease;
+    }
+    .cmh-help-q:hover { background: #84A9D6; color: #ffffff; border-color: transparent; }
+    .cmh-term-link {
+      border-bottom: 1.2px dashed rgba(94, 134, 186, 0.85);
+      cursor: pointer; color: inherit; padding-bottom: 0.5px;
+      transition: color .14s ease, border-color .14s ease;
+    }
+    .cmh-term-link:hover { color: #36649B; border-bottom-color: #36649B; }
 
     /* 角色卡片样式 */
     .cmh-card {
@@ -5852,7 +5915,7 @@ if(bodyEl){bodyEl.innerHTML=`
             </div>
           `;bodyEl.querySelector('[data-bill-refresh]')?.addEventListener('click',()=>void fetchAndRender(false));}
 resetCountdown();}finally{loading=false;lastTick=performance.now();}};void fetchAndRender(Boolean(preloaded));}
-let pageTipAutoHideTimer=0;function navigateTo(viewName){dismissNameSyncGuidePopover(true);if(state.view==='follow'&&viewName!=='follow'){clearManualFollowLookups();}
+let pageTipAutoHideTimer=0;function navigateTo(viewName){closeFloatingComboMenu(false);closeTermPopover();dismissNameSyncGuidePopover(true);if(state.view==='follow'&&viewName!=='follow'){clearManualFollowLookups();}
 state.view=viewName;if(viewName==='accounts'){void syncCurrentAccountSnapshot(true);}
 if(viewName==='follow'){void enterFollowViewAutoRun();}
 if(viewName==='masks'){const ctx=getCurrentChatContextForMasks();if(ctx.roleId&&!state.maskExpandedGroups.size){state.maskExpandedGroups.add(ctx.roleId);}
@@ -5911,7 +5974,7 @@ progressBox.style.display='block';progressText.textContent='正在生成极简 W
 progressText.textContent='正在读取收藏夹与其中的角色...';await exportByFoldersExcel((msg)=>{progressText.textContent=msg;});mask.remove();};mask.querySelector('[data-exp="word"]').onclick=async()=>{disableAllBtns(true);progressBox.style.display='block';let skipFlag=false;if(missingShareN>0){skipBtn.style.display='inline-block';skipBtn.onclick=()=>{skipFlag=true;skipBtn.disabled=true;skipBtn.textContent='正在生成 Word...';};
 }
 await exportCleanWordDocx({fetchMissingShareCodes:true,onStep:(msg)=>{progressText.textContent=msg;},isSkipRequested:()=>skipFlag,});mask.remove();};}
-function openGuideModal(){const old=panel.querySelector('.cmh-modal-mask');if(old)old.remove();const guides={home:{title:'主页说明',items:[['找回原名','一键同步共享资料库，自动还原库中已收录的默认名作者（mufyer）与已下架角色名称。'],['人设面具','本地无限保存按角色分类的面具，拆分「我的描述」与跨账号共享的「通用指令库」，支持拼装应用与导入导出。'],['记忆区','默认关闭；开启后仅在聊天页显示星月微光挂件，自动记录并静默写回四级记忆，支持自定义指令与归档条数，可一键写入面具 Part 2。'],['侧边悬浮条','拖动至屏幕左右边缘自动贴边，可悬置在页面任意位置，点击可展开或收起面板；任务运行期间点「×」收起仍会在后台继续执行（请勿刷新网页），悬浮条会有动画提示。'],['账号管理','支持保存多个账号备注、一键切换、一键签到并查看剩余口粮与会员状态，可打开扣费即时提醒。'],['角色总览×一键SayHi','查看本账号可打开的角色状态、找回角色、一键打招呼，支持按作者分组查看。'],['当前页收藏','查看当前网页刷新的角色，支持只看未收藏、按作者分组、批量一键收藏与按作者快捷建夹/归夹。'],['收藏整理','支持按作者整理、按角色或标签整理、排查不在收藏夹的角色与管理收藏夹。'],['当前对话','检测各角色当前正在进行的主对话，排查支持预览导出、无记录排查与聊天页轮数提醒气泡。'],['存档整理','管理角色的历史存档，提供载入、改名、删除、快捷预览、阅读模式编辑、双版本导出与跨档轮数参考。','※ 该界面的载入、更改备注或删除会同步修改本账号数据，请谨慎操作。'],['快捷追更','快速查看关注作者列表，并支持输入 UID 查询关注作者作品；置顶作者自动查上新，支持一键收藏/归夹与快捷打招呼。'],['翻页小工具','开启常驻半透明悬浮翻页条，支持「连翻」自动上滑加载长对话、「回顶」与「回底」。'],['使用说明 / 导出角色 / 日志','顶栏提供使用说明、导出角色与一键调尺寸（也可拖动右下角自由缩放）；运行日志与更新记录位于主页底部「检查更新」右侧。'],['云端更新','推荐篡改猴、Stay等支持链接安装的插件，后台每 30 分钟自动检测新版，有新版时会弹出更新提示，也可手动点击检查更新。'],],},roles:{title:'角色总览×一键SayHi · 说明',items:[['扫描与增量更新','「扫描全部角色」刷新全号状态、可见性与标签；「增量更新」只扫新增角色，速度更快。'],['分类筛选与归档','支持全部、公开、仅链接、聊过未藏、收藏未聊、已失效 6 类切换；「全部」支持一键归入「有效卡」，已失效支持复查恢复或归入「链接已失效」。'],['收藏未聊 · 一键打招呼','可先「复查未聊」排除已有存档的角色，支持切换官方全部模型（默认 MUMU-1.5）与猫粮/罐头偏好，自定义招呼语与随机间隔后台发送。'],['搜索与按作者分组','支持搜角色名、作者、UID 或空格组合 #标签；开启「按作者」时自动隐藏失效卡，支持按作者收藏与筛选 mufyer。'],],},page:{title:'当前页收藏 · 说明',items:[['自动捕获当前页','浏览发现页、搜索页或作者主页时自动读取；未显示可点「扫描当前页角色」或下方「刷新当前网页以重新捕获」。'],['核对收藏状态','逐张核对真实收藏状态；在作者主页建议先核对再筛选未收藏。'],['筛选、归夹与一键打招呼','「只看未收藏」与「按作者查看」可同时开启；支持勾选后「一键收藏」或「一键打招呼」（自动跳过已聊过角色，不改动收藏状态），并可随时切换模型与猫粮/罐头。'],],},organize:{title:'收藏整理 · 说明',items:[['按作者整理','点「扫描作者列表」按 UID 分组，勾选作品后选夹或一键以作者名新建并归入（默认名作者支持改备注与投稿）。'],['按角色/标签整理','搜角色名、作者或空格组合 #标签，也可粘贴角色链接/ID 查询，勾选后归入收藏夹。'],['未在收藏夹','一键排查已收藏但未归入任何收藏夹的角色，勾选后批量归夹。'],['管理收藏夹','支持新增、搜索夹名或角色、筛选空夹、单张移出，以及多选/全选一键批量删除收藏夹（均不取消角色收藏）。'],],},follow:{title:'快捷追更 · 说明',items:[['关注同步与自动查上新','进入自动同步关注作者；有置顶则自动刷置顶作者，无置顶且关注少于 5 人时自动全刷。上新作者左上角标红 NEW，展开后新卡置顶并闪烁。'],['按 UID 查作者与关注','在搜索栏粘贴作者 UID 或主页链接点「查UID」临时拉取作品；未关注作者可直接点「关注」，清空搜索或离开页面自动清理临时卡片。'],['仅链接折叠与一键收藏','展开作品后，当前账号可打开的仅链接角色默认折叠在虚线框底部；点作者「一键收藏」自动排除已藏并支持直接收藏或归夹。'],['快捷打招呼','可单点角色右下角「Hi」立刻静默发送，或跨作者多选后点顶部「一键静默打招呼」。'],],},chat:{title:'当前对话 · 说明',items:[['主对话检测与导出','检测各角色当前主对话轮数（不含历史存档），支持快捷预览与导出原版/纯净版；正在聊天的角色自动置顶，超 450 轮会高亮提醒。'],['对话轮数提醒气泡','默认开启（可在主页「当前对话」卡片右下角开关）：进聊天页顶部轻量显示轮数，超 450 轮变红并提供「去导出」入口。'],['无记录排查与排序','切「无记录」可找出实际为空的会话并勾选补发打招呼；支持按最近聊过、最久未聊与轮数最多排序。'],],},archives:{title:'存档整理 · 说明',items:[['扫描或单卡查看','点「扫描全部存档」统计全号存档，也可搜索单个角色点「查看存档」读取。'],['估算轮数与初识','默认按存档数降序；点顶部「估算轮数」或单卡「统计轮数」可查看累计对话轮数与初识日期。'],['载入 / 预览 / 改名 / 删除','点「载入」设为当前对话并打开；点「预览」进入小说阅读模式（支持隐藏/折叠片段、改名与删除），已下架角色支持改备注。','※ 该界面的载入、更改备注或删除会同步修改本账号数据，请谨慎操作。'],['双版本导出','分页拉取完整存档内容，支持导出原版或纯净阅读版 .txt，途中可随时停止并保存已读。'],],},accounts:{title:'账号管理 · 说明',items:[['保存与编辑账号','支持保存多个账号并设备注，点右上角「编辑」可修改备注、邮箱或密码；密码仅存于本地，仅在登录和签到时发往官方接口。'],['即时扣费提醒','顶部开关默认开启（按账号记忆）：每条回复结算后在侧边栏旁飘出扣费数值（免费猫粮海盐蓝、付费罐头柔玫瑰粉）。'],['账单速览与口粮统计','「账单速览」查看今日/昨日消耗（00:00 刷新）；「口粮统计」按日期、角色、模型与存档反查流水明细。'],['签到与切号隔离','进入自动刷新当前号状态，按凌晨 04:00 周期判定签到状态；一键切号会自动隔离各号本地数据。'],],},masks:{title:'人设面具 · 说明',items:[['完整面具 / 拼接面具双模式','新建与首次扫入默认走「完整面具」单一大框，方便直接复制粘贴修改；在编辑页「我的描述」旁可随时切为「拼接面具」分段管理人设、记忆与全局指令，互相切换不丢字。'],['记忆区起始标题、结束标识与全局分隔','记忆区起始标题默认锁定防误改（可解锁自定义）；完整面具还支持可选「记忆区结束标识」（如 ---），设置后一键写入自动追加在其正上方。拼接面具选好 Part 3 分隔方式后会自动设为全局默认。'],['刷新同步差异对比与一键应用','点「刷新同步」对比网页面具；拼接面具检测到网页修改了通用指令时，弹窗默认仅看差异高亮，可选另存新指令或以本地覆盖网页。点「应用并绑定」可设为当前角色使用中面具并置顶。'],['跨号共享、克隆副本与纯净导出','通用指令库与「共享面具」跨账号共享，普通面具按账号隔离；点卡片「复制」克隆副本到暂存处并自动清空回忆，复制、共享与导出 Word 均仅保留手写指令，不混入记忆区输出规则。'],],},memory:{title:'记忆区 · 说明',items:[['开启与星月微光挂件','默认关闭；开启后仅在聊天页显示星月微光挂件（可拖动摆放），刷新页面与切角色不会掉；重说或删除消息时自动同步回退。'],['自动注入与归档模式切换','打开首页「记忆区」总开关后默认自动注入指令区（进入对话时按需同步，关闭后自动撤出）；单张卡不想用时在悬浮面板切至「归档小工具」即可撤出。'],['自定义归档与即时面板','可自由设置短期/长期满多少条触发归档、切换「预设 · 默认 / 预设 · 限制字数版」或新建自定义规则，AI 输出后弹出星盘倒计时气泡并在倒计时结束后自动静默写回。'],['一键写入面具 Part 2','在长期或永久记忆页点「写入面具」，自动顺延 Part 2 已有回忆编号，严格写在全局指令与自定义分隔标签上方，并静默同步网页平台面具。'],],},ledger:{title:'口粮统计 · 说明',items:[['查询与刷新流水','选日期点「查询」读取官方流水（平台最多开放最近 10 页）并自动匹配角色与存档；聊完点「刷新流水」即可更新。'],['点表一键筛选','点击「角色消耗」表任意角色行即可只看该角色明细，再点或点「清除筛选」恢复；多选可展开「角色筛选」。'],['自动匹配、批量归属与置顶投喂','保持勾选「含自动匹配」可自动归类；支持按「聊天消耗 / 置顶投喂」筛选，底部可勾选多笔流水一键「批量归属」，已确认归属会持久保存。'],['高级设置与补查','模型默认自动对应；补查历史角色可在「高级设置与补查」搜选角色名补查，点「导出」保存 JSON 备份。'],],},};
+function openGuideModal(){const old=panel.querySelector('.cmh-modal-mask');if(old)old.remove();const guides={home:{title:'主页说明',items:[['找回原名','一键同步共享资料库，自动还原库中已收录的默认名作者（mufyer）与已下架角色名称。'],['人设面具','本地无限保存按角色分类的面具，拆分「我的描述」与跨账号共享的「通用指令库」，支持拼装应用与导入导出。'],['记忆区','默认关闭；开启后仅在聊天页显示星月微光挂件，自动记录并静默写回四级记忆，支持自定义指令与归档条数，可一键写入面具 Part 2。'],['侧边悬浮条','拖动至屏幕左右边缘自动贴边，可悬置在页面任意位置，点击可展开或收起面板；任务运行期间点「×」收起仍会在后台继续执行（请勿刷新网页），悬浮条会有动画提示。'],['账号管理','支持保存多个账号备注、一键切换、一键签到并查看剩余口粮与会员状态，可打开扣费即时提醒。'],['角色总览×一键SayHi','查看本账号可打开的角色状态、找回角色、一键打招呼，支持按作者分组查看。'],['当前页收藏','查看当前网页刷新的角色，支持只看未收藏、按作者分组、批量一键收藏与按作者快捷建夹/归夹。'],['收藏整理','支持按作者整理、按角色或标签整理、排查不在收藏夹的角色与管理收藏夹。'],['当前对话','检测各角色当前正在进行的主对话，排查支持预览导出、无记录排查与聊天页轮数提醒气泡。'],['存档整理','管理角色的历史存档，提供载入、改名、删除、快捷预览、阅读模式编辑、双版本导出与跨档轮数参考。','※ 该界面的载入、更改备注或删除会同步修改本账号数据，请谨慎操作。'],['快捷追更','快速查看关注作者列表，并支持输入 UID 查询关注作者作品；置顶作者自动查上新，支持一键收藏/归夹与快捷打招呼。'],['翻页小工具','开启常驻半透明悬浮翻页条，支持「连翻」自动上滑加载长对话、「回顶」与「回底」。'],['使用说明 / 导出角色 / 日志','顶栏提供使用说明、导出角色与一键调尺寸（也可拖动右下角自由缩放）；运行日志与更新记录位于主页底部「检查更新」右侧。'],['云端更新','推荐篡改猴、Stay等支持链接安装的插件，后台每 30 分钟自动检测新版，有新版时会弹出更新提示，也可手动点击检查更新。'],],},roles:{title:'角色总览×一键SayHi · 说明',items:[['扫描与增量更新','「扫描全部角色」刷新全号状态、可见性与标签；「增量更新」只扫新增角色，速度更快。'],['分类筛选与归档','支持全部、公开、仅链接、聊过未藏、收藏未聊、已失效 6 类切换；「全部」支持一键归入「有效卡」，已失效支持复查恢复或归入「链接已失效」。'],['收藏未聊 · 一键打招呼','可先「复查未聊」排除已有存档的角色，支持切换官方全部模型（默认 MUMU-1.5）与猫粮/罐头偏好，自定义招呼语与随机间隔后台发送。'],['搜索与按作者分组','支持搜角色名、作者、UID 或空格组合 #标签；开启「按作者」时自动隐藏失效卡，支持按作者收藏与筛选 mufyer。'],],},page:{title:'当前页收藏 · 说明',items:[['自动捕获当前页','浏览发现页、搜索页或作者主页时自动读取；未显示可点「扫描当前页角色」或下方「刷新当前网页以重新捕获」。'],['核对收藏状态','逐张核对真实收藏状态；在作者主页建议先核对再筛选未收藏。'],['筛选、归夹与一键打招呼','「只看未收藏」与「按作者查看」可同时开启；支持勾选后「一键收藏」或「一键打招呼」（自动跳过已聊过角色，不改动收藏状态），并可随时切换模型与猫粮/罐头。'],],},organize:{title:'收藏整理 · 说明',items:[['按作者整理','点「扫描作者列表」按 UID 分组，勾选作品后选夹或一键以作者名新建并归入（默认名作者支持改备注与投稿）。'],['按角色/标签整理','搜角色名、作者或空格组合 #标签，也可粘贴角色链接/ID 查询，勾选后归入收藏夹。'],['未在收藏夹','一键排查已收藏但未归入任何收藏夹的角色，勾选后批量归夹。'],['管理收藏夹','支持新增、搜索夹名或角色、筛选空夹、单张移出，以及多选/全选一键批量删除收藏夹（均不取消角色收藏）。'],],},follow:{title:'快捷追更 · 说明',items:[['关注同步与自动查上新','进入自动同步关注作者；有置顶则自动刷置顶作者，无置顶且关注少于 5 人时自动全刷。上新作者左上角标红 NEW，展开后新卡置顶并闪烁。'],['按 UID 查作者与关注','在搜索栏粘贴作者 UID 或主页链接点「查UID」临时拉取作品；未关注作者可直接点「关注」，清空搜索或离开页面自动清理临时卡片。'],['仅链接折叠与一键收藏','展开作品后，当前账号可打开的仅链接角色默认折叠在虚线框底部；点作者「一键收藏」自动排除已藏并支持直接收藏或归夹。'],['快捷打招呼','可单点角色右下角「Hi」立刻静默发送，或跨作者多选后点顶部「一键静默打招呼」。'],],},chat:{title:'当前对话 · 说明',items:[['主对话检测与导出','检测各角色当前主对话轮数（不含历史存档），支持快捷预览与导出原版/纯净版；正在聊天的角色自动置顶，超 450 轮会高亮提醒。'],['对话轮数提醒气泡','默认开启（可在主页「当前对话」卡片右下角开关）：进聊天页顶部轻量显示轮数，超 450 轮变红并提供「去导出」入口。'],['无记录排查与排序','切「无记录」可找出实际为空的会话并勾选补发打招呼；支持按最近聊过、最久未聊与轮数最多排序。'],],},archives:{title:'存档整理 · 说明',items:[['扫描或单卡查看','点「扫描全部存档」统计全号存档，也可搜索单个角色点「查看存档」读取。'],['估算轮数与初识','默认按存档数降序；点顶部「估算轮数」或单卡「统计轮数」可查看累计对话轮数与初识日期。'],['载入 / 预览 / 改名 / 删除','点「载入」设为当前对话并打开；点「预览」进入小说阅读模式（支持隐藏/折叠片段、改名与删除），已下架角色支持改备注。','※ 该界面的载入、更改备注或删除会同步修改本账号数据，请谨慎操作。'],['双版本导出','分页拉取完整存档内容，支持导出原版或纯净阅读版 .txt，途中可随时停止并保存已读。'],],},accounts:{title:'账号管理 · 说明',items:[['保存与编辑账号','支持保存多个账号并设备注，点右上角「编辑」可修改备注、邮箱或密码；密码仅存于本地，仅在登录和签到时发往官方接口。'],['即时扣费提醒','顶部开关默认开启（按账号记忆）：每条回复结算后在侧边栏旁飘出扣费数值（免费猫粮海盐蓝、付费罐头柔玫瑰粉）。'],['账单速览与口粮统计','「账单速览」查看今日/昨日消耗（00:00 刷新）；「口粮统计」按日期、角色、模型与存档反查流水明细。'],['签到与切号隔离','进入自动刷新当前号状态，按凌晨 04:00 周期判定签到状态；一键切号会自动隔离各号本地数据。'],],},masks:{title:'人设面具 · 说明',items:[['完整面具 / 拼接面具双模式','新建与首次扫入默认走「完整面具」单一大框，方便直接复制粘贴修改；在编辑页「我的描述」旁可随时切为「拼接面具」分段管理人设、记忆与全局指令，互相切换不丢字。'],['记忆区起始标题、结束标识与全局分隔','记忆区起始标题默认锁定防误改（可解锁自定义）；完整面具还支持可选「记忆区结束标识」（如 ---），设置后一键写入自动追加在其正上方。拼接面具选好 Part 3 分隔方式后会自动设为全局默认。'],['刷新同步差异对比与一键应用','点「刷新同步」对比网页面具；拼接面具检测到网页修改了通用指令时，弹窗默认仅看差异高亮，可选另存新指令或以本地覆盖网页。点「应用并绑定」可设为当前角色使用中面具并置顶。'],['跨号共享、克隆副本与纯净导出','通用指令库与「共享面具」跨账号共享，普通面具按账号隔离；点卡片「复制」克隆副本到暂存处并自动清空回忆，复制、共享与导出 Word 均仅保留手写指令，不混入记忆区输出规则。'],],},memory:{title:'记忆区 · 说明',items:[['开启与星月微光挂件','默认关闭；开启后仅在聊天页显示星月微光挂件（可拖动摆放），刷新页面与切角色不会掉；重说或删除消息时自动同步回退。'],['归档工具 / 记忆区双模式','全局默认「归档工具」（不往面具注入记忆指令，适合已聊到一半的旧档手动粘贴归档，同时保留回忆编号格式可调）；切为「记忆区」后自动解锁规则设置并按需注入当前角色面具，也支持在聊天浮窗按单张卡独立切换。'],['自定义归档与即时面板','可自由设置短期/长期满多少条触发归档、切换「预设 · 默认 / 预设 · 限制字数版」或新建自定义规则，AI 输出后弹出星盘倒计时气泡并在倒计时结束后自动静默写回。'],['一键写入面具 Part 2','在长期或永久记忆页点「写入面具」，自动顺延 Part 2 已有回忆编号，严格写在全局指令与自定义分隔标签上方，并静默同步网页平台面具。'],],},ledger:{title:'口粮统计 · 说明',items:[['查询与刷新流水','选日期点「查询」读取官方流水（平台最多开放最近 10 页）并自动匹配角色与存档；聊完点「刷新流水」即可更新。'],['点表一键筛选','点击「角色消耗」表任意角色行即可只看该角色明细，再点或点「清除筛选」恢复；多选可展开「角色筛选」。'],['自动匹配、批量归属与置顶投喂','保持勾选「含自动匹配」可自动归类；支持按「聊天消耗 / 置顶投喂」筛选，底部可勾选多笔流水一键「批量归属」，已确认归属会持久保存。'],['高级设置与补查','模型默认自动对应；补查历史角色可在「高级设置与补查」搜选角色名补查，点「导出」保存 JSON 备份。'],],},};
 const g=guides[state.view]||guides.home;const st=computeLocalStorageUsage();updateGuideBackupDot(false);const hasTempCache=(st.greetingCount>0||st.followCardCount>0);const storageCardHtml=`
       <div style="padding:9px 10px;border-radius:11px;background:${st.shouldShowDot?'rgba(255,244,246,0.95)':'linear-gradient(145deg,rgba(236,243,251,0.92),rgba(255,255,255,0.94))'};border:1px solid ${st.shouldShowDot?'rgba(232,168,180,0.9)':'rgba(186,208,234,0.85)'};font-size:11.5px;line-height:1.5;display:flex;flex-direction:column;gap:5px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
@@ -6561,6 +6624,75 @@ const PV_PORTAL_CSS=`
       background: #EDF3FA; color: #557CAB;
     }
     #cmh-pv-portal .cmh-combo-empty { padding: 10px; text-align: center; font-size: 11px; color: #9C9694; }
+    #cmh-pv-portal .cmh-combo-hint {
+      padding: 5px 8px 3px; text-align: center; font-size: 10px; color: #7C8FA6; font-weight: 650;
+      border-top: 1px dashed rgba(196, 214, 236, 0.72); margin-top: 2px;
+    }
+    #cmh-pv-portal .cmh-scombo-wrap {
+      position: relative; flex: 1 1 auto; min-width: 0; width: 100%; display: flex; align-items: center;
+    }
+    #cmh-pv-portal .cmh-scombo-input {
+      width: 100%; min-width: 0; padding: 6.5px 28px 6.5px 11px;
+      font-size: 12px; font-family: inherit; color: #3E3431;
+      border-radius: 999px; border: 1px solid rgba(196, 214, 236, 0.92);
+      background: rgba(255, 255, 255, 0.95); outline: none; transition: all .15s ease;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    #cmh-pv-portal .cmh-scombo-input:focus {
+      border-color: #84A9D6; box-shadow: 0 0 0 2px rgba(132, 169, 214, 0.22); background: #ffffff;
+    }
+    #cmh-pv-portal .cmh-scombo-input:disabled { opacity: 0.55; cursor: not-allowed; }
+    #cmh-pv-portal .cmh-scombo-wrap.is-compact .cmh-scombo-input {
+      padding: 5px 24px 5px 9px; font-size: 11px; border-radius: 10px;
+    }
+    #cmh-pv-portal .cmh-scombo-arrow {
+      position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+      width: 22px; height: 22px; border: 0; background: transparent;
+      color: #6E94C4; font-size: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    }
+    #cmh-pv-portal .cmh-float-combo-list {
+      position: fixed; z-index: 2147483647; pointer-events: auto;
+      max-height: 230px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+      background: rgba(255, 255, 255, 0.99);
+      border: 1px solid rgba(164, 196, 230, 0.95);
+      border-radius: 13px; padding: 5px;
+      box-shadow: 0 12px 30px rgba(72, 94, 122, 0.24);
+      display: flex; flex-direction: column; gap: 2px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    #cmh-pv-portal .cmh-float-combo-list::-webkit-scrollbar { width: 4px; }
+    #cmh-pv-portal .cmh-float-combo-list::-webkit-scrollbar-thumb { background: rgba(164, 188, 216, 0.72); border-radius: 999px; }
+    #cmh-pv-portal .cmh-help-q {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 16px; height: 16px; min-width: 16px; padding: 0; border-radius: 50%;
+      border: 1px solid rgba(154, 184, 220, 0.88);
+      background: rgba(238, 245, 253, 0.94); color: #4A73A6;
+      font-size: 10px; font-weight: 800; line-height: 1; cursor: pointer;
+      flex: 0 0 auto; transition: all .14s ease;
+    }
+    #cmh-pv-portal .cmh-help-q:hover { background: #84A9D6; color: #ffffff; border-color: transparent; }
+    #cmh-pv-portal .cmh-term-link {
+      border-bottom: 1.2px dashed rgba(94, 134, 186, 0.88);
+      cursor: pointer; color: inherit; padding-bottom: 0.5px;
+      transition: color .14s ease, border-color .14s ease;
+    }
+    #cmh-pv-portal .cmh-term-link:hover { color: #36649B; border-bottom-color: #36649B; }
+    #cmh-pv-portal .cmh-term-pop {
+      position: fixed; z-index: 2147483647; pointer-events: auto;
+      width: min(286px, calc(100vw - 20px));
+      padding: 9px 11px; border-radius: 13px;
+      background: linear-gradient(160deg, rgba(242, 247, 254, 0.98), rgba(255, 255, 255, 0.99));
+      border: 1px solid rgba(164, 196, 230, 0.95);
+      box-shadow: 0 12px 30px rgba(64, 88, 120, 0.24);
+      color: #463D3A; font-size: 11.5px; line-height: 1.56;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    #cmh-pv-portal .cmh-term-pop-title {
+      font-size: 11.5px; font-weight: 800; color: #355D8F; margin-bottom: 3px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    #cmh-pv-portal .cmh-term-pop-body { font-size: 11px; color: #4E4542; line-height: 1.56; }
     #cmh-pv-portal .cmh-mask-io-card {
       padding: 10px 11px; border-radius: 13px;
       background: rgba(255, 255, 255, 0.86);
@@ -7159,6 +7291,97 @@ const stay=Math.max(hasAction?4800:1600,Number(durationMs)||3000);const t=docume
 const actBtnHtml=hasAction?`<button type="button" class="cmh-pvp-toast-act">${escHtml(String(action.actionLabel))}</button>`:'';t.innerHTML=`<span class="cmh-pvp-toast-inner">${ringSvg}<span>${escHtml(String(msg||''))}</span>${actBtnHtml}</span>`;if(hasAction){t.querySelector('.cmh-pvp-toast-act')?.addEventListener('click',(e)=>{e.stopPropagation();clearTimeout(portalToastTimer);
 clearTimeout(portalToastRemoveTimer);t.remove();action.onAction();});}
 portal.appendChild(t);void t.offsetWidth;requestAnimationFrame(()=>{requestAnimationFrame(()=>{if(t.isConnected)t.classList.add('show','sheen');});});portalToastTimer=setTimeout(()=>{t.classList.remove('show','sheen');portalToastRemoveTimer=setTimeout(()=>{t.remove();},820);},stay);}
+let activeFloatingCombo=null;function closeFloatingComboMenu(invokeOnClose=true){const cur=activeFloatingCombo;if(!cur)return;activeFloatingCombo=null;try{cur.cleanup();}catch(_){}
+try{cur.menuEl.remove();}catch(_){}
+if(invokeOnClose&&typeof cur.onClose==='function'){try{cur.onClose();}catch(_){}}}
+function openFloatingComboMenu({anchorEl,wrapEl=null,options=[],selectedValue='',filterText='',emptyText='无匹配项',maxRender=120,onPick=null,onClose=null,}){if(!anchorEl||!anchorEl.isConnected)return null;const hostWrap=wrapEl||anchorEl;const portal=ensurePreviewPortal();const sameInstance=activeFloatingCombo&&activeFloatingCombo.anchorEl===anchorEl&&activeFloatingCombo.menuEl?.isConnected;
+let menuEl=sameInstance?activeFloatingCombo.menuEl:null;const positionMenu=()=>{if(!menuEl||!menuEl.isConnected)return;if(!anchorEl.isConnected){closeFloatingComboMenu(true);return;}
+const rect=anchorEl.getBoundingClientRect();if((rect.width===0&&rect.height===0)||rect.bottom<-4||rect.top>W.innerHeight+4){closeFloatingComboMenu(true);return;}
+const vw=W.innerWidth||document.documentElement.clientWidth||375;const vh=W.innerHeight||document.documentElement.clientHeight||667;const width=Math.min(vw-16,Math.max(rect.width,176));const left=Math.max(8,Math.min(rect.left,vw-width-8));const spaceBelow=Math.max(0,vh-rect.bottom-10);const spaceAbove=Math.max(0,rect.top-10);menuEl.style.width=`${Math.round(width)}px`;
+menuEl.style.left=`${Math.round(left)}px`;if(spaceBelow>=170||spaceBelow>=spaceAbove){menuEl.style.top=`${Math.round(rect.bottom+4)}px`;menuEl.style.bottom='auto';menuEl.style.maxHeight=`${Math.min(240,Math.max(116,Math.floor(spaceBelow)))}px`;}else{menuEl.style.top='auto';menuEl.style.bottom=`${Math.round(vh-rect.top+4)}px`;menuEl.style.maxHeight=`${Math.min(240,Math.max(116,Math.floor(spaceAbove)))}px`;
+}};if(!sameInstance){closeFloatingComboMenu(true);menuEl=document.createElement('div');menuEl.className='cmh-float-combo-list';portal.appendChild(menuEl);const onOutsidePointerDown=(e)=>{const path=typeof e.composedPath==='function'?e.composedPath():[];if(path.includes(menuEl)||path.includes(hostWrap)||path.includes(anchorEl))return;if(menuEl.contains(e.target)||hostWrap.contains(e.target))return;
+closeFloatingComboMenu(true);};const onGlobalScroll=(e)=>{const path=typeof e.composedPath==='function'?e.composedPath():[];if(path.includes(menuEl)||e.target===menuEl)return;positionMenu();};const onGlobalResize=()=>positionMenu();const onGlobalKeydown=(e)=>{if(e.key==='Escape'){e.stopPropagation();closeFloatingComboMenu(true);}};document.addEventListener('pointerdown',onOutsidePointerDown,true);
+W.addEventListener('scroll',onGlobalScroll,true);W.addEventListener('resize',onGlobalResize);document.addEventListener('keydown',onGlobalKeydown,true);activeFloatingCombo={menuEl,anchorEl,wrapEl:hostWrap,onClose,cleanup:()=>{document.removeEventListener('pointerdown',onOutsidePointerDown,true);W.removeEventListener('scroll',onGlobalScroll,true);W.removeEventListener('resize',onGlobalResize);
+document.removeEventListener('keydown',onGlobalKeydown,true);},};}else{activeFloatingCombo.onClose=onClose;}
+const qRaw=String(filterText||'').trim().toLocaleLowerCase('zh-CN');const qTerms=qRaw?qRaw.split(/\s+/).filter(Boolean):[];const matched=(options||[]).filter((o)=>{if(!qTerms.length)return true;const hay=`${o.label||''} ${o.tag||''} ${o.search||''} ${o.value||''}`.toLocaleLowerCase('zh-CN');return qTerms.every((t)=>hay.includes(t));});if(!matched.length){menuEl.innerHTML=`<div class="cmh-combo-empty">${escHtml(emptyText)}</div>`;
+}else{const shown=matched.slice(0,maxRender);const itemsHtml=shown.map((o,idx)=>{const isSel=String(o.value)===String(selectedValue);return`
+          <button type="button" class="cmh-combo-item ${isSel?'is-selected':''}" data-fc-idx="${idx}" ${o.disabled?'disabled':''}>
+            <span class="cmh-combo-item-name" title="${escHtml(o.label)}">${escHtml(o.label)}</span>
+            ${o.tag?`<span class="cmh-combo-item-tag">${escHtml(o.tag)}</span>`:''}
+          </button>
+        `;}).join('');const hintHtml=matched.length>maxRender?`<div class="cmh-combo-hint">仅展示前 ${maxRender} 项（共 ${matched.length} 项），输入关键词精准筛选</div>`:'';menuEl.innerHTML=itemsHtml+hintHtml;menuEl.querySelectorAll('.cmh-combo-item').forEach((btn)=>{btn.addEventListener('mousedown',(ev)=>ev.preventDefault());btn.addEventListener('click',(ev)=>{ev.preventDefault();
+ev.stopPropagation();const opt=shown[Number(btn.dataset.fcIdx)];if(!opt||opt.disabled)return;closeFloatingComboMenu(false);if(typeof onPick==='function')onPick(opt);});});}
+positionMenu();return{menuEl,matched};}
+function enhanceSelectToSearchCombo(selectEl,opts={}){if(!selectEl)return null;if(selectEl.__scomboApi&&selectEl.__scomboApi.wrapEl?.isConnected){selectEl.__scomboApi.sync();return selectEl.__scomboApi;}
+const compact=Boolean(opts.compact);const treatEmptyAsPlaceholder=Boolean(opts.treatEmptyAsPlaceholder);const placeholder=String(opts.placeholder||'输入关键词搜索或下拉选择...');const emptyText=String(opts.emptyText||'无匹配项');selectEl.hidden=true;selectEl.style.display='none';const wrapEl=document.createElement('div');wrapEl.className=`cmh-scombo-wrap${compact?' is-compact':''}`;
+if(selectEl.title)wrapEl.title=selectEl.title;const inputEl=document.createElement('input');inputEl.type='text';inputEl.className='cmh-scombo-input';inputEl.autocomplete='off';inputEl.placeholder=placeholder;const toggleBtn=document.createElement('button');toggleBtn.type='button';toggleBtn.className='cmh-scombo-arrow';toggleBtn.setAttribute('aria-label','展开列表');
+toggleBtn.textContent='▾';wrapEl.appendChild(inputEl);wrapEl.appendChild(toggleBtn);selectEl.insertAdjacentElement('afterend',wrapEl);let isOpen=false;let isComposing=false;let lastMatched=[];const readOptions=()=>{if(typeof opts.getOptions==='function')return opts.getOptions()||[];return[...selectEl.options].map((o)=>({value:o.value,label:String(o.textContent||'').trim(),tag:o.dataset?.tag||'',search:o.dataset?.search||'',disabled:Boolean(o.disabled),}));
+};const getSelectedDisplayText=()=>{const options=readOptions();const curVal=String(selectEl.value??'');const hit=options.find((o)=>String(o.value)===curVal);if(!hit)return'';if(treatEmptyAsPlaceholder&&curVal===''&&/^--|^（请先/.test(hit.label)){return'';}
+return hit.label;};const sync=()=>{const options=readOptions();const curVal=String(selectEl.value??'');const hit=options.find((o)=>String(o.value)===curVal);if(treatEmptyAsPlaceholder&&curVal===''&&hit&&/^--|^（请先/.test(hit.label)){inputEl.placeholder=hit.label.replace(/^--\s*|\s*--$/g,'')||placeholder;}else{inputEl.placeholder=placeholder;}
+if(!isOpen){inputEl.value=getSelectedDisplayText();}
+inputEl.disabled=Boolean(selectEl.disabled);toggleBtn.disabled=Boolean(selectEl.disabled);};const pickOption=(opt)=>{const prevVal=String(selectEl.value??'');const nextVal=String(opt.value??'');selectEl.value=nextVal;isOpen=false;inputEl.value=getSelectedDisplayText();inputEl.blur();if(prevVal!==nextVal||opts.fireOnSame){selectEl.dispatchEvent(new Event('change',{bubbles:true}));
+}};const openMenu=(showAll=false,customFilter=null)=>{if(selectEl.disabled)return;const options=readOptions();const filterStr=customFilter!==null?String(customFilter):(showAll?'':inputEl.value);isOpen=true;const res=openFloatingComboMenu({anchorEl:wrapEl,wrapEl,options,selectedValue:selectEl.value,filterText:filterStr,emptyText,onPick:pickOption,onClose:()=>{isOpen=false;
+inputEl.value=getSelectedDisplayText();},});lastMatched=res?.matched||[];};const closeMenu=()=>{if(!isOpen)return;closeFloatingComboMenu(true);};inputEl.addEventListener('focus',()=>{if(selectEl.disabled)return;try{inputEl.select();}catch(_){}
+openMenu(true);});inputEl.addEventListener('click',(e)=>{e.stopPropagation();if(!isOpen&&!selectEl.disabled)openMenu(true);});inputEl.addEventListener('compositionstart',()=>{isComposing=true;});inputEl.addEventListener('compositionend',()=>{isComposing=false;openMenu(false);});inputEl.addEventListener('input',()=>{if(isComposing)return;openMenu(false);});inputEl.addEventListener('keydown',(e)=>{if(e.key==='Escape'){e.stopPropagation();
+closeMenu();inputEl.blur();}else if(e.key==='Enter'&&isOpen){e.preventDefault();const firstReal=lastMatched.find((o)=>!o.disabled&&String(o.value)!=='')||lastMatched.find((o)=>!o.disabled);if(firstReal)pickOption(firstReal);}});toggleBtn.addEventListener('mousedown',(e)=>{e.preventDefault();e.stopPropagation();});toggleBtn.addEventListener('click',(e)=>{e.preventDefault();
+e.stopPropagation();if(selectEl.disabled)return;if(isOpen){closeMenu();}else{inputEl.focus();openMenu(true);}});const api={sync,open:()=>{inputEl.focus();openMenu(true);},close:closeMenu,setFilterAndOpen:(kw)=>{inputEl.value=String(kw||'');inputEl.focus();openMenu(false,String(kw||''));},wrapEl,inputEl,};selectEl.__scomboApi=api;selectEl.__syncCombo=sync;sync();
+return api;}
+const GLOSSARY_TERMS={memoryArea:{title:'记忆区域',html:'指面具中你存放回忆的位置。一键写入功能会自动把新回忆追加到这个区域里，不会打乱你原本的人设正文。',},directiveLib:{title:'通用指令库',html:'应用在面具里的指令（跨账号共享）。拼接面具挂载同一套指令后，只需改这里一处，所有挂载的面具同步生效。',},sharedMasks:{title:'共享面具',html:'切换账号后这里依旧保留的面具母本。跨号应用时会派生独立副本给当前账号，母本留在原位永不消失。',},stagingArea:{title:'面具暂存处',html:'面具的缓冲区。扫入的新面具或点「复制」生成的副本都会先放在这里，你可以在此处编辑好再选择归类或应用到哪个角色。',},maskModes:{title:'完整面具 / 拼接面具',html:'<b>完整面具</b>：单一大框自由编辑，直接复制粘贴改全文，适合常规与旧面具。<br><b>拼接面具</b>：拆分「人设 / 记忆 / 全局指令」三段管理，适合统一挂载通用指令与全局分隔。',},};
+let activeTermPop=null;function closeTermPopover(){const cur=activeTermPop;if(!cur)return;activeTermPop=null;try{cur.cleanup();}catch(_){}
+try{cur.popEl.remove();}catch(_){}}
+function showTermPopover(anchorEl,termKey){const info=GLOSSARY_TERMS[termKey];if(!anchorEl||!info)return;if(activeTermPop&&activeTermPop.anchorEl===anchorEl&&activeTermPop.termKey===termKey){closeTermPopover();return;}
+closeTermPopover();const portal=ensurePreviewPortal();const popEl=document.createElement('div');popEl.className='cmh-term-pop';popEl.innerHTML=`
+      <div class="cmh-term-pop-title">
+        <span>${escHtml(info.title)}</span>
+        <button type="button" data-tp-close style="border:0;background:transparent;color:#7B8DA3;font-size:12px;cursor:pointer;padding:0 2px;line-height:1;">✕</button>
+      </div>
+      <div class="cmh-term-pop-body">${info.html}</div>
+    `;portal.appendChild(popEl);const positionPop=()=>{if(!popEl.isConnected||!anchorEl.isConnected){closeTermPopover();return;}
+const rect=anchorEl.getBoundingClientRect();const vw=W.innerWidth||document.documentElement.clientWidth||375;const vh=W.innerHeight||document.documentElement.clientHeight||667;const pw=popEl.offsetWidth||Math.min(286,vw-20);const ph=popEl.offsetHeight||86;const left=Math.max(10,Math.min(rect.left+rect.width/2-pw/2,vw-pw-10));const spaceBelow=vh-rect.bottom-10;
+const spaceAbove=rect.top-10;popEl.style.left=`${Math.round(left)}px`;if(spaceAbove>=ph+6||spaceAbove>spaceBelow){popEl.style.top='auto';popEl.style.bottom=`${Math.round(vh-rect.top+6)}px`;}else{popEl.style.top=`${Math.round(rect.bottom+6)}px`;popEl.style.bottom='auto';}};popEl.querySelector('[data-tp-close]')?.addEventListener('click',(e)=>{e.stopPropagation();
+closeTermPopover();});const onOutside=(e)=>{const path=typeof e.composedPath==='function'?e.composedPath():[];if(path.includes(popEl)||path.includes(anchorEl))return;if(popEl.contains(e.target)||anchorEl.contains(e.target))return;closeTermPopover();};const onKey=(e)=>{if(e.key==='Escape')closeTermPopover();};const onResizeOrScroll=()=>positionPop();setTimeout(()=>{document.addEventListener('pointerdown',onOutside,true);
+document.addEventListener('keydown',onKey,true);W.addEventListener('scroll',onResizeOrScroll,true);W.addEventListener('resize',onResizeOrScroll);},0);activeTermPop={popEl,anchorEl,termKey,cleanup:()=>{document.removeEventListener('pointerdown',onOutside,true);document.removeEventListener('keydown',onKey,true);W.removeEventListener('scroll',onResizeOrScroll,true);
+W.removeEventListener('resize',onResizeOrScroll);},};positionPop();}
+function bindTermTriggers(root){if(!root)return;root.querySelectorAll('[data-term-tip]').forEach((el)=>{if(el.__cmhTermBound)return;el.__cmhTermBound=true;el.addEventListener('click',(e)=>{e.preventDefault();e.stopPropagation();showTermPopover(el,el.dataset.termTip);});});}
+const MASK_HINT_DISMISS_KEY='cmh_mask_hint_dismiss_v1';function getMaskHintDismissFlags(){try{const raw=W.localStorage.getItem(MASK_HINT_DISMISS_KEY);const p=raw?JSON.parse(raw):{};return{head:Boolean(p?.head),end:Boolean(p?.end)};}catch(_){return{head:false,end:false};}}
+function setMaskHintDismissed(kind,val=true){const flags=getMaskHintDismissFlags();flags[kind]=Boolean(val);try{W.localStorage.setItem(MASK_HINT_DISMISS_KEY,JSON.stringify(flags));}catch(_){}}
+function openMaskMarkerHintModal(kind,options={}){const isEnd=kind==='end';const manualHelp=Boolean(options.manualHelp);const onConfirm=typeof options.onConfirm==='function'?options.onConfirm:null;const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.marker-hint-mask')?.remove();const title=isEnd?'记忆区域结束标识 · 说明':'记忆区域起始标题 · 说明';const bodyHtml=isEnd?`
+        <div style="font-size:11.8px;color:#4C4340;line-height:1.62;display:flex;flex-direction:column;gap:7px;">
+          <div><b>非必填项：</b>如果你的记忆区域就在面具最末尾，直接留空不设即可，一键写入会自动追加在末尾。</div>
+          <div><b>什么时候需要填？</b>如果你在记忆区域<b>后面</b>还放了全局指令、世界观规则或闭合标签，可以填一个单独占一行的标识来分隔后面可能出现的内容。</div>
+          <div style="padding:7px 9px;border-radius:10px;background:rgba(235,243,252,0.88);border:1px solid rgba(186,208,234,0.78);font-size:11px;color:#3C6291;">
+            示例：<code>---</code>、<code>===</code>，或面具原文中已有的闭合标签（如 <code>&lt;/CHAR_INFO&gt;</code>）。<br>
+            设置后，一键写入会把新回忆精准插在该标识的<b>正上方</b>，不打乱后面的内容。
+          </div>
+        </div>
+      `:`
+        <div style="font-size:11.8px;color:#4C4340;line-height:1.62;display:flex;flex-direction:column;gap:7px;">
+          <div><b>默认标题（无需修改也能用）：</b>面具里原本没有记忆区域时，一键写入会自动用默认模板 <code>### 历史回忆总结</code> 追加在正文末尾。</div>
+          <div><b>需要自定义时：</b>如果面具里已有自己的回忆段落，建议填一个<b>辨识度高、不容易和人设正文撞车</b>的独立行标题。</div>
+          <div style="padding:7px 9px;border-radius:10px;background:rgba(235,243,252,0.88);border:1px solid rgba(186,208,234,0.78);font-size:11px;color:#3C6291;">
+            推荐写法：<code>### 这里是Char和User共同经历的故事</code>、<code>【历史回忆】</code> 等，避免只填单个宽泛词导致定位偏移。
+          </div>
+        </div>
+      `;const dismissedNow=getMaskHintDismissFlags()[isEnd?'end':'head'];const mask=document.createElement('div');mask.className='cmh-pvp-mask marker-hint-mask';mask.style.zIndex='2147483647';mask.innerHTML=`
+      <div class="cmh-pvp-dialog" style="width:min(396px,100%);">
+        <div class="cmh-pvp-head">
+          <span>${escHtml(title)}</span>
+          <button type="button" class="cmh-pvp-close" data-mh-close>${ico('close')}</button>
+        </div>
+        ${bodyHtml}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#677A8F;cursor:pointer;user-select:none;">
+            <input type="checkbox" id="mh-no-more" ${dismissedNow?'checked':''} style="margin:0;accent-color:#7EA5D5;">
+            <span>下次不再提示</span>
+          </label>
+          <div style="display:inline-flex;gap:6px;">
+            ${manualHelp?`<button type="button" class="cmh-pvp-btn primary" id="mh-ok">知道了</button>`:`<button type="button" class="cmh-pvp-btn" data-mh-close>取消</button>
+                 <button type="button" class="cmh-pvp-btn primary" id="mh-ok">${isEnd?'知道了，去设置':'知道了，解锁'}</button>`}
+          </div>
+        </div>
+      </div>
+    `;portal.appendChild(mask);const chk=mask.querySelector('#mh-no-more');const closeOnly=()=>{if(manualHelp&&chk)setMaskHintDismissed(isEnd?'end':'head',chk.checked);mask.remove();};mask.addEventListener('click',(e)=>{if(e.target===mask)closeOnly();});mask.querySelectorAll('[data-mh-close]').forEach((b)=>{b.onclick=closeOnly;});mask.querySelector('#mh-ok')?.addEventListener('click',()=>{if(chk)setMaskHintDismissed(isEnd?'end':'head',chk.checked);
+mask.remove();if(onConfirm)onConfirm();});}
 function openArchiveExportChoiceModal(role,archive=null,archiveIdx=0){if(!role||!role.id)return;if(state.archiveExportJob){showPortalToast('当前已有导出任务正在进行，请稍候或先停止');return;}
 const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.exp-choice-mask')?.remove();const label=archive?getArchiveDisplayTitle(archive,archiveIdx):'当前主对话';const scopeKey=getPreviewScopeKey(role,archive);const hiddenN=getPreviewHiddenList(scopeKey).filter((x)=>(x.mode||'hide')!=='fold').length;const mask=document.createElement('div');mask.className='cmh-pvp-mask exp-choice-mask';
 mask.style.zIndex='2147483647';mask.innerHTML=`
@@ -7648,19 +7871,17 @@ async function openQuickAddToFolderModal(role){if(!role||!role.id)return;const o
           <div class="cmh-tip-text">选择要加入的收藏夹，不影响原有收藏。</div>
           <button type="button" class="cmh-btn-new-folder" id="qa-new-folder" title="新建收藏夹并自动选中">${ico('plus')}<span>新建收藏夹</span></button>
         </div>
-        <input type="text" class="cmh-input" id="qa-folder-search" autocomplete="off" placeholder="搜索收藏夹名称...">
         <select class="cmh-select" id="qa-folder-select" style="width:100%;"></select>
         <div class="cmh-btn-row" style="justify-content:flex-end;">
           <button type="button" class="cmh-btn" data-close>取消</button>
           <button type="button" class="cmh-btn primary" id="qa-submit" disabled>确认加入</button>
         </div>
-      `;modal.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>mask.remove();});const sInput=modal.querySelector('#qa-folder-search');const selEl=modal.querySelector('#qa-folder-select');const submitEl=modal.querySelector('#qa-submit');const updateSelectOptions=()=>{const kw=searchKw.trim().toLocaleLowerCase('zh-CN');const list=state.orgFolders.filter((f)=>!kw||String(f.name||'').toLocaleLowerCase('zh-CN').includes(kw));
-selEl.innerHTML=`
+      `;modal.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>{closeFloatingComboMenu(false);mask.remove();};});const selEl=modal.querySelector('#qa-folder-select');const submitEl=modal.querySelector('#qa-submit');const updateSelectOptions=()=>{selEl.innerHTML=`
           <option value="" ${!selectedFid?'selected':''}>-- 请选择要加入的收藏夹 --</option>
-          ${list.map((f)=>`<option value="${escHtml(f.id)}" ${String(selectedFid)===String(f.id)?'selected':''}>${escHtml(f.name||'未命名')}（${f.characterCnt||0} 张）</option>`).join('')}
-        `;submitEl.disabled=!selectedFid;};updateSelectOptions();modal.querySelector('#qa-new-folder')?.addEventListener('click',async()=>{const newFid=await promptAndCreateFolderQuick('新建收藏夹');if(newFid){selectedFid=newFid;searchKw='';sInput.value='';updateSelectOptions();}});let qaComposing=false;sInput.addEventListener('compositionstart',()=>{qaComposing=true;});
-sInput.addEventListener('compositionend',()=>{qaComposing=false;searchKw=sInput.value||'';updateSelectOptions();});sInput.addEventListener('input',()=>{if(qaComposing)return;searchKw=sInput.value||'';updateSelectOptions();});selEl.onchange=(e)=>{selectedFid=e.target.value;submitEl.disabled=!selectedFid;};submitEl.onclick=async()=>{if(!selectedFid)return;const fid=selectedFid;
-const found=state.orgFolders.find((x)=>String(x.id)===String(fid));const fname=found?found.name:`收藏夹 ${fid}`;const btn=modal.querySelector('#qa-submit');btn.disabled=true;btn.textContent='处理中...';try{if(!(role.favoriteKnown&&role.isFav)){await requestFollowCharacter(role.id,true);role.isFav=true;role.favoriteKnown=true;}
+          ${state.orgFolders.map((f)=>`<option value="${escHtml(f.id)}" ${String(selectedFid)===String(f.id)?'selected':''}>${escHtml(f.name||'未命名')}（${f.characterCnt||0} 张）</option>`).join('')}
+        `;selEl.__syncCombo?.();submitEl.disabled=!selectedFid;};updateSelectOptions();enhanceSelectToSearchCombo(selEl,{placeholder:'搜索或选择要加入的收藏夹...',treatEmptyAsPlaceholder:true,emptyText:'无匹配收藏夹',});modal.querySelector('#qa-new-folder')?.addEventListener('click',async()=>{const newFid=await promptAndCreateFolderQuick('新建收藏夹');if(newFid){selectedFid=newFid;
+updateSelectOptions();}});selEl.onchange=(e)=>{selectedFid=e.target.value;submitEl.disabled=!selectedFid;};submitEl.onclick=async()=>{if(!selectedFid)return;const fid=selectedFid;const found=state.orgFolders.find((x)=>String(x.id)===String(fid));const fname=found?found.name:`收藏夹 ${fid}`;const btn=modal.querySelector('#qa-submit');btn.disabled=true;btn.textContent='处理中...';
+try{if(!(role.favoriteKnown&&role.isFav)){await requestFollowCharacter(role.id,true);role.isFav=true;role.favoriteKnown=true;}
 const res=await addCharsToFolderBatch(fid,[role.id]);await saveCacheNow();mask.remove();const msg=res.skipped?`「${role.name}」已在「${fname}」中`:`已将「${role.name}」加入「${fname}」`;setStatus(msg,'ok');showToast(msg,'ok');renderAll();}catch(err){showToast(`加入失败：${err?.message||err}`,'err');btn.disabled=false;btn.textContent='确认加入';}};}catch(err){mask.remove();showToast(`读取收藏夹失败：${err?.message||err}`,'err');
 }}
 function renderUpdateUI(){if(!uiReady)return;if(fab)fab.classList.toggle('has-update',Boolean(state.updateAvailable));if(updateBannerEl){if(state.updateAvailable&&!state.updateDismissed){const isRec=state.updateLevel==='recommended';updateBannerEl.hidden=false;updateBannerEl.classList.toggle('is-recommended',isRec);updateBannerEl.innerHTML=`
@@ -7723,7 +7944,6 @@ if(sameNameFolder)selectedFid=String(sameNameFolder.id);let stepNo=1;modal.inner
 
           <div style="padding:9px 10px;border-radius:12px;background:#fff;border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:11.5px;font-weight:750;color:#3E3431;">方式 ${stepNo++}：加入已有收藏夹</div>
-            <input type="text" class="cmh-input" id="paf-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称...">
             <select class="cmh-select" id="paf-folder-select" style="width:100%;"></select>
             <div class="cmh-btn-row" style="justify-content:flex-end;">
               <button type="button" class="cmh-btn" data-close>取消</button>
@@ -7731,12 +7951,11 @@ if(sameNameFolder)selectedFid=String(sameNameFolder.id);let stepNo=1;modal.inner
             </div>
           </div>
         </div>
-      `;modal.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>mask.remove();});const sInput=modal.querySelector('#paf-folder-search');const selEl=modal.querySelector('#paf-folder-select');const submitEl=modal.querySelector('#paf-submit');const updateSelectOptions=()=>{const kw=searchKw.trim().toLocaleLowerCase('zh-CN');const list=state.orgFolders.filter((f)=>!kw||String(f.name||'').toLocaleLowerCase('zh-CN').includes(kw));
-selEl.innerHTML=`
+      `;modal.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>{closeFloatingComboMenu(false);mask.remove();};});const selEl=modal.querySelector('#paf-folder-select');const submitEl=modal.querySelector('#paf-submit');const updateSelectOptions=()=>{selEl.innerHTML=`
           <option value="" ${!selectedFid?'selected':''}>-- 请选择已有收藏夹 --</option>
-          ${list.map((f)=>`<option value="${escHtml(f.id)}" ${String(selectedFid)===String(f.id)?'selected':''}>${escHtml(f.name||'未命名')}（${f.characterCnt||0} 张）</option>`).join('')}
-        `;submitEl.disabled=!selectedFid;};updateSelectOptions();let pafComp=false;sInput.addEventListener('compositionstart',()=>{pafComp=true;});sInput.addEventListener('compositionend',()=>{pafComp=false;searchKw=sInput.value||'';updateSelectOptions();});sInput.addEventListener('input',()=>{if(pafComp)return;searchKw=sInput.value||'';updateSelectOptions();});
-selEl.onchange=(e)=>{selectedFid=e.target.value;submitEl.disabled=!selectedFid;};modal.querySelector('#paf-only-fav')?.addEventListener('click',async()=>{mask.remove();if(!isRolesSource&&!isFollowSource){void batchFavoritePageAuthorGroup(authorKey,dispAuthor);return;}
+          ${state.orgFolders.map((f)=>`<option value="${escHtml(f.id)}" ${String(selectedFid)===String(f.id)?'selected':''}>${escHtml(f.name||'未命名')}（${f.characterCnt||0} 张）</option>`).join('')}
+        `;selEl.__syncCombo?.();submitEl.disabled=!selectedFid;};updateSelectOptions();enhanceSelectToSearchCombo(selEl,{placeholder:'搜索或选择已有收藏夹...',treatEmptyAsPlaceholder:true,emptyText:'无匹配收藏夹',});selEl.onchange=(e)=>{selectedFid=e.target.value;submitEl.disabled=!selectedFid;};modal.querySelector('#paf-only-fav')?.addEventListener('click',async()=>{mask.remove();
+if(!isRolesSource&&!isFollowSource){void batchFavoritePageAuthorGroup(authorKey,dispAuthor);return;}
 if(state.orgBusy||!unfavTargets.length)return;if(!W.confirm(`确认收藏作者「${dispAuthor}」${scopeLabel}未收藏的 ${unfavTargets.length} 个角色吗？
 （仅收藏，不加入收藏夹）`))return;state.orgBusy=true;renderAll();let ok=0;let fail=0;try{for(let i=0;i<unfavTargets.length;i++){const c=unfavTargets[i];setStatus(`正在收藏「${dispAuthor}」(${i+1}/${unfavTargets.length})：${getRoleDisplayName(c)}`);setProgress(`收藏作者作品 (${i+1}/${unfavTargets.length})`,Math.round(((i+1)/unfavTargets.length)*100));try{await requestFollowCharacter(c.id,true);
 syncRoleFavoriteEverywhere(c.id,true);ok++;}catch(err){fail++;if(classifyDetailError(err)==='ratelimit'){setStatus('请求较快，等待 6 秒后继续...','warn');await sleep(6000);}}
@@ -8320,10 +8539,10 @@ listEl.innerHTML=`
                 </div>
                 <div class="cmh-roles-hero-desc">面具管理、复制，支持完整和拼接双模式</div>
               </button>
-              <div class="cmh-home-sync-tile cmh-home-mem-tile ${getMemoryConfig().enabled?'is-tool-on':''}" role="button" tabindex="0" data-go="memory" title="点击进入记忆区设置（归档上限、自定义指令、写入面具格式）；下方开关可一键启停">
+              <div class="cmh-home-sync-tile cmh-home-mem-tile ${getMemoryConfig().enabled?'is-tool-on':''}" role="button" tabindex="0" data-go="memory" title="点击进入归档工具 / 记忆区设置；下方开关可一键启停聊天页挂件">
                 <div class="cmh-home-sync-ico">${ico('miniMoon')}</div>
-                <div class="cmh-home-sync-lbl">记忆区</div>
-                <button type="button" class="cmh-mini-switch ${getMemoryConfig().enabled?'is-on':''}" id="cmh-home-mem-switch" aria-pressed="${getMemoryConfig().enabled?'true':'false'}" title="${getMemoryConfig().enabled?'记忆区已开启（点击关闭）':'记忆区已关闭（点击开启）'}">
+                <div class="cmh-home-sync-lbl">${(getMemoryConfig().defaultMode||'native')==='native'?'归档工具':'记忆区'}</div>
+                <button type="button" class="cmh-mini-switch ${getMemoryConfig().enabled?'is-on':''}" id="cmh-home-mem-switch" aria-pressed="${getMemoryConfig().enabled?'true':'false'}" title="${getMemoryConfig().enabled?'已开启（点击关闭）':'已关闭（点击开启）'}">
                   <span class="cmh-mini-switch-knob"></span>
                 </button>
               </div>
@@ -8463,12 +8682,11 @@ function renderOrganizeView(){if(state.orgSubTab==='pick'){const selectedGroup=s
         </div>
 
         <div class="cmh-org-card">
-          <div class="cmh-org-label">① 筛选并选择作者（共 ${state.orgAuthorGroups.length} 位）</div>
+          <div class="cmh-org-label">① 搜索并选择作者（共 ${state.orgAuthorGroups.length} 位）</div>
           <div class="cmh-search-row">
-            <input type="text" class="cmh-input" id="org-author-search" autocomplete="off" placeholder="输入作者名或 UID 快速筛选..." value="${escHtml(state.orgAuthorSearch)}">
-            <button type="button" class="cmh-btn ${String(state.orgAuthorSearch||'').trim().toLowerCase()==='mufyer'?'active-toggle':''}" id="org-quick-mufyer" style="padding:5px 10px;font-size:11px;flex:0 0 auto;" title="一键填入 mufyer 快速筛选默认名作者">mufyer</button>
+            <select class="cmh-select" id="org-author-select" style="width:100%;"></select>
+            <button type="button" class="cmh-btn ${String(state.orgAuthorSearch||'').trim().toLowerCase()==='mufyer'?'active-toggle':''}" id="org-quick-mufyer" style="padding:5px 10px;font-size:11px;flex:0 0 auto;" title="一键快速筛选 mufyer 默认名作者">mufyer</button>
           </div>
-          <select class="cmh-select" id="org-author-select" style="width:100%;"></select>
 
           ${selectedGroup?`
             <div class="cmh-soft-box" style="padding:7px 9px;">
@@ -8502,34 +8720,32 @@ function renderOrganizeView(){if(state.orgSubTab==='pick'){const selectedGroup=s
             <div class="cmh-org-label">② 选择加入的收藏夹</div>
             <button type="button" class="cmh-btn-new-folder" id="org-pick-new-folder" ${state.orgBusy?'disabled':''} title="${selectedGroup&&pickedCount?`以当前作者名新建收藏夹并将已选 ${pickedCount} 张一键归入`:'新建收藏夹并自动选中'}">${ico('plus')}<span>${selectedGroup&&pickedCount?`以作者名新建并归入 (${pickedCount})`:(selectedGroup?'以作者名新建':'新建收藏夹')}</span></button>
           </div>
-          <input type="text" class="cmh-input" id="org-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orgPickFolderSearch)}">
           <select class="cmh-select" id="org-folder-select" style="width:100%;"></select>
           <button type="button" class="cmh-btn sky" id="org-do-pick" ${state.orgBusy||!pickedCount||!state.orgPickTargetFolderId?'disabled':''}>
             📂 加入所选收藏夹（${pickedCount} 张）
           </button>
         </div>
-      `;const authorSelectEl=listEl.querySelector('#org-author-select');const folderSelectEl=listEl.querySelector('#org-folder-select');const updateAuthorOptions=()=>{const q=String(state.orgAuthorSearch||'').trim().toLocaleLowerCase('zh-CN');const filteredGroups=state.orgAuthorGroups.filter((g)=>{const disp=getAuthorDisplayName(g.authorId,g.authorName);return!q||`${disp} ${g.authorName} ${g.authorId}`.toLocaleLowerCase('zh-CN').includes(q);
-});authorSelectEl.innerHTML=`
-          <option value="">${state.orgAuthorGroups.length?`-- 请选择作者（匹配 ${filteredGroups.length} 位）--`:'（请先点击上方扫描作者列表）'}</option>
-          ${filteredGroups.map((g)=>{const disp=getAuthorDisplayName(g.authorId,g.authorName);const uidTag=g.authorId?`UID:${g.authorId.slice(0,8)}`:'无UID';return`<option value="${escHtml(g.key)}" ${g.key===state.orgSelectedAuthorKey?'selected':''}>${escHtml(disp)} [${uidTag}]（${g.chars.length} 张）</option>`;}).join('')}
-        `;};const updateFolderOptions=()=>{const fq=String(state.orgPickFolderSearch||'').trim().toLocaleLowerCase('zh-CN');const filteredFolders=state.orgFolders.filter((f)=>!fq||String(f.name||'').toLocaleLowerCase('zh-CN').includes(fq));folderSelectEl.innerHTML=`
+      `;const authorSelectEl=listEl.querySelector('#org-author-select');const folderSelectEl=listEl.querySelector('#org-folder-select');const updateAuthorOptions=()=>{authorSelectEl.innerHTML=`
+          <option value="">${state.orgAuthorGroups.length?`-- 搜索或选择作者（共 ${state.orgAuthorGroups.length} 位）--`:'（请先点击上方扫描作者列表）'}</option>
+          ${state.orgAuthorGroups.map((g)=>{const disp=getAuthorDisplayName(g.authorId,g.authorName);const uidTag=g.authorId?`UID:${g.authorId.slice(0,8)}`:'无UID';return`<option value="${escHtml(g.key)}" data-search="${escHtml(`${g.authorName} ${g.authorId}`)}" ${g.key===state.orgSelectedAuthorKey?'selected':''}>${escHtml(disp)} [${uidTag}]（${g.chars.length} 张）</option>`;
+}).join('')}
+        `;authorSelectEl.__syncCombo?.();};const updateFolderOptions=()=>{folderSelectEl.innerHTML=`
           <option value="" ${!state.orgPickTargetFolderId?'selected':''}>-- 请选择要加入的收藏夹 --</option>
-          ${filteredFolders.map((f)=>`
+          ${state.orgFolders.map((f)=>`
             <option value="${escHtml(f.id)}" ${String(state.orgPickTargetFolderId)===String(f.id)?'selected':''}>${escHtml(f.name||'未命名')}（${f.characterCnt||0} 张）</option>
           `).join('')}
-        `;};updateAuthorOptions();updateFolderOptions();listEl.querySelector('#org-scan-authors').onclick=scanAuthorsForOrganize;listEl.querySelector('#org-sync-cloud-names')?.addEventListener('click',()=>void loadCloudKnownNames('light'));listEl.querySelector('#org-refresh-folders').onclick=async()=>{await refreshOrgFolders(false);updateFolderOptions();};listEl.querySelector('#org-pick-new-folder')?.addEventListener('click',async()=>{let defName='新建收藏夹';
+        `;folderSelectEl.__syncCombo?.();};updateAuthorOptions();updateFolderOptions();const authorComboApi=enhanceSelectToSearchCombo(authorSelectEl,{placeholder:state.orgAuthorGroups.length?'输入作者名或 UID 搜索选择...':'请先点击上方扫描作者列表',treatEmptyAsPlaceholder:true,emptyText:'无匹配作者',});enhanceSelectToSearchCombo(folderSelectEl,{placeholder:'搜索或选择要加入的收藏夹...',treatEmptyAsPlaceholder:true,emptyText:'无匹配收藏夹',});
+listEl.querySelector('#org-scan-authors').onclick=scanAuthorsForOrganize;listEl.querySelector('#org-sync-cloud-names')?.addEventListener('click',()=>void loadCloudKnownNames('light'));listEl.querySelector('#org-refresh-folders').onclick=async()=>{await refreshOrgFolders(false);updateFolderOptions();};listEl.querySelector('#org-pick-new-folder')?.addEventListener('click',async()=>{let defName='新建收藏夹';
 if(selectedGroup){const cleanName=getAuthorCleanName(selectedGroup.authorId,selectedGroup.authorName);const hasRemarkOrKnown=Boolean(getAuthorRemark(selectedGroup.authorId)||(selectedGroup.authorId&&state.cloudKnownNames?.authors?.[selectedGroup.authorId]));defName=cleanName?((!hasRemarkOrKnown&&selectedGroup.isDupName&&selectedGroup.authorId)?`${cleanName}_${selectedGroup.authorId.slice(0,6)}`:cleanName):(selectedGroup.authorId?`作者_${selectedGroup.authorId.slice(0,6)}`:'新建收藏夹');
 }
 const selectedCards=selectedGroup?selectedGroup.chars.filter((c)=>state.orgPickSelectedCardIds.has(c.id)):[];const newFid=await promptCreateFolderAndAddCards({defaultName:defName,cards:selectedCards,promptTitle:selectedCards.length?`以作者名新建收藏夹并一键归入已选的 ${selectedCards.length} 张角色卡（若已存在同名夹则直接归入，可修改名称）：`:'',ensureFollow:false,onDone:({folderId})=>{state.orgPickTargetFolderId=folderId;
-state.orgPickFolderSearch='';},});if(newFid&&!selectedCards.length){state.orgPickTargetFolderId=newFid;state.orgPickFolderSearch='';renderMainList();}});const authorSearchEl=listEl.querySelector('#org-author-search');const mufyerBtnEl=listEl.querySelector('#org-quick-mufyer');const syncMufyerBtnState=()=>{if(mufyerBtnEl){mufyerBtnEl.classList.toggle('active-toggle',String(state.orgAuthorSearch||'').trim().toLowerCase()==='mufyer');
-}};let aComp=false;authorSearchEl.addEventListener('compositionstart',()=>{aComp=true;});authorSearchEl.addEventListener('compositionend',()=>{aComp=false;state.orgAuthorSearch=authorSearchEl.value||'';syncMufyerBtnState();updateAuthorOptions();});authorSearchEl.addEventListener('input',()=>{if(aComp)return;state.orgAuthorSearch=authorSearchEl.value||'';syncMufyerBtnState();updateAuthorOptions();});
-mufyerBtnEl?.addEventListener('click',()=>{if(!state.orgAuthorGroups.length){showToast('请先点击上方「扫描作者列表」','warn');return;}
-const isActive=String(state.orgAuthorSearch||'').trim().toLowerCase()==='mufyer';state.orgAuthorSearch=isActive?'':'mufyer';authorSearchEl.value=state.orgAuthorSearch;syncMufyerBtnState();updateAuthorOptions();if(!isActive){const firstMufyer=state.orgAuthorGroups.find((g)=>{const disp=getAuthorDisplayName(g.authorId,g.authorName);return`${disp} ${g.authorName} ${g.authorId}`.toLocaleLowerCase('zh-CN').includes('mufyer');
-});if(firstMufyer){state.orgSelectedAuthorKey=firstMufyer.key;state.orgPickSelectedCardIds=new Set((firstMufyer.chars||[]).map((c)=>c.id));renderMainList();}else{showToast('当前作者列表中没有 mufyer 默认名作者','ok');}}});authorSelectEl.onchange=(e)=>{state.orgSelectedAuthorKey=e.target.value;const g=state.orgAuthorGroups.find((x)=>x.key===state.orgSelectedAuthorKey);state.orgPickSelectedCardIds=new Set((g?.chars||[]).map((c)=>c.id));
-renderMainList();};listEl.querySelector('#org-edit-author-remark')?.addEventListener('click',()=>{if(selectedGroup?.authorId)editAuthorRemark(selectedGroup.authorId,selectedGroup.authorName);});listEl.querySelector('#org-copy-uid')?.addEventListener('click',()=>{if(selectedGroup?.authorId)jumpToAuthorUidLookup(selectedGroup.authorId);});listEl.querySelector('#org-pick-all')?.addEventListener('click',()=>{if(!selectedGroup)return;
-selectedGroup.chars.forEach((c)=>state.orgPickSelectedCardIds.add(c.id));renderMainList();});listEl.querySelector('#org-pick-none')?.addEventListener('click',()=>{state.orgPickSelectedCardIds.clear();renderMainList();});listEl.querySelectorAll('[data-org-card]').forEach((cb)=>{cb.onchange=()=>{const cid=cb.dataset.orgCard;if(cb.checked)state.orgPickSelectedCardIds.add(cid);
-else state.orgPickSelectedCardIds.delete(cid);renderMainList();};});const folderSearchEl=listEl.querySelector('#org-folder-search');let fComp=false;folderSearchEl.addEventListener('compositionstart',()=>{fComp=true;});folderSearchEl.addEventListener('compositionend',()=>{fComp=false;state.orgPickFolderSearch=folderSearchEl.value||'';updateFolderOptions();});folderSearchEl.addEventListener('input',()=>{if(fComp)return;state.orgPickFolderSearch=folderSearchEl.value||'';updateFolderOptions();});
-folderSelectEl.onchange=(e)=>{state.orgPickTargetFolderId=e.target.value;const btn=listEl.querySelector('#org-do-pick');if(btn)btn.disabled=state.orgBusy||!pickedCount||!state.orgPickTargetFolderId;};listEl.querySelector('#org-do-pick').onclick=executePickAuthorAddToFolder;return;}
+state.orgPickFolderSearch='';},});if(newFid&&!selectedCards.length){state.orgPickTargetFolderId=newFid;state.orgPickFolderSearch='';renderMainList();}});const mufyerBtnEl=listEl.querySelector('#org-quick-mufyer');mufyerBtnEl?.addEventListener('click',()=>{if(!state.orgAuthorGroups.length){showToast('请先点击上方「扫描作者列表」','warn');return;}
+const isActive=String(state.orgAuthorSearch||'').trim().toLowerCase()==='mufyer';state.orgAuthorSearch=isActive?'':'mufyer';mufyerBtnEl.classList.toggle('active-toggle',!isActive);if(!isActive){const hasMufyer=state.orgAuthorGroups.some((g)=>{const disp=getAuthorDisplayName(g.authorId,g.authorName);return`${disp} ${g.authorName} ${g.authorId}`.toLocaleLowerCase('zh-CN').includes('mufyer');
+});if(hasMufyer){authorComboApi?.setFilterAndOpen('mufyer');}else{state.orgAuthorSearch='';mufyerBtnEl.classList.remove('active-toggle');showToast('当前作者列表中没有 mufyer 默认名作者','ok');}}else{authorComboApi?.close();authorComboApi?.sync();}});authorSelectEl.onchange=(e)=>{state.orgSelectedAuthorKey=e.target.value;const g=state.orgAuthorGroups.find((x)=>x.key===state.orgSelectedAuthorKey);
+state.orgPickSelectedCardIds=new Set((g?.chars||[]).map((c)=>c.id));renderMainList();};listEl.querySelector('#org-edit-author-remark')?.addEventListener('click',()=>{if(selectedGroup?.authorId)editAuthorRemark(selectedGroup.authorId,selectedGroup.authorName);});listEl.querySelector('#org-copy-uid')?.addEventListener('click',()=>{if(selectedGroup?.authorId)jumpToAuthorUidLookup(selectedGroup.authorId);
+});listEl.querySelector('#org-pick-all')?.addEventListener('click',()=>{if(!selectedGroup)return;selectedGroup.chars.forEach((c)=>state.orgPickSelectedCardIds.add(c.id));renderMainList();});listEl.querySelector('#org-pick-none')?.addEventListener('click',()=>{state.orgPickSelectedCardIds.clear();renderMainList();});listEl.querySelectorAll('[data-org-card]').forEach((cb)=>{cb.onchange=()=>{const cid=cb.dataset.orgCard;
+if(cb.checked)state.orgPickSelectedCardIds.add(cid);else state.orgPickSelectedCardIds.delete(cid);renderMainList();};});folderSelectEl.onchange=(e)=>{state.orgPickTargetFolderId=e.target.value;const btn=listEl.querySelector('#org-do-pick');if(btn)btn.disabled=state.orgBusy||!pickedCount||!state.orgPickTargetFolderId;};listEl.querySelector('#org-do-pick').onclick=executePickAuthorAddToFolder;
+return;}
 if(state.orgSubTab==='single'){listEl.innerHTML=`
         <div class="cmh-org-card">
           <div class="cmh-org-label">① 搜索角色或标签（多标签空格隔开，或粘贴链接/ID 查询）</div>
@@ -8551,10 +8767,9 @@ if(state.orgSubTab==='single'){listEl.innerHTML=`
             <button type="button" class="cmh-btn-new-folder" id="single-new-folder" ${state.orgBusy?'disabled':''} title="新建收藏夹并自动选中">${ico('plus')}<span>新建收藏夹</span></button>
           </div>
           <div class="cmh-search-row">
-            <input type="text" class="cmh-input" id="single-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orgSingleFolderSearch)}">
-            <button type="button" class="cmh-btn" id="single-refresh-folders" ${state.orgBusy?'disabled':''}>刷新</button>
+            <select class="cmh-select" id="single-folder-select" style="width:100%;"></select>
+            <button type="button" class="cmh-btn" id="single-refresh-folders" ${state.orgBusy?'disabled':''} style="flex:0 0 auto;">刷新</button>
           </div>
-          <select class="cmh-select" id="single-folder-select" style="width:100%;"></select>
           <button type="button" class="cmh-btn sky" id="single-do-btn" disabled></button>
         </div>
       `;const resBox=listEl.querySelector('#single-results-box');const statsLine=listEl.querySelector('#single-stats-line');const folderSel=listEl.querySelector('#single-folder-select');const doBtn=listEl.querySelector('#single-do-btn');const updateSingleResults=()=>{const matches=getSingleSearchMatches();const selCount=matches.filter((c)=>state.orgSingleSelectedIds.has(c.id)).length;
@@ -8581,17 +8796,15 @@ return`
             </div>
           `;}).join(''):'<div class="cmh-empty" style="padding:16px;">未找到匹配的角色卡，可换个关键词或粘贴角色链接点击「查询」。</div>';resBox.querySelectorAll('[data-single-card]').forEach((cb)=>{cb.onchange=()=>{const cid=cb.dataset.singleCard;if(cb.checked)state.orgSingleSelectedIds.add(cid);else state.orgSingleSelectedIds.delete(cid);updateSingleResults();};});resBox.querySelectorAll('[data-single-toggle]').forEach((div)=>{div.onclick=(e)=>{if(e.target.closest('[data-jump-uid]'))return;
 const cid=div.dataset.singleToggle;if(state.orgSingleSelectedIds.has(cid))state.orgSingleSelectedIds.delete(cid);else state.orgSingleSelectedIds.add(cid);updateSingleResults();};});resBox.querySelectorAll('[data-jump-uid]').forEach((uidBtn)=>{uidBtn.onclick=(e)=>{e.stopPropagation();openAuthorUidModal(uidBtn.dataset.jumpUid);};});resBox.querySelectorAll('[data-single-tag]').forEach((tb)=>{tb.onclick=(e)=>{e.stopPropagation();
-state.orgSingleQuery=toggleTagTokenInQuery(state.orgSingleQuery,tb.dataset.singleTag);const inp=listEl.querySelector('#single-search-input');if(inp)inp.value=state.orgSingleQuery;updateSingleResults();};});};const updateSingleFolders=()=>{const fq=String(state.orgSingleFolderSearch||'').trim().toLocaleLowerCase('zh-CN');const filteredFolders=state.orgFolders.filter((f)=>!fq||String(f.name||'').toLocaleLowerCase('zh-CN').includes(fq));
-folderSel.innerHTML=`
+state.orgSingleQuery=toggleTagTokenInQuery(state.orgSingleQuery,tb.dataset.singleTag);const inp=listEl.querySelector('#single-search-input');if(inp)inp.value=state.orgSingleQuery;updateSingleResults();};});};const updateSingleFolders=()=>{folderSel.innerHTML=`
           <option value="" ${!state.orgSingleTargetFolderId?'selected':''}>-- 请选择要加入的收藏夹 --</option>
-          ${filteredFolders.map((f)=>`
+          ${state.orgFolders.map((f)=>`
             <option value="${escHtml(f.id)}" ${String(state.orgSingleTargetFolderId)===String(f.id)?'selected':''}>${escHtml(f.name||'未命名')}（${f.characterCnt||0} 张）</option>
           `).join('')}
-        `;};updateSingleFolders();updateSingleResults();const sInput=listEl.querySelector('#single-search-input');let sComp=false;sInput.addEventListener('compositionstart',()=>{sComp=true;});sInput.addEventListener('compositionend',()=>{sComp=false;state.orgSingleQuery=sInput.value||'';updateSingleResults();});sInput.addEventListener('input',()=>{if(sComp)return;state.orgSingleQuery=sInput.value||'';updateSingleResults();});
-sInput.addEventListener('keydown',(e)=>{if(e.key==='Enter')void lookupSingleCardByIdOrUrl();});listEl.querySelector('#single-lookup-btn').onclick=()=>void lookupSingleCardByIdOrUrl();listEl.querySelector('#single-sel-all').onclick=()=>{getSingleSearchMatches().slice(0,80).forEach((c)=>state.orgSingleSelectedIds.add(c.id));updateSingleResults();};listEl.querySelector('#single-sel-none').onclick=()=>{state.orgSingleSelectedIds.clear();
-updateSingleResults();};const sfInput=listEl.querySelector('#single-folder-search');let sfComp=false;sfInput.addEventListener('compositionstart',()=>{sfComp=true;});sfInput.addEventListener('compositionend',()=>{sfComp=false;state.orgSingleFolderSearch=sfInput.value||'';updateSingleFolders();});sfInput.addEventListener('input',()=>{if(sfComp)return;state.orgSingleFolderSearch=sfInput.value||'';updateSingleFolders();});
-listEl.querySelector('#single-refresh-folders').onclick=async()=>{await refreshOrgFolders(false);updateSingleFolders();};listEl.querySelector('#single-new-folder')?.addEventListener('click',async()=>{const newFid=await promptAndCreateFolderQuick('新建收藏夹');if(newFid){state.orgSingleTargetFolderId=newFid;state.orgSingleFolderSearch='';const fsInp=listEl.querySelector('#single-folder-search');
-if(fsInp)fsInp.value='';updateSingleFolders();updateSingleResults();}});folderSel.onchange=(e)=>{state.orgSingleTargetFolderId=e.target.value;updateSingleResults();};doBtn.onclick=executeSingleCardsAddToFolder;return;}
+        `;folderSel.__syncCombo?.();};updateSingleFolders();enhanceSelectToSearchCombo(folderSel,{placeholder:'搜索或选择要加入的收藏夹...',treatEmptyAsPlaceholder:true,emptyText:'无匹配收藏夹',});updateSingleResults();const sInput=listEl.querySelector('#single-search-input');let sComp=false;sInput.addEventListener('compositionstart',()=>{sComp=true;});sInput.addEventListener('compositionend',()=>{sComp=false;state.orgSingleQuery=sInput.value||'';updateSingleResults();});
+sInput.addEventListener('input',()=>{if(sComp)return;state.orgSingleQuery=sInput.value||'';updateSingleResults();});sInput.addEventListener('keydown',(e)=>{if(e.key==='Enter')void lookupSingleCardByIdOrUrl();});listEl.querySelector('#single-lookup-btn').onclick=()=>void lookupSingleCardByIdOrUrl();listEl.querySelector('#single-sel-all').onclick=()=>{getSingleSearchMatches().slice(0,80).forEach((c)=>state.orgSingleSelectedIds.add(c.id));
+updateSingleResults();};listEl.querySelector('#single-sel-none').onclick=()=>{state.orgSingleSelectedIds.clear();updateSingleResults();};listEl.querySelector('#single-refresh-folders').onclick=async()=>{await refreshOrgFolders(false);updateSingleFolders();};listEl.querySelector('#single-new-folder')?.addEventListener('click',async()=>{const newFid=await promptAndCreateFolderQuick('新建收藏夹');
+if(newFid){state.orgSingleTargetFolderId=newFid;state.orgSingleFolderSearch='';const fsInp=listEl.querySelector('#single-folder-search');if(fsInp)fsInp.value='';updateSingleFolders();updateSingleResults();}});folderSel.onchange=(e)=>{state.orgSingleTargetFolderId=e.target.value;updateSingleResults();};doBtn.onclick=executeSingleCardsAddToFolder;return;}
 if(state.orgSubTab==='orphan'){listEl.innerHTML=`
         <div class="cmh-org-card">
           <div class="cmh-tip-text">核对全部收藏夹，找出不在任何收藏夹中的已收藏角色（自动排除已删/下架，保留分享失效角色），支持批量加入收藏夹。</div>
@@ -8619,10 +8832,9 @@ if(state.orgSubTab==='orphan'){listEl.innerHTML=`
               <button type="button" class="cmh-btn-new-folder" id="orphan-new-folder" ${state.orgBusy?'disabled':''} title="新建收藏夹并自动选中">${ico('plus')}<span>新建收藏夹</span></button>
             </div>
             <div class="cmh-search-row">
-              <input type="text" class="cmh-input" id="orphan-folder-search" autocomplete="off" placeholder="搜索已有收藏夹名称..." value="${escHtml(state.orphanFolderSearch)}">
-              <button type="button" class="cmh-btn" id="orphan-refresh-folders" ${state.orgBusy?'disabled':''}>刷新</button>
+              <select class="cmh-select" id="orphan-folder-select" style="width:100%;"></select>
+              <button type="button" class="cmh-btn" id="orphan-refresh-folders" ${state.orgBusy?'disabled':''} style="flex:0 0 auto;">刷新</button>
             </div>
-            <select class="cmh-select" id="orphan-folder-select" style="width:100%;"></select>
             <button type="button" class="cmh-btn sky" id="orphan-do-btn" disabled></button>
           </div>
         `:`<div class="cmh-empty">点击上方「开始扫描」即可核对不在收藏夹的角色。</div>`}
@@ -8650,17 +8862,15 @@ listBox.innerHTML=items.length?items.slice(0,120).map((c)=>{const tags=(c.tags||
               </div>
             `;}).join(''):'<div class="cmh-empty" style="padding:16px;">没有符合条件的角色卡</div>';listBox.querySelectorAll('[data-orphan-chk]').forEach((cb)=>{cb.onchange=()=>{const cid=cb.dataset.orphanChk;if(cb.checked)state.orphanSelectedIds.add(cid);else state.orphanSelectedIds.delete(cid);updateOrphanList();};});listBox.querySelectorAll('[data-orphan-toggle]').forEach((div)=>{div.onclick=(e)=>{if(e.target.closest('[data-jump-uid]'))return;
 const cid=div.dataset.orphanToggle;if(state.orphanSelectedIds.has(cid))state.orphanSelectedIds.delete(cid);else state.orphanSelectedIds.add(cid);updateOrphanList();};});listBox.querySelectorAll('[data-jump-uid]').forEach((uidBtn)=>{uidBtn.onclick=(e)=>{e.stopPropagation();openAuthorUidModal(uidBtn.dataset.jumpUid);};});listBox.querySelectorAll('[data-orphan-tag]').forEach((tb)=>{tb.onclick=(e)=>{e.stopPropagation();
-state.orphanQuery=toggleTagTokenInQuery(state.orphanQuery,tb.dataset.orphanTag);const inp=listEl.querySelector('#orphan-search-input');if(inp)inp.value=state.orphanQuery;updateOrphanList();};});};const updateOrphanFolders=()=>{const fq=String(state.orphanFolderSearch||'').trim().toLocaleLowerCase('zh-CN');const filteredFolders=state.orgFolders.filter((f)=>!fq||String(f.name||'').toLocaleLowerCase('zh-CN').includes(fq));
-folderSel.innerHTML=`
+state.orphanQuery=toggleTagTokenInQuery(state.orphanQuery,tb.dataset.orphanTag);const inp=listEl.querySelector('#orphan-search-input');if(inp)inp.value=state.orphanQuery;updateOrphanList();};});};const updateOrphanFolders=()=>{folderSel.innerHTML=`
             <option value="" ${!state.orphanTargetFolderId?'selected':''}>-- 请选择要加入的收藏夹 --</option>
-            ${filteredFolders.map((f)=>`
+            ${state.orgFolders.map((f)=>`
               <option value="${escHtml(f.id)}" ${String(state.orphanTargetFolderId)===String(f.id)?'selected':''}>${escHtml(f.name||'未命名')}（${f.characterCnt||0} 张）</option>
             `).join('')}
-          `;};updateOrphanFolders();updateOrphanList();const oSearch=listEl.querySelector('#orphan-search-input');let oComp=false;oSearch.addEventListener('compositionstart',()=>{oComp=true;});oSearch.addEventListener('compositionend',()=>{oComp=false;state.orphanQuery=oSearch.value||'';updateOrphanList();});oSearch.addEventListener('input',()=>{if(oComp)return;state.orphanQuery=oSearch.value||'';updateOrphanList();});
-listEl.querySelector('#orphan-sel-all').onclick=()=>{getFilteredOrphans().slice(0,120).forEach((c)=>state.orphanSelectedIds.add(c.id));updateOrphanList();};listEl.querySelector('#orphan-sel-none').onclick=()=>{state.orphanSelectedIds.clear();updateOrphanList();};const ofSearch=listEl.querySelector('#orphan-folder-search');let ofComp=false;ofSearch.addEventListener('compositionstart',()=>{ofComp=true;});
-ofSearch.addEventListener('compositionend',()=>{ofComp=false;state.orphanFolderSearch=ofSearch.value||'';updateOrphanFolders();});ofSearch.addEventListener('input',()=>{if(ofComp)return;state.orphanFolderSearch=ofSearch.value||'';updateOrphanFolders();});listEl.querySelector('#orphan-refresh-folders').onclick=async()=>{await refreshOrgFolders(false);updateOrphanFolders();
-};listEl.querySelector('#orphan-new-folder')?.addEventListener('click',async()=>{const newFid=await promptAndCreateFolderQuick('新建收藏夹');if(newFid){state.orphanTargetFolderId=newFid;state.orphanFolderSearch='';const fsInp=listEl.querySelector('#orphan-folder-search');if(fsInp)fsInp.value='';updateOrphanFolders();updateOrphanList();}});folderSel.onchange=(e)=>{state.orphanTargetFolderId=e.target.value;
-updateOrphanList();};doBtn.onclick=executeOrphanAddToFolder;}
+          `;folderSel.__syncCombo?.();};updateOrphanFolders();enhanceSelectToSearchCombo(folderSel,{placeholder:'搜索或选择要加入的收藏夹...',treatEmptyAsPlaceholder:true,emptyText:'无匹配收藏夹',});updateOrphanList();const oSearch=listEl.querySelector('#orphan-search-input');let oComp=false;oSearch.addEventListener('compositionstart',()=>{oComp=true;});oSearch.addEventListener('compositionend',()=>{oComp=false;state.orphanQuery=oSearch.value||'';updateOrphanList();});
+oSearch.addEventListener('input',()=>{if(oComp)return;state.orphanQuery=oSearch.value||'';updateOrphanList();});listEl.querySelector('#orphan-sel-all').onclick=()=>{getFilteredOrphans().slice(0,120).forEach((c)=>state.orphanSelectedIds.add(c.id));updateOrphanList();};listEl.querySelector('#orphan-sel-none').onclick=()=>{state.orphanSelectedIds.clear();updateOrphanList();
+};listEl.querySelector('#orphan-refresh-folders').onclick=async()=>{await refreshOrgFolders(false);updateOrphanFolders();};listEl.querySelector('#orphan-new-folder')?.addEventListener('click',async()=>{const newFid=await promptAndCreateFolderQuick('新建收藏夹');if(newFid){state.orphanTargetFolderId=newFid;state.orphanFolderSearch='';const fsInp=listEl.querySelector('#orphan-folder-search');
+if(fsInp)fsInp.value='';updateOrphanFolders();updateOrphanList();}});folderSel.onchange=(e)=>{state.orphanTargetFolderId=e.target.value;updateOrphanList();};doBtn.onclick=executeOrphanAddToFolder;}
 return;}
 listEl.innerHTML=`
       <div class="cmh-org-card">
@@ -9469,8 +9679,8 @@ return`<option value="${escHtml(id)}" ${curVal===id?'selected':''}>${escHtml(dis
 const rowsHtml=visibleLabels.map((label)=>{const matched=isAutoMatched(label);const curVal=costLedger.data.manualModels?.[label]||'';return`<label class="lj-model-row">
         <span class="lj-model-name" title="${escHtml(label)}">${!matched?'<em class="badge warn" style="margin-right:4px;">待对应</em>':''}${escHtml(label)}</span>
         <select data-model="${escHtml(label)}">${optionHtml(curVal)}</select>
-      </label>`;}).join('');root.querySelector('#models').innerHTML=summaryBarHtml+rowsHtml;root.querySelector('#toggleAllModels')?.addEventListener('click',()=>{costLedger.showAllModels=!costLedger.showAllModels;buildCostLedgerFilters();});root.querySelectorAll('[data-model]').forEach((e)=>{e.onchange=()=>{if(e.value)costLedger.data.manualModels[e.dataset.model]=e.value;
-else delete costLedger.data.manualModels[e.dataset.model];void saveCostLedgerData();recomputeCostLedger(true);};});}
+      </label>`;}).join('');root.querySelector('#models').innerHTML=summaryBarHtml+rowsHtml;root.querySelector('#toggleAllModels')?.addEventListener('click',()=>{costLedger.showAllModels=!costLedger.showAllModels;buildCostLedgerFilters();});root.querySelectorAll('[data-model]').forEach((e)=>{enhanceSelectToSearchCombo(e,{compact:true,placeholder:'搜模型对应...'});
+e.onchange=()=>{if(e.value)costLedger.data.manualModels[e.dataset.model]=e.value;else delete costLedger.data.manualModels[e.dataset.model];void saveCostLedgerData();recomputeCostLedger(true);};});}
 function countFilteredRounds(chars,buckets){if(costLedger.root?.querySelector('#category')?.value==='feeding')return 0;const roles=Array.isArray(chars)?chars:[];const chosen=new Set(buckets);return costLedger.rounds.filter((r)=>(!roles.length||roles.includes(r.characterId))&&(!chosen.size||r.buckets.some((b)=>chosen.has(b))||chosen.has('session:'+r.sessionId))).length;
 }
 function toggleSingleRoleFilter(roleId){const root=costLedger.root;if(!root)return;const current=getSelectedLedgerRoles();const shouldClear=current.length===1&&current[0]===roleId;const allBoxes=root.querySelectorAll('[data-role]');let found=false;allBoxes.forEach((box)=>{const match=!shouldClear&&box.value===roleId;box.checked=match;if(match)found=true;});if(!shouldClear&&!found){costLedger.showZeroRoles=true;
@@ -9537,8 +9747,9 @@ box.innerHTML=`<article>
           <div class="cand-foot"><button type="button" class="pill-btn primary" data-confirm-candidate="${i}">确认归属此条</button></div>
         </div>`;}).join('')||'<div class="lj-empty-tip" style="padding:18px 0;text-align:center;">该时间窗口内未找到对应消息，可调宽时间范围或改用手动归属</div>'}</div>
       ${list.length>30?'<small>仅展示前 30 条候选</small>':''}
-    </article>`;box.querySelector('#candidateWindow').value=String(windowMs);box.querySelector('#candidateWindow').onchange=(e)=>openLedgerCandidateModal(txId,Number(e.target.value));box.querySelector('#candidateClose').onclick=()=>{box.hidden=true;};box.onclick=(e)=>{if(e.target===box)box.hidden=true;};box.querySelectorAll('[data-confirm-candidate]').forEach((e)=>{e.onclick=()=>{const i=Number(e.dataset.confirmCandidate);
-const m=list[i].message;const b=box.querySelector(`[data-candidate-bucket="${i}"]`).value;saveLedgerOverride(txId,{characterId:m.characterId,sessionId:m.sessionId,buckets:b?[b]:m.buckets,dialogId:m.dialogId});box.hidden=true;};});}
+    </article>`;box.querySelector('#candidateWindow').value=String(windowMs);box.querySelector('#candidateWindow').onchange=(e)=>{closeFloatingComboMenu(false);openLedgerCandidateModal(txId,Number(e.target.value));};box.querySelectorAll('[data-candidate-bucket]').forEach((sel)=>{enhanceSelectToSearchCombo(sel,{compact:true,placeholder:'搜存档...'});});box.querySelector('#candidateClose').onclick=()=>{closeFloatingComboMenu(false);box.hidden=true;};
+box.onclick=(e)=>{if(e.target===box){closeFloatingComboMenu(false);box.hidden=true;}};box.querySelectorAll('[data-confirm-candidate]').forEach((e)=>{e.onclick=()=>{const i=Number(e.dataset.confirmCandidate);const m=list[i].message;const b=box.querySelector(`[data-candidate-bucket="${i}"]`).value;saveLedgerOverride(txId,{characterId:m.characterId,sessionId:m.sessionId,buckets:b?[b]:m.buckets,dialogId:m.dialogId});
+box.hidden=true;};});}
 function buildLedgerRolePools(){const names=getLedgerNameMap();const toEntry=(r)=>{const disp=names.get(r.id)||resolveLedgerRoleName(r.id,r.name);const rawName=String(r.name||'');return{id:String(r.id),name:disp,rawName,searchKey:`${disp} ${rawName} ${r.id}`.toLocaleLowerCase('zh-CN'),};};const recentMap=new Map();for(const r of costLedger.data?.roles||[]){if(!r?.id||recentMap.has(r.id))continue;
 recentMap.set(r.id,toEntry(r));}
 const allMap=new Map(recentMap);for(const r of state.roles||[]){if(!r?.id||allMap.has(r.id))continue;allMap.set(r.id,toEntry(r));}
@@ -9581,10 +9792,11 @@ const names=getLedgerNameMap();box.innerHTML=`<article role="dialog" aria-modal=
       </div>
       <div id="manualError" role="status"></div>
       <div class="modal-foot"><button type="button" class="pill-btn danger-soft" id="manualReset">清除归属</button><button type="button" class="pill-btn primary" id="manualSave">确认保存</button></div>
-    </article>`;const articleEl=box.querySelector('article');const roleWrap=box.querySelector('#manualRoleWrap');const roleInp=box.querySelector('#manualRoleInput');const roleClear=box.querySelector('#manualRoleClear');const roleSuggest=box.querySelector('#manualRoleSuggest');const bucketSel=box.querySelector('#manualBucket');let selectedRoleId='';const refreshBucketsForRole=(roleId)=>{box.querySelector('#manualError').textContent='';
-bucketSel.innerHTML='<option value="">存档未定</option>'+(roleId?getEligibleLedgerBuckets().filter((b)=>b.characterId===roleId).map((b)=>`<option value="${escHtml(b.id)}">${escHtml(b.name)}${b.archiveId?' #'+escHtml(b.archiveId):''}</option>`).join(''):'');};const picker=attachLedgerRolePicker({wrapEl:roleWrap,inputEl:roleInp,listEl:roleSuggest,clearBtn:roleClear,shadowRoot:costLedger.root,outsideEl:articleEl,batchSize:15,openOnFocus:false,getDefaultItems:()=>costLedger.recentRolePool||[],getSearchItems:()=>costLedger.allRolePool||[],getSelectedId:()=>selectedRoleId,defaultBannerText:'近期聊天扫出的角色（共 {n} 个 · 输入关键词可搜全部角色）',emptyDefaultText:'近期聊天暂无扫出的角色，请输入关键词搜索全部角色',emptySearchText:'未在全部角色中找到匹配项',onPick:(id)=>{selectedRoleId=id;
+    </article>`;const articleEl=box.querySelector('article');const roleWrap=box.querySelector('#manualRoleWrap');const roleInp=box.querySelector('#manualRoleInput');const roleClear=box.querySelector('#manualRoleClear');const roleSuggest=box.querySelector('#manualRoleSuggest');const bucketSel=box.querySelector('#manualBucket');let selectedRoleId='';enhanceSelectToSearchCombo(bucketSel,{placeholder:'搜索或选择存档...',emptyText:'无匹配存档'});
+const refreshBucketsForRole=(roleId)=>{box.querySelector('#manualError').textContent='';bucketSel.innerHTML='<option value="">存档未定</option>'+(roleId?getEligibleLedgerBuckets().filter((b)=>b.characterId===roleId).map((b)=>`<option value="${escHtml(b.id)}">${escHtml(b.name)}${b.archiveId?' #'+escHtml(b.archiveId):''}</option>`).join(''):'');bucketSel.__syncCombo?.();
+};const picker=attachLedgerRolePicker({wrapEl:roleWrap,inputEl:roleInp,listEl:roleSuggest,clearBtn:roleClear,shadowRoot:costLedger.root,outsideEl:articleEl,batchSize:15,openOnFocus:false,getDefaultItems:()=>costLedger.recentRolePool||[],getSearchItems:()=>costLedger.allRolePool||[],getSelectedId:()=>selectedRoleId,defaultBannerText:'近期聊天扫出的角色（共 {n} 个 · 输入关键词可搜全部角色）',emptyDefaultText:'近期聊天暂无扫出的角色，请输入关键词搜索全部角色',emptySearchText:'未在全部角色中找到匹配项',onPick:(id)=>{selectedRoleId=id;
 refreshBucketsForRole(id);},onInputChange:()=>{selectedRoleId='';refreshBucketsForRole('');},});const prior=new Map(costLedger.data.overrides||[]).get(txId)||row.assignment;if(prior?.characterId){selectedRoleId=String(prior.characterId);roleInp.value=names.get(selectedRoleId)||resolveLedgerRoleName(selectedRoleId);picker.syncClear();refreshBucketsForRole(selectedRoleId);
-if(prior.buckets?.length===1&&[...bucketSel.options].some((o)=>o.value===prior.buckets[0])){bucketSel.value=prior.buckets[0];}}
+if(prior.buckets?.length===1&&[...bucketSel.options].some((o)=>o.value===prior.buckets[0])){bucketSel.value=prior.buckets[0];bucketSel.__syncCombo?.();}}
 box.querySelector('#manualSave').onclick=()=>{let targetId=selectedRoleId;if(!targetId&&String(roleInp.value||'').trim()){const qLow=String(roleInp.value).trim().toLocaleLowerCase('zh-CN');const exact=(costLedger.allRolePool||[]).filter((item)=>item.name.toLocaleLowerCase('zh-CN')===qLow||item.rawName.toLocaleLowerCase('zh-CN')===qLow||item.id===roleInp.value.trim());
 if(exact.length===1)targetId=exact[0].id;}
 if(!targetId){box.querySelector('#manualError').textContent='请从下拉列表选择角色';roleInp.focus();picker.open();return;}
@@ -9708,6 +9920,12 @@ const hostEl=document.createElement('div');costLedger.host=hostEl;hostEl.id='cmh
       .lj-model-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#4C4340}
       .lj-model-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .lj-model-row select{flex:0 0 52%;padding:4px 8px;font-size:11px}
+      .cmh-scombo-wrap{position:relative;flex:1 1 auto;min-width:0;width:100%;display:flex;align-items:center}
+      .lj-model-row .cmh-scombo-wrap{flex:0 0 54%;width:54%}
+      .cmh-scombo-input{width:100%;min-width:0;padding:5.5px 24px 5.5px 10px;font-size:11.5px;font-family:inherit;color:#3E3431;border-radius:999px;border:1px solid rgba(196,214,236,0.92);background:rgba(255,255,255,0.95);outline:none;transition:all .15s ease;overflow:hidden;text-overflow:ellipsis}
+      .cmh-scombo-input:focus{border-color:#84A9D6;box-shadow:0 0 0 2px rgba(132,169,214,0.22);background:#ffffff}
+      .cmh-scombo-wrap.is-compact .cmh-scombo-input{padding:4px 22px 4px 8px;font-size:10.5px;border-radius:9px}
+      .cmh-scombo-arrow{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:20px;height:20px;border:0;background:transparent;color:#6E94C4;font-size:10.5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
       .lj-empty-tip{font-size:10.5px;color:#9C9694;padding:2px 0}
       #manual,#candidateModal{position:fixed;inset:0;background:rgba(62,52,49,0.24);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:12px;z-index:40}
       #manual article,#candidateModal article{width:100%;max-height:90%;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:13px;border-radius:20px;background:linear-gradient(175deg,rgba(232,240,249,0.97),rgba(250,248,245,0.99));border:1.5px solid rgba(255,255,255,0.96);box-shadow:0 18px 44px rgba(72,92,118,0.26);color:#4C4340;font-size:11.5px}
@@ -9863,8 +10081,8 @@ function openLedgerBatchModal(){const ids=[...(costLedger.selectedTx||[])];const
       </div>
       <div id="batchError" role="status"></div>
       <div class="modal-foot"><button type="button" class="pill-btn primary" id="batchSave">确认保存 ${rows.length} 笔</button></div>
-    </article>`;const roleSel=box.querySelector('#batchRole');const bucketSel=box.querySelector('#batchBucket');roleSel.onchange=()=>{box.querySelector('#batchError').textContent='';bucketSel.innerHTML='<option value="">存档未定</option>'+getEligibleLedgerBuckets().filter((b)=>b.characterId===roleSel.value).map((b)=>`<option value="${escHtml(b.id)}">${escHtml(b.name)}${b.unavailable?' · 已不可见':''}</option>`).join('');
-};box.querySelector('#batchClose').onclick=close;box.onclick=(e)=>{if(e.target===box)close();};box.onkeydown=(e)=>{if(e.key==='Escape'){e.stopPropagation();close();}};box.querySelector('#batchSave').onclick=async()=>{if(costLedger.uid!==account){close();return;}
+    </article>`;const roleSel=box.querySelector('#batchRole');const bucketSel=box.querySelector('#batchBucket');enhanceSelectToSearchCombo(roleSel,{placeholder:'搜索或选择归属角色...',emptyText:'无匹配角色'});enhanceSelectToSearchCombo(bucketSel,{placeholder:'搜索或选择归属存档...',emptyText:'无匹配存档'});roleSel.onchange=()=>{box.querySelector('#batchError').textContent='';bucketSel.innerHTML='<option value="">存档未定</option>'+getEligibleLedgerBuckets().filter((b)=>b.characterId===roleSel.value).map((b)=>`<option value="${escHtml(b.id)}">${escHtml(b.name)}${b.unavailable?' · 已不可见':''}</option>`).join('');
+bucketSel.__syncCombo?.();};box.querySelector('#batchClose').onclick=()=>{closeFloatingComboMenu(false);close();};box.onclick=(e)=>{if(e.target===box)close();};box.onkeydown=(e)=>{if(e.key==='Escape'){e.stopPropagation();close();}};box.querySelector('#batchSave').onclick=async()=>{if(costLedger.uid!==account){close();return;}
 const cat=box.querySelector('#batchCategory').value;if(!roleSel.value&&cat==='keep'){box.querySelector('#batchError').textContent='请至少选择目标分类或角色';return;}
 const overrides=new Map(costLedger.data.overrides||[]);const categories=new Map(costLedger.data.categories||[]);const b=(costLedger.data.buckets||[]).find((x)=>x.id===bucketSel.value);for(const row of rows){if(cat!=='keep')categories.set(row.id,cat);if(roleSel.value)overrides.set(row.id,{characterId:roleSel.value,sessionId:b?.sessionId||'',buckets:b?[b.id]:[]});
 }
@@ -9905,31 +10123,37 @@ const fmt=cfg?.part2Format||'star_full';let customTpl=String(cfg?.part2CustomTpl
 if(fmt==='star_full')return`* [回忆${n}]：${body}`;if(fmt==='star_half')return`* [回忆${n}]: ${body}`;if(fmt==='bracket')return`[${n}] ${body}`;return customTpl.replace(/\{\{n\}\}/g,String(n)).replace(/\{\{text\}\}/g,body);}).join('\n');}
 function renderMemorySettingsView(){const cfg=getMemoryConfig();const allPresets=getAllMemoryPresets(cfg);const activePreset=allPresets.find((p)=>p.id===cfg.activePresetId)||allPresets[0];const isLockedPreset=Boolean(activePreset?.locked);const initOutBody=extractOutputPromptBody(cfg.outputPrompt);const initStmBody=extractArchivePromptBody(cfg.stmArchivePrompt,'stm');
 const initLtmBody=extractArchivePromptBody(cfg.ltmArchivePrompt,'ltm');const outTokEst=estimateMaskTokens(cfg.outputPrompt);const chatCtx=getCurrentChatContextForMasks();const boundMaskId=chatCtx.roleId?state.maskBindings[chatCtx.roleId]:'';const boundMask=boundMaskId?state.maskLibrary.find((m)=>m.id===boundMaskId):null;const boundEffCmd=boundMask?getEffectiveMaskCommand(boundMask):'';
-const boundCmdTokEst=boundMask?estimateMaskTokens(boundEffCmd):0;const presetOptionsHtml=allPresets.map((p)=>{const label=p.locked?`预设 · ${p.name}`:p.name;return`<option value="${escHtml(p.id)}" ${p.id===activePreset.id?'selected':''}>${escHtml(label)}</option>`;}).join('');const renderLockCap=(txt)=>`<div class="cmh-mem-lock-cap"><span class="cmh-mem-lock-ico" aria-hidden="true">${ico('lock')}</span><span class="cmh-mem-lock-txt">${escHtml(txt)}</span></div>`;
+const boundCmdTokEst=boundMask?estimateMaskTokens(boundEffCmd):0;const isToolDefault=(cfg.defaultMode||'native')==='native';const presetOptionsHtml=allPresets.map((p)=>{const label=p.locked?`预设 · ${p.name}`:p.name;return`<option value="${escHtml(p.id)}" ${p.id===activePreset.id?'selected':''}>${escHtml(label)}</option>`;}).join('');const renderLockCap=(txt)=>`<div class="cmh-mem-lock-cap"><span class="cmh-mem-lock-ico" aria-hidden="true">${ico('lock')}</span><span class="cmh-mem-lock-txt">${escHtml(txt)}</span></div>`;
 listEl.innerHTML=`
       <div style="display:flex;flex-direction:column;gap:8px;padding-bottom:6px;">
         <div class="cmh-mem-cfg-card">
           <div class="cmh-mem-cfg-head">
-            <span style="display:inline-flex;align-items:center;gap:5px;"><span class="cmh-title-star" aria-hidden="true">${ico('moonBadge')}</span><span>常驻记忆区</span></span>
-            <button type="button" class="cmh-mini-switch ${cfg.enabled?'is-on':''}" id="mem-cfg-enable" role="switch" aria-checked="${cfg.enabled?'true':'false'}">
+            <div style="display:inline-flex;align-items:center;gap:6px;min-width:0;">
+              <span class="cmh-title-star" aria-hidden="true">${ico('moonBadge')}</span>
+              <div class="cmh-mem-seg" role="tablist" aria-label="全局默认模式切换">
+                <button type="button" class="cmh-mem-seg-btn ${isToolDefault?'active':''}" data-mem-global-mode="native">归档工具</button>
+                <button type="button" class="cmh-mem-seg-btn ${!isToolDefault?'active':''}" data-mem-global-mode="assistant">记忆区</button>
+              </div>
+            </div>
+            <button type="button" class="cmh-mini-switch ${cfg.enabled?'is-on':''}" id="mem-cfg-enable" role="switch" aria-checked="${cfg.enabled?'true':'false'}" title="${cfg.enabled?'已开启聊天页挂件（点击关闭）':'已关闭聊天页挂件（点击开启）'}">
               <span class="cmh-mini-switch-knob"></span>
             </button>
           </div>
           <div class="cmh-mem-top-grid" style="grid-template-columns:1fr;">
-            <button type="button" class="cmh-btn primary" id="mem-cfg-open-panel" style="justify-content:center;gap:5px;width:100%;">${ico('miniMoon')}<span>打开聊天页记忆面板</span></button>
+            <button type="button" class="cmh-btn primary" id="mem-cfg-open-panel" style="justify-content:center;gap:5px;width:100%;">${ico('miniMoon')}<span>${isToolDefault?'打开聊天页归档工具':'打开聊天页记忆面板'}</span></button>
           </div>
-          <div class="cmh-mem-tok-strip ${boundMask&&boundCmdTokEst>1000?'is-over':''}" id="mem-cfg-chat-tok-bar">
+          <div class="cmh-mem-tok-strip ${!isToolDefault&&boundMask&&boundCmdTokEst>1000?'is-over':''}" id="mem-cfg-chat-tok-bar">
             <span id="mem-cfg-chat-tok-txt">
-              ${boundMask?`当前对话指令区（${escHtml(getMaskDisplayTitle(boundMask))}）：<b>约 ${boundCmdTokEst} / 1000 token</b>`:`当前输出规则占用：<b>约 ${outTokEst} token</b>`}
+              ${isToolDefault?'全局默认「归档工具」：不往面具注入记忆指令（新卡可在聊天浮窗单独切「记忆区」）':(boundMask?`当前对话指令区（${escHtml(getMaskDisplayTitle(boundMask))}）：<b>约 ${boundCmdTokEst} / 1000 token</b>`:`当前输出规则占用：<b>约 ${outTokEst} token</b>`)}
             </span>
-            ${boundMask?`<button type="button" class="cmh-mem-edit-btn ${boundCmdTokEst>1000?'is-over':''}" id="mem-cfg-edit-bound">去修改</button>`:''}
+            ${!isToolDefault&&boundMask?`<button type="button" class="cmh-mem-edit-btn ${boundCmdTokEst>1000?'is-over':''}" id="mem-cfg-edit-bound">去修改</button>`:''}
           </div>
         </div>
 
-        <div class="cmh-mem-cfg-card">
+        <div class="cmh-mem-cfg-card ${isToolDefault?'is-locked-mode':''}" aria-disabled="${isToolDefault?'true':'false'}">
           <div class="cmh-mem-cfg-head">
             <span>记忆区设置</span>
-            <span style="font-size:10px;font-weight:600;color:#7B8FA6;">悬浮秒数 · 归档阈值</span>
+            ${isToolDefault?`<span class="cmh-mem-lock-pill">${ico('lock')}<span>切至记忆区后可调</span></span>`:`<span style="font-size:10px;font-weight:600;color:#7B8FA6;">悬浮秒数 · 归档阈值</span>`}
           </div>
           <div class="cmh-mem-set-banner">
             <div class="cmh-mem-set-meta">
@@ -10005,9 +10229,10 @@ listEl.innerHTML=`
           <div class="cmh-mem-cfg-sub">按面具实际已有最大数字编号顺延，并严格写在全局指令与分隔标签上方。</div>
         </div>
 
-        <div class="cmh-mem-cfg-card">
+        <div class="cmh-mem-cfg-card ${isToolDefault?'is-locked-mode':''}" aria-disabled="${isToolDefault?'true':'false'}">
           <div class="cmh-mem-cfg-head" style="flex-wrap:wrap;gap:5px;">
             <span>记忆与归档规则</span>
+            ${isToolDefault?`<span class="cmh-mem-lock-pill">${ico('lock')}<span>切至记忆区后可调</span></span>`:''}
             <div style="display:inline-flex;align-items:center;gap:4px;flex:1;justify-content:flex-end;min-width:170px;">
               <select class="cmh-select" id="mem-preset-sel" style="padding:3px 7px;font-size:10.5px;max-width:155px;">${presetOptionsHtml}</select>
               <button type="button" class="cmh-btn sky" id="mem-preset-new" style="padding:3px 8px;font-size:10px;">+ 新建</button>
@@ -10094,11 +10319,12 @@ ask.style.zIndex='2147483647';ask.innerHTML=`
           </div>
         `;pRoot.appendChild(ask);const done=(ok)=>{ask.remove();resolve(ok);};ask.addEventListener('click',(e)=>{if(e.target===ask)done(false);});ask.querySelectorAll('[data-mu-cancel]').forEach((b)=>{b.onclick=()=>done(false);});ask.querySelector('[data-mu-discard]')?.addEventListener('click',()=>done(true));ask.querySelector('[data-mu-save]')?.addEventListener('click',async()=>{await commitMemoryPromptsFromForm();
 done(true);});});};let outTokTimer=0;const refreshOutTok=()=>{const fullOut=buildLockedOutputPrompt(outBodyTa?.value||'');const est=estimateMaskTokens(fullOut);if(outTokEl)outTokEl.textContent=`约 ${est} tok`;const boundExtraBlock=boundMask?buildRoleExtraBlockLine(resolveMaskRoleIdForMem(boundMask)):'';const boundFullOut=boundExtraBlock?`${fullOut}\n\n${boundExtraBlock}`:fullOut;
-const boundPreviewCmd=boundMask?(isMaskAttachingMemCmd(boundMask)?(String(boundMask.command||'').trim()?`${boundFullOut}\n\n${String(boundMask.command||'').trim()}`:boundFullOut):String(boundMask.command||'')):'';const boundEst=boundMask?estimateMaskTokens(boundPreviewCmd):est;if(chatTokTxtEl){chatTokTxtEl.innerHTML=boundMask?`当前对话指令区（${escHtml(getMaskDisplayTitle(boundMask))}）：<b>约 ${boundEst} / 1000 token</b>`:`当前输出规则占用：<b>约 ${est} token</b>`;
+const boundPreviewCmd=boundMask?(isMaskAttachingMemCmd(boundMask)?(String(boundMask.command||'').trim()?`${boundFullOut}\n\n${String(boundMask.command||'').trim()}`:boundFullOut):String(boundMask.command||'')):'';const boundEst=boundMask?estimateMaskTokens(boundPreviewCmd):est;if(!isToolDefault){if(chatTokTxtEl){chatTokTxtEl.innerHTML=boundMask?`当前对话指令区（${escHtml(getMaskDisplayTitle(boundMask))}）：<b>约 ${boundEst} / 1000 token</b>`:`当前输出规则占用：<b>约 ${est} token</b>`;
 }
-if(chatTokBarEl)chatTokBarEl.classList.toggle('is-over',Boolean(boundMask&&boundEst>1000));clearTimeout(outTokTimer);outTokTimer=setTimeout(()=>{void Promise.all([fetchOfficialTokenCount(fullOut),boundMask&&boundPreviewCmd.trim()?fetchOfficialTokenCount(boundPreviewCmd):Promise.resolve(null),]).then(([exactOut,exactBound])=>{if(!outTokEl||!outTokEl.isConnected)return;
-if(exactOut!=null)outTokEl.textContent=`${exactOut} tok`;if(boundMask&&exactBound!=null&&chatTokTxtEl&&chatTokTxtEl.isConnected){chatTokTxtEl.innerHTML=`当前对话指令区（${escHtml(getMaskDisplayTitle(boundMask))}）：<b>${exactBound} / 1000 token</b>${exactBound>1000?`（超出 ${exactBound-1000}）`:''}`;if(chatTokBarEl)chatTokBarEl.classList.toggle('is-over',exactBound>1000);}else if(!boundMask&&exactOut!=null&&chatTokTxtEl&&chatTokTxtEl.isConnected){chatTokTxtEl.innerHTML=`当前输出规则占用：<b>${exactOut} token</b>`;
-}});},360);};refreshOutTok();listEl.querySelector('#mem-cfg-enable')?.addEventListener('click',()=>{setMemoryZoneEnabled(!getMemoryConfig().enabled,true);});listEl.querySelector('#mem-cfg-open-panel')?.addEventListener('click',()=>{if(!getMemoryConfig().enabled){showToast('请先开启右上角「常驻记忆区」开关','warn');return;}
+if(chatTokBarEl)chatTokBarEl.classList.toggle('is-over',Boolean(boundMask&&boundEst>1000));}
+clearTimeout(outTokTimer);outTokTimer=setTimeout(()=>{void Promise.all([fetchOfficialTokenCount(fullOut),boundMask&&boundPreviewCmd.trim()?fetchOfficialTokenCount(boundPreviewCmd):Promise.resolve(null),]).then(([exactOut,exactBound])=>{if(!outTokEl||!outTokEl.isConnected)return;if(exactOut!=null)outTokEl.textContent=`${exactOut} tok`;if(!isToolDefault){if(boundMask&&exactBound!=null&&chatTokTxtEl&&chatTokTxtEl.isConnected){chatTokTxtEl.innerHTML=`当前对话指令区（${escHtml(getMaskDisplayTitle(boundMask))}）：<b>${exactBound} / 1000 token</b>${exactBound>1000?`（超出 ${exactBound-1000}）`:''}`;
+if(chatTokBarEl)chatTokBarEl.classList.toggle('is-over',exactBound>1000);}else if(!boundMask&&exactOut!=null&&chatTokTxtEl&&chatTokTxtEl.isConnected){chatTokTxtEl.innerHTML=`当前输出规则占用：<b>${exactOut} token</b>`;}}});},360);};refreshOutTok();listEl.querySelectorAll('[data-mem-global-mode]').forEach((btn)=>{btn.onclick=()=>{setMemoryDefaultMode(btn.dataset.memGlobalMode);
+};});listEl.querySelector('#mem-cfg-enable')?.addEventListener('click',()=>{setMemoryZoneEnabled(!getMemoryConfig().enabled,true);});listEl.querySelector('#mem-cfg-open-panel')?.addEventListener('click',()=>{if(!getMemoryConfig().enabled){showToast('请先开启右上角总开关','warn');return;}
 if(!/^\/chat(?:\/|$)/i.test(W.location.pathname)){showToast('请在角色聊天页点击打开悬浮记忆面板','warn');return;}
 if(!memoryZoneRuntime)syncMemoryZoneRuntime(false);if(memoryZoneRuntime)memoryZoneRuntime.openPanel();});listEl.querySelector('#mem-cfg-edit-bound')?.addEventListener('click',async()=>{if(!boundMask)return;const ok=await ensureSavedBeforeLeavingRules();if(!ok)return;openMaskEditorModal(boundMask);});listEl.querySelectorAll('[data-mem-disp]').forEach((btn)=>{btn.onclick=()=>{cfg.displayMode=btn.dataset.memDisp==='fold'?'fold':'hide';
 void saveMemoryZoneConfig();renderMainList();showToast(cfg.displayMode==='fold'?'已切换为：折叠栏':'已切换为：隐藏','ok');};});listEl.querySelector('#mem-cfg-enable-pm')?.addEventListener('click',()=>{cfg.enablePm=!cfg.enablePm;void saveMemoryZoneConfig();renderMainList();showToast(cfg.enablePm?'已开启永久记忆归档（面板显示四级记忆）':'已关闭永久记忆归档（精简为三级，长期记忆可直接写入面具）','ok');});listEl.querySelector('#mem-cfg-autowrite')?.addEventListener('click',()=>{cfg.autoWrite=!cfg.autoWrite;
@@ -10153,9 +10379,9 @@ const optionsHtml=state.maskLibrary.length?state.maskLibrary.map((m)=>{const rTa
     `;portal.appendChild(mask);const selEl=mask.querySelector('#mwm-target-sel');const taEl=mask.querySelector('#mwm-preview-ta');const endHintEl=mask.querySelector('#mwm-endtag-hint');const confirmBtn=mask.querySelector('#mwm-confirm');const updatePreviewForMask=()=>{const target=state.maskLibrary.find((m)=>m.id===selEl?.value)||null;const isPlainTarget=Boolean(target&&isMaskPlainMode(target));
 const existingMemStr=target?(isPlainTarget?findPlainMaskMemorySection(target.userDesc,target.memoryHeader,target.plainMemoryEndTag).memoryBody:(target.memoryText||'')):'';const formatted=formatMemoryEntriesForPart2(plainItems,existingMemStr,cfg);if(taEl)taEl.value=formatted;if(endHintEl){if(isPlainTarget){const pEndTag=normalizePlainMemoryEndTag(target.plainMemoryEndTag);
 const hTitle=getMemoryHeaderPreviewTitle(target.memoryHeader||DEFAULT_MASK_MEMORY_HEADER);endHintEl.textContent=pEndTag?`完整面具 · 追加至结束标识「${pEndTag}」上方`:`完整面具 · 追加至「${hTitle}」下方`;}else{const cTag=getCustomMaskSepTag(target?.sepMode);endHintEl.textContent=cTag?`写在 ${cTag} 与全局指令上方`:'自动顺延 · 写在全局指令上方';}}
-if(confirmBtn)confirmBtn.disabled=!target;};updatePreviewForMask();selEl?.addEventListener('change',updatePreviewForMask);bindTaExpandBtn(mask.querySelector('#mwm-expand-preview'),()=>{openExpandedTextModal({title:`放大编辑 · 待写入面具内容（${modLabel}）`,initialValue:taEl?.value||'',onApply:(v)=>{if(taEl)taEl.value=v;},});});mask.querySelector('#mwm-sync-site')?.addEventListener('click',async()=>{await syncSiteMasksToLocal(false);
-mask.remove();if(state.maskLibrary.length)openMemoryWriteToMaskModal(moduleKey,plainItems,onCommitted);});mask.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>mask.remove();});confirmBtn?.addEventListener('click',async()=>{const target=state.maskLibrary.find((m)=>m.id===selEl?.value);const appendText=String(taEl?.value||'').replace(/\r\n/g,'\n').trim();
-if(!target||!appendText){showPortalToast('请选择有效面具且写入内容不能为空',2200,false);return;}
+if(confirmBtn)confirmBtn.disabled=!target;};enhanceSelectToSearchCombo(selEl,{placeholder:'搜索或选择目标面具...',emptyText:'无匹配面具',});updatePreviewForMask();selEl?.addEventListener('change',updatePreviewForMask);bindTaExpandBtn(mask.querySelector('#mwm-expand-preview'),()=>{openExpandedTextModal({title:`放大编辑 · 待写入面具内容（${modLabel}）`,initialValue:taEl?.value||'',onApply:(v)=>{if(taEl)taEl.value=v;},});
+});mask.querySelector('#mwm-sync-site')?.addEventListener('click',async()=>{await syncSiteMasksToLocal(false);mask.remove();if(state.maskLibrary.length)openMemoryWriteToMaskModal(moduleKey,plainItems,onCommitted);});mask.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>mask.remove();});confirmBtn?.addEventListener('click',async()=>{const target=state.maskLibrary.find((m)=>m.id===selEl?.value);
+const appendText=String(taEl?.value||'').replace(/\r\n/g,'\n').trim();if(!target||!appendText){showPortalToast('请选择有效面具且写入内容不能为空',2200,false);return;}
 confirmBtn.disabled=true;confirmBtn.textContent='写入并同步中...';try{const prevSyncedHash=target.lastSyncedHash||computeMaskPayloadHash(assembleMaskPayload(target));const isPlainTarget=isMaskPlainMode(target);if(isPlainTarget){target.userDesc=appendMemoryToPlainMaskDesc(target,appendText);}else{const curMem=String(target.memoryText||'').replace(/\r\n/g,'\n').trim();
 target.memoryText=curMem?`${curMem}\n${appendText}`:appendText;}
 target.updatedAt=Date.now();maskDataLoaded=true;await saveMaskDataNow();let siteMsg='已写入本地面具';let siteSynced=false;if(!target.sourceMaskId&&authToken){try{const siteMasks=await fetchAllSiteMasks();const matched=siteMasks.find((sm)=>computeMaskPayloadHash(sm)===prevSyncedHash);if(matched){target.sourceMaskId=matched.maskId;target.lastSyncedHash=prevSyncedHash;
@@ -10207,9 +10433,9 @@ const writtenRowMap=new WeakMap();const writtenIdMap=new Map();let freshAiRows=n
 nextDir=buildArchiveDirectives(snap,needFallbackList);}
 if(nextDir===lastSentDirective)return;lastSentDirective=nextDir;try{W.postMessage({type:BRIDGE_EVENT_TYPE,kind:'set-mem-archive-directive',directive:nextDir},'*');}catch(_){}}
 let currentState={hasMemory:false,cm:'',stm:[],ltm:[],pm:[],latestRecord:null,stmArchivedNow:false,ltmArchivedNow:false,signature:'',};const draft={cm:'',stm:'',ltm:'',pm:''};const manualDirty={cm:false,stm:false,ltm:false,pm:false};let blockEditorOpen=false;let blockSyncBusy=false;let archiveToolDraft='';let archiveToolReplaceBubble=true;let archiveToolRoleId='';
-const getCurrentChatRoleKey=()=>{const ctx=getCurrentChatContextForMasks();return String(ctx.roleId||'').trim();};const getCurrentChatRouteKey=()=>{try{const ctx=getCurrentChatContextForMasks();return`${ctx.roleId||''}|${ctx.sessionId||''}|${W.location.pathname||''}${W.location.search||''}`;}catch(_){return String(W.location.href||'');}};const isNativeMode=(roleId=getCurrentChatRoleKey())=>{const rid=String(roleId||'').trim();
-return Boolean(rid&&getMemoryConfig().roleModes?.[rid]==='native');};const isPmEnabled=()=>Boolean(getMemoryConfig().enablePm);const getLimits=()=>{const c=getMemoryConfig();return{stm:c.stmLimit||10,ltm:c.ltmLimit||10};};const withinUI=(node)=>{if(!node)return false;const el=node.nodeType===1?node:node.parentElement;return Boolean(el&&el.closest&&el.closest('#cmh-host, #cmh-pv-portal'));
-};const normalize=(text)=>String(text||'').replace(/\r\n/g,'\n').replace(/\s+/g,' ').trim();const unique=(items)=>{const seen=new Set();const out=[];for(const item of items||[]){const key=normalize(item);if(!key||seen.has(key))continue;seen.add(key);out.push(String(item).trim());}
+const getCurrentChatRoleKey=()=>{const ctx=getCurrentChatContextForMasks();return String(ctx.roleId||'').trim();};const getCurrentChatRouteKey=()=>{try{const ctx=getCurrentChatContextForMasks();return`${ctx.roleId||''}|${ctx.sessionId||''}|${W.location.pathname||''}${W.location.search||''}`;}catch(_){return String(W.location.href||'');}};const isNativeMode=(roleId=getCurrentChatRoleKey())=>isRoleNativeMemoryMode(roleId);
+const isPmEnabled=()=>Boolean(getMemoryConfig().enablePm);const getLimits=()=>{const c=getMemoryConfig();return{stm:c.stmLimit||10,ltm:c.ltmLimit||10};};const withinUI=(node)=>{if(!node)return false;const el=node.nodeType===1?node:node.parentElement;return Boolean(el&&el.closest&&el.closest('#cmh-host, #cmh-pv-portal'));};const normalize=(text)=>String(text||'').replace(/\r\n/g,'\n').replace(/\s+/g,' ').trim();
+const unique=(items)=>{const seen=new Set();const out=[];for(const item of items||[]){const key=normalize(item);if(!key||seen.has(key))continue;seen.add(key);out.push(String(item).trim());}
 return out;};const numberLines=(items)=>(items||[]).map((item,i)=>`[${i+1}] ${item}`).join('\n');const formatCmPlain=(items)=>(items||[]).map((item)=>String(item||'').trim()).filter(Boolean).join('\n');function setReactTextareaValueSync(ta,nextValue){if(!ta)return;const prevVal=ta.value;const descSetter=Object.getOwnPropertyDescriptor(W.HTMLTextAreaElement.prototype,'value')?.set;
 if(descSetter)descSetter.call(ta,nextValue);else ta.value=nextValue;try{const tracker=ta._valueTracker;if(tracker&&typeof tracker.setValue==='function')tracker.setValue(prevVal);}catch(_){}
 const ev=typeof W.InputEvent==='function'?new W.InputEvent('input',{bubbles:true,composed:true,inputType:'insertText',data:null}):new W.Event('input',{bubbles:true});ta.dispatchEvent(ev);ta.dispatchEvent(new W.Event('change',{bubbles:true}));}
@@ -10437,13 +10663,15 @@ if(res.reason==='unchanged'){return{ok:true,syncedSite:false,msg:turningOn?`「$
 if(res.reason==='error'){throw new Error(res.error||'同步平台面具失败');}
 return{ok:true,syncedSite:false,msg:turningOn?`已保存禁用「${savedVal}」（当前面具未在平台槽位，应用绑定时将自动写入）`:'已关闭禁用原卡记忆区（已记住上次标签，未占平台槽位）',};}
 async function switchChatMemoryMode(nextMode){const roleId=getCurrentChatRoleKey();if(!roleId){showPortalToast('未识别到当前对话角色 ID，请先进入角色聊天页',2200,false);return;}
-const cfg=getMemoryConfig();const prevMode=isNativeMode(roleId)?'native':'assistant';if(prevMode===nextMode)return;lastMemLazySyncSig='';if(nextMode==='native'){cfg.roleModes[roleId]='native';hideCmPop();clearMemoryFormattingInDOM();pushArchiveDirectiveToBridge(true);}else{delete cfg.roleModes[roleId];}
-await saveMemoryZoneConfig();if(nextMode==='native'){blockEditorOpen=false;archiveToolRoleId=roleId;setMemStatus('已切至「归档小工具」：粘贴需要归档的记忆，一键写入面具并替换气泡为 [记忆已归档]。','info');renderUI();const res=await syncCurrentChatMaskMemCmd(roleId,{lazy:false,silent:true,showRefreshToast:true,actionHint:'已切至「归档小工具」并撤出记忆与屏蔽指令',});if(!res.changed){showPortalToast('已切到「归档小工具」（已暂停本卡助手记忆区）',2200,false);
-}}else{blockEditorOpen=false;scanNow();renderUI();const res=await syncCurrentChatMaskMemCmd(roleId,{lazy:false,silent:true,showRefreshToast:true,actionHint:'已切回「助手记忆区」并恢复面具记忆指令',});if(res.reason==='overflow'&&res.mask){showPortalToast(`已切回「助手记忆区」，但面具指令区 ${res.tok}/1000 token 超限未写入`,3200,false);openMemOverflowAlertModal([{mask:res.mask,tok:res.tok,over:res.over}]);
-}else if(!res.changed){showPortalToast('已切回「助手记忆区」',2000,false);}}
+const cfg=getMemoryConfig();const prevMode=isNativeMode(roleId)?'native':'assistant';if(prevMode===nextMode)return;lastMemLazySyncSig='';const defMode=(cfg.defaultMode||'native')==='assistant'?'assistant':'native';if(nextMode===defMode){delete cfg.roleModes[roleId];}else{cfg.roleModes[roleId]=nextMode;}
+if(nextMode==='native'){hideCmPop();clearMemoryFormattingInDOM();pushArchiveDirectiveToBridge(true);}
+await saveMemoryZoneConfig();if(nextMode==='native'){blockEditorOpen=false;archiveToolRoleId=roleId;setMemStatus('已切至「归档工具」：粘贴需要归档的记忆，一键写入面具并替换气泡为 [记忆已归档]。','info');renderUI();const res=await syncCurrentChatMaskMemCmd(roleId,{lazy:false,silent:true,showRefreshToast:true,actionHint:'已切至「归档工具」并撤出记忆与屏蔽指令',});if(!res.changed){showPortalToast('已切到「归档工具」（不注入记忆指令）',2200,false);
+}}else{blockEditorOpen=false;setMemStatus('已切至「记忆区」：正在同步当前面具记忆指令…','info');scanNow();renderUI();const res=await syncCurrentChatMaskMemCmd(roleId,{lazy:false,silent:true,showRefreshToast:true,actionHint:'已切至「记忆区」并恢复面具记忆指令',});if(res.reason==='overflow'&&res.mask){setMemStatus(`已切至「记忆区」，但指令区 ${res.tok}/1000 token 超限未写入`,'error');showPortalToast(`已切至「记忆区」，但面具指令区 ${res.tok}/1000 token 超限未写入`,3200,false);
+openMemOverflowAlertModal([{mask:res.mask,tok:res.tok,over:res.over}]);}else if(res.changed){setMemStatus('已切至「记忆区」并同步面具记忆指令（刷新页面生效）。','success');}else{setMemStatus('已切至「记忆区」。','info');showPortalToast('已切至「记忆区」',2000,false);}
+renderUI();}
 if(uiReady&&(state.view==='masks'||state.view==='memory'))renderAll();}
 function renderUI(){const cfg=getMemoryConfig();const roleId=getCurrentChatRoleKey();const toolMode=isNativeMode(roleId);const pmOn=isPmEnabled();if(!toolMode&&!pmOn&&activeTab==='pm')activeTab='ltm';const snap=snapshot();const{stm:STM_LIMIT,ltm:LTM_LIMIT}=getLimits();const counts={cm:snap.cm.length,stm:snap.stm.length,ltm:snap.ltm.length,pm:snap.pm.length};const pendingArchive=!toolMode&&(counts.stm>=STM_LIMIT||(pmOn&&counts.ltm>=LTM_LIMIT));
-if(fabEl){fabEl.classList.toggle('has-pending',pendingArchive);fabEl.classList.toggle('is-busy',busy||blockSyncBusy);fabEl.title=toolMode?'归档小工具（已暂停助手记忆区）点击展开，按住可拖动':(pmOn?`助手记忆区（短期 ${counts.stm}/${STM_LIMIT} · 长期 ${counts.ltm}/${LTM_LIMIT} · 永久 ${counts.pm}条）点击展开，按住可拖动`:`助手记忆区（短期 ${counts.stm}/${STM_LIMIT} · 长期 ${counts.ltm}条）点击展开，按住可拖动`);}
+if(fabEl){fabEl.classList.toggle('has-pending',pendingArchive);fabEl.classList.toggle('is-busy',busy||blockSyncBusy);fabEl.title=toolMode?'归档工具（不注入记忆指令）点击展开，按住可拖动':(pmOn?`记忆区（短期 ${counts.stm}/${STM_LIMIT} · 长期 ${counts.ltm}/${LTM_LIMIT} · 永久 ${counts.pm}条）点击展开，按住可拖动`:`记忆区（短期 ${counts.stm}/${STM_LIMIT} · 长期 ${counts.ltm}条）点击展开，按住可拖动`);}
 if(popEl){const cEl=popEl.querySelector('[data-pop-counts]');if(cEl){cEl.textContent=pmOn?`短期 ${counts.stm}/${STM_LIMIT}${counts.stm>=STM_LIMIT?'(满)':''} · 长期 ${counts.ltm}/${LTM_LIMIT}${counts.ltm>=LTM_LIMIT?'(满)':''} · 永久 ${counts.pm}条`:`短期 ${counts.stm}/${STM_LIMIT}${counts.stm>=STM_LIMIT?'(满)':''} · 长期 ${counts.ltm}条`;}
 const stEl=popEl.querySelector('[data-pop-status]');if(stEl){stEl.textContent=lastStatusMsg;stEl.dataset.kind=lastStatusKind;}}
 if(panelEl){panelEl.querySelectorAll('[data-mem-mode]').forEach((b)=>{b.classList.toggle('active',b.dataset.memMode===(toolMode?'native':'assistant'));});const tabsWrap=panelEl.querySelector('[data-mem-tabs]');if(tabsWrap){tabsWrap.hidden=toolMode;tabsWrap.classList.toggle('cols-3',!toolMode&&!pmOn);tabsWrap.classList.toggle('cols-4',!toolMode&&pmOn);}
@@ -10467,7 +10695,7 @@ const stEl=panelEl.querySelector('[data-mem-status]');if(stEl){stEl.textContent=
 pushArchiveDirectiveToBridge(false);}
 function syncFromDOM(chat,forceResetDirty=false,precomputedRows=null){if(!chat)return;const routeKey=getCurrentChatRouteKey();const chatSwitched=activeChat!==chat||(activeRouteKey&&routeKey!==activeRouteKey);if(chatSwitched||!activeRouteKey){activeChat=chat;activeRouteKey=routeKey;initialRowsHydrated=false;lastChatSwitchAt=Date.now();lastChatActivityAt=0;lastCmShown='';
 pendingFallbackJob=null;seenUsers=new WeakSet();freshAiRows=new WeakSet();knownAiRows=new WeakSet();rowScanCache=new WeakMap();completedTurns.clear();hideCmPop();document.querySelectorAll(CONFIG.user).forEach((b)=>seenUsers.add(b));attachObserverToChat(chat);}
-const rowsNow=precomputedRows||getMessageRows(chat);if(isNativeMode()){hideCmPop();pushArchiveDirectiveToBridge(true);const curRid=getCurrentChatRoleKey();if(chatSwitched||archiveToolRoleId!==curRid){archiveToolRoleId=curRid;archiveToolDraft='';blockEditorOpen=false;setMemStatus('当前为「归档小工具」模式（已暂停助手记忆区）。','info');}
+const rowsNow=precomputedRows||getMessageRows(chat);if(isNativeMode()){hideCmPop();pushArchiveDirectiveToBridge(true);const curRid=getCurrentChatRoleKey();if(chatSwitched||archiveToolRoleId!==curRid){archiveToolRoleId=curRid;archiveToolDraft='';blockEditorOpen=false;setMemStatus('当前为「归档工具」模式（不注入记忆指令）。','info');}
 renderUI();if(!initialRowsHydrated&&rowsNow.length>0){document.querySelectorAll(CONFIG.user).forEach((b)=>seenUsers.add(b));initialRowsHydrated=true;}
 return;}
 if(!initialRowsHydrated&&rowsNow.length>0){document.querySelectorAll(CONFIG.user).forEach((b)=>seenUsers.add(b));initialRowsHydrated=true;}
@@ -10607,9 +10835,9 @@ if(!panelEl||!panelEl.isConnected){panelEl=document.createElement('div');panelEl
           <div class="cmh-mem-panel-head" data-mem-drag>
             <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
               <span class="cmh-mem-title-moon" aria-hidden="true">${ico('moonBadge')}</span>
-              <div class="cmh-mem-mode-seg" role="group" aria-label="记忆区模式切换">
-                <button type="button" class="cmh-mem-mode-btn active" data-mem-mode="assistant">助手记忆区</button>
-                <button type="button" class="cmh-mem-mode-btn" data-mem-mode="native">归档小工具</button>
+              <div class="cmh-mem-mode-seg" role="group" aria-label="归档工具与记忆区切换">
+                <button type="button" class="cmh-mem-mode-btn" data-mem-mode="native">归档工具</button>
+                <button type="button" class="cmh-mem-mode-btn active" data-mem-mode="assistant">记忆区</button>
               </div>
             </div>
             <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
@@ -10618,7 +10846,7 @@ if(!panelEl||!panelEl.isConnected){panelEl=document.createElement('div');panelEl
             </div>
           </div>
           <div class="cmh-mem-tool-tip" data-mem-tool-tip hidden>
-            已暂停本卡助手记忆区 · 直接从气泡复制需归档的记忆粘贴到下方，一键写入面具 Part 2 并将原气泡对应内容替换为 <b>[记忆已归档]</b>。
+            当前为「归档工具」模式（不注入记忆指令）· 直接复制需归档的记忆粘贴到下方，一键写入面具并将原气泡对应内容替换为 <b>[记忆已归档]</b>。
           </div>
           <div class="cmh-mem-tabs" data-mem-tabs role="tablist">
             <button type="button" class="cmh-mem-tab active" data-mem-tab="cm"><span>当前记忆</span><span data-tab-cnt>0条</span></button>
