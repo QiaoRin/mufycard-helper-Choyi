@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.7.5
+// @version      2.7.7
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -23,11 +23,10 @@
 // @noframes
 // ==/UserScript==
 // Author: Choyi (ee) | 禁止二传二改，仅限交流学习使用
-// CMH_UPDATE_META: {"level":"recommended","note":"推荐更新：修复一键签到与主号原地签到，保留记忆区错位修复"}
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV275';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV277';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];
 const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.7.5';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
+:'2.7.7';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';
 const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={
 back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
 book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -54,14 +53,16 @@ moonBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cm
 miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',
 miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',lock:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',};
 const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[
-{version:'2.7.5',date:'2026-12-11',added:[
-'主号支持原地直接签到，不再跳转主页刷新',],fixed:[
-'修复一键签到仅查余额未领猫粮的问题，已签小号顺带刷新余额',],},{version:'2.7.4',date:'2026-12-10',added:[
+{version:'2.7.7',date:'2026-12-11',added:[
+'通用指令改动弹窗支持仅看差异与字词高亮，可选另存新指令或覆盖到网页',],fixed:[
+'修复一键签到登录过期报错与差异弹窗显示问题，移除推荐更新浮窗',],},{version:'2.7.6',date:'2026-12-11',added:[
+'刷新同步检测到网页修改通用指令时，弹窗可选覆盖指令库或保持本地',],fixed:[
+'修复刷新同步时通用指令混入记忆区的问题',],},{version:'2.7.5',date:'2026-12-11',added:[
+'主号支持原地直接签到',],fixed:[
+'修复一键签到仅查余额未领猫粮的问题',],},{version:'2.7.4',date:'2026-12-10',added:[
 '面具支持「刷新同步」与 NEW 闪烁提示',],fixed:[
 '修复多轮对话记忆错位问题',],},{version:'2.7.3',date:'2026-12-10',added:[
-'优化面具导入匹配与分隔标签还原',],fixed:[],},{version:'2.7.2',date:'2026-12-10',added:[],fixed:[
-'修复重进对话记忆异常与扣费提醒',],},{version:'2.7.1',date:'2026-12-10',added:[
-'打招呼全模型与币种切换；共享面具与口粮归属',],fixed:[],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
+'优化面具导入匹配与分隔标签还原',],fixed:[],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -851,7 +852,7 @@ updateInstallUrl:'',updateCheckedAt:0,updateError:'',rolesAllRenderLimit:200,cha
 chatRoundBubbleEnabled:true,chatAttentionTipOpen:false,archiveScanning:false,archiveStopRequested:false,archiveFilterMode:'has',archiveSortMode:'archives-desc',archiveSearchQuery:'',archiveMap:new Map(),archiveExpandedIds:new Set(),archiveLoadingIds:new Set(),archiveHighlightMainId:'',archiveExportJob:null,roleStatsMap:new Map(),roleRemarkMap:new Map(),
 authorRemarkMap:new Map(),authorOrigNameMap:new Map(),roleOrigNameMap:new Map(),cloudKnownNames:{authors:{},characters:{},updatedAt:''},cloudNamesSyncing:false,roleGreetingMap:new Map(),previewHiddenMap:new Map(),roleStatsLoadingIds:new Set(),statsBatchScanning:false,statsBatchStopRequested:false,scrollDockVisible:false,scrollAutoClimbing:false,savedAccounts:[],
 currentAccountInfo:null,accountSwitching:false,accountCheckinRunning:false,accountCheckinStopRequested:false,accountRefreshingId:'',ledgerBusy:false,costAlertEnabled:true,maskDirectives:[],maskSharedLibrary:[],maskCustomSeps:[],maskLibrary:[],maskBindings:{},maskSiteCache:[],maskDirectivesOpen:false,maskSharedOpen:false,maskExpandedGroups:new Set(),maskSearchQuery:'',
-maskAutoRefreshAfterBind:false,maskAutoSwitchOnEnter:false,maskBusy:false,maskLastAutoKey:'',newMaskBadges:new Map(),memoryConfig:null,statusText:'准备就绪，请选择功能模块',statusTone:'info',savedAt:0,};let pauseResolvers=[];const waitIfPaused=async()=> {while(state.paused&& !state.stopRequested){await new Promise((r)=>pauseResolvers.push(r));}
+maskAutoRefreshAfterBind:false,maskAutoSwitchOnEnter:false,maskBusy:false,maskLastAutoKey:'',newMaskBadges:new Map(),newDirBadges:new Map(),memoryConfig:null,statusText:'准备就绪，请选择功能模块',statusTone:'info',savedAt:0,};let pauseResolvers=[];const waitIfPaused=async()=> {while(state.paused&& !state.stopRequested){await new Promise((r)=>pauseResolvers.push(r));}
 };function resumePausedWaiters(){const list=pauseResolvers.splice(0);list.forEach((fn)=>fn());}
 let newBadgeCleanupTimer=0;function markRolesAsNew(ids,durationMs=6500){const list=Array.isArray(ids)?ids.map(String).filter(Boolean):[];if(!list.length)return;const expireAt=Date.now()+durationMs;list.forEach((id)=>state.newRoleBadges.set(id,expireAt));clearTimeout(newBadgeCleanupTimer);newBadgeCleanupTimer=setTimeout(()=> {const now=Date.now();let changed=false;
 for(const[id,ts]of state.newRoleBadges.entries()){if(ts<=now){state.newRoleBadges.delete(id);changed=true;}
@@ -861,7 +862,12 @@ if(changed&&uiReady&& (state.view==='roles'||state.view==='chat'||state.view==='
 let newMaskBadgeCleanupTimer=0;function markMasksAsNew(ids,durationMs=6500){const list=Array.isArray(ids)?ids.map(String).filter(Boolean):[];if(!list.length)return;const expireAt=Date.now()+durationMs;list.forEach((id)=>state.newMaskBadges.set(id,expireAt));clearTimeout(newMaskBadgeCleanupTimer);newMaskBadgeCleanupTimer=setTimeout(()=> {const now=Date.now();let changed=false;
 for(const[id,ts]of state.newMaskBadges.entries()){if(ts<=now){state.newMaskBadges.delete(id);changed=true;}
 }
-if(changed&&uiReady&&state.view==='masks'){listEl?.querySelectorAll('.cmh-new-badge').forEach((el)=>el.remove());}
+if(changed&&uiReady&&state.view==='masks'){listEl?.querySelectorAll('.cmh-new-badge[data-mask-new]').forEach((el)=>el.remove());}
+},durationMs+200);}
+let newDirBadgeCleanupTimer=0;function markDirectivesAsNew(ids,durationMs=12000){const list=Array.isArray(ids)?ids.map(String).filter(Boolean):[];if(!list.length)return;const expireAt=Date.now()+durationMs;list.forEach((id)=>state.newDirBadges.set(id,expireAt));clearTimeout(newDirBadgeCleanupTimer);newDirBadgeCleanupTimer=setTimeout(()=> {const now=Date.now();
+let changed=false;for(const[id,ts]of state.newDirBadges.entries()){if(ts<=now){state.newDirBadges.delete(id);changed=true;}
+}
+if(changed&&uiReady&&state.view==='masks'){listEl?.querySelectorAll('.cmh-new-badge[data-dir-new]').forEach((el)=>el.remove());}
 },durationMs+200);}
 let saveTimer=0;function scheduleSaveCache(){if(saveTimer)return;saveTimer=setTimeout(()=> {saveTimer=0;void saveCacheNow();},1500);}
 async function saveCacheNow(){clearTimeout(saveTimer);saveTimer=0;state.savedAt=Date.now();await storeSet(storageKey('roles_v1'),{savedAt:state.savedAt,roles:state.roles,silentMessage:state.silentMessage,});const authorsObj=Object.fromEntries(state.authorCache.entries());await storeSet('cmh_author_cache_v1',authorsObj);
@@ -2312,27 +2318,20 @@ rawFetch(url,{method:'GET',cache:'no-store',credentials:'omit'})
 .then((res)=> {if(!res.ok)throw new Error(`HTTP ${res.status}`);return res.text();})
 .then(resolve)
 .catch((err)=>reject(err));});}
-const UPDATE_PORTAL_REMIND_KEY='cmh_rec_update_reminded_v1';const WHATSNEW_SEEN_KEY='cmh_whatsnew_seen_v1';const CURRENT_RELEASE_NOTICE={version:'2.7.5',level:'recommended',note:'已修复多账号一键签到（真正领取猫粮并顺带刷新已签小号余额）与主号原地直接签到',};function parseRemoteUpdateMeta(headerText){let level='';let note='';try{const m=String(headerText||'').match(/^\/\/\s*CMH_UPDATE_META\s*:\s*(\{[^\n]+\})/mi);
-if(m&&m[1]){const obj=JSON.parse(m[1]);if(obj&&typeof obj==='object'){level=String(obj.level||'').trim().toLowerCase();note=String(obj.note||'').trim().slice(0,120);}
+function parseRemoteUpdateMeta(headerText){let level='';let note='';try{const m=String(headerText||'').match(/^\/\/\s*CMH_UPDATE_META\s*:\s*(\{[^\n]+\})/mi);if(m&&m[1]){const obj=JSON.parse(m[1]);if(obj&&typeof obj==='object'){level=String(obj.level||'').trim().toLowerCase();note=String(obj.note||'').trim().slice(0,120);}
 }
 }catch(_){}
 return{level,note};}
-function maybeShowRecommendedUpdatePortalNotice(){if(!state.updateAvailable||state.updateLevel!=='recommended'|| !state.latestVersion)return;try{if(W.localStorage.getItem(UPDATE_PORTAL_REMIND_KEY)===state.latestVersion)return;W.localStorage.setItem(UPDATE_PORTAL_REMIND_KEY,state.latestVersion);}catch(_){}
-const desc=state.updateNote||'包含重要 Bug 修复，建议尽快更新';showPortalToast(`【推荐更新 v${state.latestVersion}】${desc}（打开小助手即可一键更新）`,6000,false);}
-function maybeShowCurrentReleaseBugfixNotice(){try{const prev=W.localStorage.getItem(WHATSNEW_SEEN_KEY)||'';if(prev===CURRENT_RELEASE_NOTICE.version)return;W.localStorage.setItem(WHATSNEW_SEEN_KEY,CURRENT_RELEASE_NOTICE.version);if(prev||state.roles.length>0||state.maskLibrary.length>0){
-showPortalToast(`已升级至 v${CURRENT_RELEASE_NOTICE.version}（Bug修复推荐版）：${CURRENT_RELEASE_NOTICE.note}`,6500,false);}
-}catch(_){}
-}
 async function checkForScriptUpdate(manual=false){if(state.updateChecking)return false;if(!manual){try{const cached=JSON.parse(W.localStorage.getItem(UPDATE_CHECK_KEY)||'null');if(cached&&cached.checkedAt&&Date.now()-Number(cached.checkedAt)<UPDATE_CHECK_INTERVAL_MS){state.latestVersion=String(cached.latestVersion||'');state.updateLevel=String(cached.updateLevel||'');
-state.updateNote=String(cached.updateNote||'');state.updateCheckedAt=Number(cached.checkedAt||0);state.updateInstallUrl=`${CLOUD_UPDATE_URL}?t=${cached.checkedAt}`;state.updateAvailable=compareSemver(state.latestVersion,SCRIPT_VERSION)>0;renderUpdateUI();if(state.updateAvailable)maybeShowRecommendedUpdatePortalNotice();return state.updateAvailable;}
+state.updateNote=String(cached.updateNote||'');state.updateCheckedAt=Number(cached.checkedAt||0);state.updateInstallUrl=`${CLOUD_UPDATE_URL}?t=${cached.checkedAt}`;state.updateAvailable=compareSemver(state.latestVersion,SCRIPT_VERSION)>0;renderUpdateUI();return state.updateAvailable;}
 }catch(_){}
 }
 state.updateChecking=true;state.updateError='';if(manual){state.updateDismissed=false;showToast('正在连接云端检查更新...','ok');}
 renderUpdateUI();try{const now=Date.now();const checkUrl=`${CLOUD_UPDATE_URL}?t=${now}`;const text=await fetchRemoteUpdateText(checkUrl);const header=text.slice(0,3500);const match=header.match(/^\/\/\s*@version\s+([^\s]+)\s*$/mi);const latest=match?String(match[1]).trim():'';if(!latest)throw new Error('云端文件未识别到 @version 版本号');const meta=parseRemoteUpdateMeta(header);
 state.latestVersion=latest;state.updateLevel=meta.level;state.updateNote=meta.note;state.updateCheckedAt=now;state.updateInstallUrl=checkUrl;state.updateAvailable=compareSemver(latest,SCRIPT_VERSION)>0;if(state.updateAvailable)state.updateDismissed=false;try{W.localStorage.setItem(UPDATE_CHECK_KEY,JSON.stringify({checkedAt:now,latestVersion:latest,updateLevel:meta.level,
 updateNote:meta.note,}));}catch(_){}
-if(state.updateAvailable){if(meta.level==='recommended'){showToast(`【推荐更新】发现修复版 v${latest}：${meta.note||'修复重要问题，建议尽快更新'}`,'warn');maybeShowRecommendedUpdatePortalNotice();}else{showToast(`发现新版本 v${latest}（当前 v${SCRIPT_VERSION}），可点击顶部横幅一键更新`,'ok');}
-}else if(manual){showToast(`当前已是最新版本 (v${SCRIPT_VERSION})`,'ok');}
+if(manual){if(state.updateAvailable){showToast(`发现新版本 v${latest}（当前 v${SCRIPT_VERSION}），可点击顶部横幅一键更新`,'ok');}else{showToast(`当前已是最新版本 (v${SCRIPT_VERSION})`,'ok');}
+}
 return state.updateAvailable;}catch(err){const msg=String(err?.message||err);state.updateError=msg;if(manual){showToast(`检查更新失败：${msg}`,'warn');}
 return false;}finally{state.updateChecking=false;renderUpdateUI();}
 }
@@ -2410,31 +2409,47 @@ async function rawAccountApiCall(path,{method='GET',body=null,token='',credentia
 if(body&&typeof body==='object'&&Object.prototype.hasOwnProperty.call(body,'password')&&targetUrl.pathname!=='/api/users/login'){throw new Error('已拦截密码发往非官方登录接口');}
 const headers={Accept:'application/json'};if(token)headers.Authorization=normalizeBearer(token)||`Bearer ${token}`;if(body!=null)headers['Content-Type']='application/json';const res=await rawFetch(targetUrl.href,{method,headers,credentials,cache:'no-store',body:body!=null?JSON.stringify(body):undefined,});const text=await res.text();let json=null;
 try{json=text?JSON.parse(text):null;}catch(_){}
-const isCfBlock=(res.status===403||res.status===503)&& !json&&/cloudflare|just a moment|cf-browser-verification/i.test(text);const headerTok=String(res.headers.get('authorization')||'').replace(/^Bearer\s+/i,'').trim();return{ok:res.ok,status:res.status,json,text,isCfBlock,headerTok};}
+const isCfBlock=(res.status===403||res.status===503)&& !json&&/cloudflare|just a moment|cf-browser-verification/i.test(text);const headerTok=String(
+res.headers.get('authorization')||
+res.headers.get('x-access-token')||
+res.headers.get('x-auth-token')||
+res.headers.get('x-token')||''
+).replace(/^Bearer\s+/i,'').trim();return{ok:res.ok,status:res.status,json,text,isCfBlock,headerTok};}
 function isAuthExpiredResponse(resObj){if(!resObj)return false;if(resObj.isCfBlock||resObj.status===401||resObj.status===403)return true;const codeNum=Number(resObj.json?.code);if(codeNum===401||codeNum===403||codeNum===40100||codeNum===40101)return true;const msg=String(resObj.json?.reason||resObj.json?.message||resObj.json?.error||'').trim();
 if(/expired|log\s*in\s*again|unauthorized|not\s*logged|invalid\s*token|token.*expired|登录.*(?:过期|失效)|重新登录|请先登录|未登录/i.test(msg)){return true;}
 return false;}
-function extractTokenFromAuthResponse(resObj){const j=resObj?.json|| {};if(typeof j?.data==='string'&&/^[\w-]+\.[\w-]+\.[\w-]+$/.test(j.data.trim())){return j.data.trim();}
+function extractTokenFromAuthResponse(resObj){const j=resObj?.json|| {};const jwtRe=/^[\w-]+\.[\w-]+\.[\w-]+$/;const cleanTok=(v)=>String(v||'').trim().replace(/^Bearer\s+/i,'').trim();if(typeof j?.data==='string'&&jwtRe.test(cleanTok(j.data))){return cleanTok(j.data);}
 const d=(j?.data?.data&&typeof j.data.data==='object')
 ?j.data.data
-:((j?.data&&typeof j.data==='object')?j.data:(j&&typeof j==='object'?j:{}));const cand=String(
-d?.accessToken||d?.access_token||d?.token||d?.jwt||d?.authToken||d?.bearerToken||
+:((j?.data&&typeof j.data==='object')?j.data:(j&&typeof j==='object'?j:{}));const directCand=cleanTok(
+d?.accessToken||d?.access_token||d?.token||d?.jwt||d?.jwtToken||d?.authToken||d?.bearerToken||
 j?.accessToken||j?.access_token||j?.token||
 resObj?.headerTok||''
-).trim();return cand.replace(/^Bearer\s+/i,'');}
-async function requestSessionRefreshToken(existingTok='',credentials='include'){try{const refRes=await rawAccountApiCall('/api/users/refresh',{method:'POST',body:{},token:existingTok,credentials,});if(refRes.ok&& (refRes.json?.code==null||Number(refRes.json.code)===200)){const t=extractTokenFromAuthResponse(refRes);if(t)return t;}
+);if(directCand)return directCand;const visited=new Set();const deepScan=(obj,depth=0)=> {if(!obj||typeof obj!=='object'||depth>4||visited.has(obj))return'';visited.add(obj);if(Array.isArray(obj)){for(const item of obj){const hit=deepScan(item,depth+1);if(hit)return hit;}
+return'';}
+for(const[k,v]of Object.entries(obj)){if(/refresh/i.test(k))continue;if(typeof v==='string'){const c=cleanTok(v);if(c.startsWith('eyJ')&&jwtRe.test(c))return c;}
+}
+for(const[k,v]of Object.entries(obj)){if(/refresh/i.test(k))continue;if(v&&typeof v==='object'){const hit=deepScan(v,depth+1);if(hit)return hit;}
+}
+return'';};return deepScan(j,0);}
+async function requestSessionRefreshToken(existingTok='',credentials='include'){const attempts=existingTok?[existingTok,'']:[''];for(const tk of attempts){try{const refRes=await rawAccountApiCall('/api/users/refresh',{method:'POST',body:{},token:tk,credentials,});if(refRes.ok&& (refRes.json?.code==null||Number(refRes.json.code)===200)){
+const t=extractTokenFromAuthResponse(refRes);if(t)return t;}
 }catch(_){}
+}
 return'';}
 async function currentAccountApiCall(path,{method='GET',body=null}={}){scanStoredAuth();const initialTok=authToken;let res=await rawAccountApiCall(path,{method,body,token:initialTok,credentials:'include'});if(!isAuthExpiredResponse(res))return res;if(initialTok){rejectedTokens.add(initialTok);if(authToken===initialTok)authToken='';
 const cookieRes=await rawAccountApiCall(path,{method,body,token:'',credentials:'include'});if(!isAuthExpiredResponse(cookieRes))return cookieRes;res=cookieRes;}
 await sleep(450);scanStoredAuth();if(authToken&&authToken!==initialTok){const retryWithNew=await rawAccountApiCall(path,{method,body,token:authToken,credentials:'include'});if(!isAuthExpiredResponse(retryWithNew))return retryWithNew;res=retryWithNew;}
 return res;}
-async function performOfficialCheckIn({useCurrent=false,token='',credentials='omit'}={}){const res=useCurrent
+async function performOfficialCheckIn({useCurrent=false,token='',credentials='omit'}={}){let res=useCurrent
 ?await currentAccountApiCall('/api/users/checkin',{method:'POST',body:{}})
-:await rawAccountApiCall('/api/users/checkin',{method:'POST',body:{},token,credentials});if(!useCurrent&&credentials==='omit'&& (res.isCfBlock||res.status===403||isAuthExpiredResponse(res))){return{ok:false,needCookieFallback:true,checkedNow:false,alreadyChecked:false,reward:0,reason:res.json?.reason||res.json?.message||`HTTP ${res.status}`,};}
-if(res.ok&& (res.json?.code==null||Number(res.json.code)===200)){const rawAmt=res.json?.data?.freeGemAmount??res.json?.data?.amount??res.json?.freeGemAmount??0;const reward=Number(rawAmt)||0;return{ok:true,checkedNow:true,alreadyChecked:false,reward,reason:''};}
-const reason=String(res.json?.reason||res.json?.message||`HTTP ${res.status}`).trim();if(/already|已签|重复签到|checked\s*in/i.test(reason)){return{ok:true,checkedNow:false,alreadyChecked:true,reward:0,reason:''};}
-return{ok:false,checkedNow:false,alreadyChecked:false,reward:0,reason};}
+:await rawAccountApiCall('/api/users/checkin',{method:'POST',body:{},token,credentials});if(useCurrent&&isAuthExpiredResponse(res)){const freshTok=await requestSessionRefreshToken('','include');if(freshTok){writeTokenToSiteStorage(freshTok);rejectedTokens.delete(normalizeBearer(freshTok));adoptToken(freshTok);res=await rawAccountApiCall('/api/users/checkin',{method:'POST',
+body:{},token:freshTok,credentials:'include',});}
+}
+const authExpired=isAuthExpiredResponse(res);const respCode=res.json?.code??'';if(!useCurrent&&credentials==='omit'&& (res.isCfBlock||res.status===403||authExpired)){return{ok:false,needCookieFallback:true,isAuthExpired:true,status:res.status,code:respCode,checkedNow:false,alreadyChecked:false,reward:0,reason:res.json?.reason||res.json?.message||`HTTP ${res.status}`,};}
+if(res.ok&& (res.json?.code==null||Number(res.json.code)===200)){const rawAmt=res.json?.data?.freeGemAmount??res.json?.data?.amount??res.json?.freeGemAmount??0;const reward=Number(rawAmt)||0;return{ok:true,isAuthExpired:false,status:res.status,code:respCode,checkedNow:true,alreadyChecked:false,reward,reason:'',};}
+const reason=String(res.json?.reason||res.json?.message||`HTTP ${res.status}`).trim();if(/already|已签|重复签到|checked\s*in/i.test(reason)){return{ok:true,isAuthExpired:false,status:res.status,code:respCode,checkedNow:false,alreadyChecked:true,reward:0,reason:'',};}
+return{ok:false,isAuthExpired:authExpired,status:res.status,code:respCode,checkedNow:false,alreadyChecked:false,reward:0,reason,};}
 async function syncCurrentAccountSnapshot(silent=true,options={}){const autoCheckIn=Boolean(options&&options.autoCheckIn);scanStoredAuth();try{const fetchCurrentAndHistory=async()=> {const curRes=await currentAccountApiCall('/api/users/current',{method:'GET'});if(!curRes.ok||Number(curRes.json?.code)!==200|| !curRes.json?.data?.userId){
 return{ok:false,reason:curRes.json?.reason||curRes.json?.message||`HTTP ${curRes.status}`};}
 const userObj=curRes.json.data;if(userObj.accessToken){rejectedTokens.delete(normalizeBearer(userObj.accessToken));adoptToken(userObj.accessToken);}
@@ -2452,7 +2467,7 @@ userId:String(userObj.userId),scope:nextScope,maskedEmail:String(userObj.email||
 basicVipDays:Number(userObj.basicVipDays||0)||0,middleVipDays:Number(userObj.middleVipDays||0)||0,advancedVipDays:Number(userObj.advancedVipDays||0)||0,vipLabel:extractVipLabelFromUser(userObj),needCheckIn:typeof userObj.needCheckIn==='boolean'?userObj.needCheckIn:null,lastCheckInDate:(checkedNow||checkInHit||userObj.needCheckIn===false)?today:'',
 lastCheckInReward:resolvedReward,lastCheckInAt:checkInHit?String(checkInHit.createdAt||''):(prevSameToday?String(prevSnap.lastCheckInAt||''):''),updatedAt:Date.now(),checkedNow,claimedReward,checkInErr,};state.currentAccountInfo=snapshot;const matched=findMatchedSavedAccount(snapshot);if(matched){applySnapshotToSavedAccount(matched,userObj,checkInHit);
 if(checkedNow&&claimedReward>0){matched.lastCheckInDate=today;matched.lastCheckInReward=Math.max(Number(matched.lastCheckInReward||0),claimedReward);matched.needCheckIn=false;}
-matched.lastUsedAt=Date.now();await saveAccountVault();}
+if(checkInErr)matched.lastErr=`签到未通过：${checkInErr}`;matched.lastUsedAt=Date.now();await saveAccountVault();}
 if(uiReady&& (state.view==='home'||state.view==='accounts'))renderAll();return snapshot;}catch(err){if(!silent)showToast(`刷新当前账号失败：${err?.message||err}`,'err');return null;}
 }
 async function probeSingleAccountSilentOmit(acc,pwd){const loginRes=await rawAccountApiCall('/api/users/login',{method:'POST',body:{email:acc.email,password:pwd},credentials:'omit',});if(loginRes.isCfBlock)return{needCookieFallback:true,reason:'需要浏览器验证 Cookie'};if(!loginRes.ok|| (loginRes.json?.code!=null&&Number(loginRes.json.code)!==200)){
@@ -2475,16 +2490,29 @@ addDiagLog('warn',`账号「${acc.note}」登录未通过`,`status=${loginRes.st
 let tok=extractTokenFromAuthResponse(loginRes);let refreshedOnce=false;if(!tok){await sleep(160);tok=await requestSessionRefreshToken('','include');refreshedOnce=true;}
 const fetchInfo=async()=> {let curRes=await rawAccountApiCall('/api/users/current',{method:'GET',token:tok,credentials:'include',});if(isAuthExpiredResponse(curRes)&& !refreshedOnce){refreshedOnce=true;await sleep(220);const newTok=await requestSessionRefreshToken(tok,'include');if(newTok)tok=newTok;curRes=await rawAccountApiCall('/api/users/current',{method:'GET',token:tok,
 credentials:'include',});}
-if(isAuthExpiredResponse(curRes)&&tok){const cookieOnlyRes=await rawAccountApiCall('/api/users/current',{method:'GET',token:'',credentials:'include',});if(cookieOnlyRes.ok&&Number(cookieOnlyRes.json?.code)===200&&cookieOnlyRes.json?.data){curRes=cookieOnlyRes;tok=cookieOnlyRes.json.data.accessToken||cookieOnlyRes.json.data.token||tok;}
+if(isAuthExpiredResponse(curRes)&&tok){const cookieOnlyRes=await rawAccountApiCall('/api/users/current',{method:'GET',token:'',credentials:'include',});if(cookieOnlyRes.ok&&Number(cookieOnlyRes.json?.code)===200&&cookieOnlyRes.json?.data){curRes=cookieOnlyRes;tok=extractTokenFromAuthResponse(cookieOnlyRes)||'';}
 }
 if(!curRes.ok||Number(curRes.json?.code)!==200|| !curRes.json?.data){const reason=curRes.json?.reason||curRes.json?.message||`HTTP ${curRes.status}`;addDiagLog('warn',`账号「${acc.note}」读取余额失败`,`status=${curRes.status}, code=${curRes.json?.code??''}, hasTok=${Boolean(tok)}`);return{ok:false,reason};}
-const latestTok=curRes.json.data.accessToken||curRes.json.data.token||tok;tok=latestTok;let checkInHit=null;try{const hRes=await rawAccountApiCall('/api/transactions/history',{method:'POST',body:{pageNum:1,pageSize:10},token:latestTok,credentials:'include',});if(hRes.ok&&Number(hRes.json?.code)===200){checkInHit=parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));}
+const latestTok=extractTokenFromAuthResponse(curRes)||tok;tok=latestTok;let checkInHit=null;try{const hRes=await rawAccountApiCall('/api/transactions/history',{method:'POST',body:{pageNum:1,pageSize:10},token:latestTok,credentials:'include',});if(hRes.ok&&Number(hRes.json?.code)===200){checkInHit=parseCheckInFromHistoryRows(extractRowsFromPayload(hRes.json));}
 }catch(_){}
-return{ok:true,userObj:curRes.json.data,checkInHit,token:latestTok};};let info=await fetchInfo();if(!info.ok)return info;let checkedNow=false;let claimedReward=0;let checkInErr='';const today=getCheckInDateKey();if(doCheckIn&&info.userObj.needCheckIn===true&& !info.checkInHit){let ck=await performOfficialCheckIn({token:info.token,credentials:'include'});if(!ck.ok&&info.token){
-ck=await performOfficialCheckIn({token:'',credentials:'include'});}
+return{ok:true,userObj:curRes.json.data,checkInHit,token:latestTok};};let info=await fetchInfo();if(!info.ok)return info;let checkedNow=false;let claimedReward=0;let checkInErr='';const today=getCheckInDateKey();if(doCheckIn&&info.userObj.needCheckIn===true&& !info.checkInHit){let ckTok=info.token||tok||'';if(!ckTok){
+const mintedTok=await requestSessionRefreshToken('','include');if(mintedTok){ckTok=mintedTok;tok=mintedTok;info.token=mintedTok;}
+}
+let ck=await performOfficialCheckIn({token:ckTok,credentials:'include'});if(!ck.ok&&ck.isAuthExpired){const freshTok=await requestSessionRefreshToken(ckTok,'include');if(freshTok&&freshTok!==ckTok){ckTok=freshTok;tok=freshTok;info.token=freshTok;const retryCk=await performOfficialCheckIn({token:freshTok,credentials:'include'});if(retryCk.ok|| !retryCk.isAuthExpired)ck=retryCk;
+else ck=retryCk;}
+}
+if(!ck.ok&&ck.isAuthExpired&&ckTok){const cookieCk=await performOfficialCheckIn({token:'',credentials:'include'});if(cookieCk.ok)ck=cookieCk;}
+if(!ck.ok&&ck.isAuthExpired){try{await sleep(260);const reLogin=await rawAccountApiCall('/api/users/login',{method:'POST',body:{email:acc.email,password:pwd},credentials:'include',});if(reLogin.ok&& (reLogin.json?.code==null||Number(reLogin.json.code)===200)){let reTok=extractTokenFromAuthResponse(reLogin);if(!reTok){await sleep(160);
+reTok=await requestSessionRefreshToken('','include');}
+if(reTok){ckTok=reTok;tok=reTok;info.token=reTok;}
+const reCk=await performOfficialCheckIn({token:ckTok,credentials:'include'});if(reCk.ok|| !reCk.isAuthExpired)ck=reCk;}
+}catch(_){}
+}
 if(ck.ok&&ck.checkedNow){checkedNow=true;claimedReward=Number(ck.reward||0)||0;await sleep(320);const retry=await fetchInfo();if(retry.ok)info=retry;info.userObj.needCheckIn=false;if(!info.checkInHit){info.checkInHit={date:today,amount:claimedReward,createdAt:formatDateTimeShort(Date.now()),description:'每日签到',};}else if(claimedReward>0&&Number(info.checkInHit.amount||0)<=0){
 info.checkInHit.amount=claimedReward;}
-}else if(ck.alreadyChecked){info.userObj.needCheckIn=false;}else{checkInErr=ck.reason||'签到接口未返回成功';addDiagLog('warn',`账号「${acc.note}」会话签到失败`,checkInErr);}
+}else if(ck.alreadyChecked){info.userObj.needCheckIn=false;}else{checkInErr=ck.reason||'签到接口未返回成功';addDiagLog(
+'warn',`账号「${acc.note}」会话签到失败`,`${checkInErr} | status=${ck.status??''} code=${ck.code??''} hasTok=${Boolean(ckTok)}`
+);}
 }
 applySnapshotToSavedAccount(acc,info.userObj,info.checkInHit);if(checkedNow&&claimedReward>0){acc.lastCheckInDate=today;acc.lastCheckInReward=Math.max(Number(acc.lastCheckInReward||0),claimedReward);acc.needCheckIn=false;}
 if(checkInErr)acc.lastErr=`签到未通过：${checkInErr}`;return{ok:true,token:info.token,checkedNow,alreadyChecked:!checkedNow&&acc.lastCheckInDate===today,reward:checkedNow?claimedReward:(acc.lastCheckInReward||0),totalGem:acc.totalGem,checkInErr,};}
@@ -2965,36 +2993,188 @@ favorite:String(payload.favorite||''),command:String(payload.command||''),});}
 async function deleteSiteMaskApi(maskId){const numId=Number(maskId);const idVal=Number.isSafeInteger(numId)&&/^\d+$/.test(String(maskId))?numId:String(maskId);await maskApiPost('/api/masks/delete',{maskId:idVal});}
 async function bindCharacterMaskApi(characterId,maskId){const numId=Number(maskId);const idVal=Number.isSafeInteger(numId)&&/^\d+$/.test(String(maskId))?numId:String(maskId);await maskApiPost('/api/characters/mask',{characterId:String(characterId),maskId:idVal,});}
 async function bindSessionMaskApi(sessionId,maskId){if(!sessionId|| !maskId)return;const numId=Number(maskId);const idVal=Number.isSafeInteger(numId)&&/^\d+$/.test(String(maskId))?numId:String(maskId);await maskApiPost('/api/sessions/mask',{sessionId:String(sessionId),maskId:idVal,});}
+function normalizeDirectiveLineLoose(line){return String(line||'')
+.replace(/[\u200B-\u200D\uFEFF]/g,'')
+.replace(/[\u3000\u00A0]/g,' ')
+.replace(/[ \t]+/g,' ')
+.trim();}
 function normalizeDirectiveCompareBlock(text){return String(text||'')
 .replace(/\r\n/g,'\n')
 .split('\n')
-.map((l)=>l.trim())
+.map(normalizeDirectiveLineLoose)
 .filter(Boolean)
 .join('\n');}
+function normalizeDirectiveIgnoreBreaks(text){return String(text||'')
+.replace(/[\u200B-\u200D\uFEFF\u3000\u00A0\s]+/g,'');}
 function isDirectiveContentAlreadyInBody(bodyText,dirContent){const nb=normalizeDirectiveCompareBlock(bodyText);const nd=normalizeDirectiveCompareBlock(dirContent);if(!nd||nd.length<8)return false;return nb.includes(nd);}
-function trySplitSiteDescriptionWithDirectives(fullDesc){const raw=String(fullDesc||'').replace(/\r\n/g,'\n').trim();let bodyText=raw;let directiveId='';let sepMode='newline';if(raw&&state.maskDirectives.length){const rawLines=raw.split('\n');const nonEmptyIdxMap=[];for(let i=0;i<rawLines.length;i++ ){const t=rawLines[i].trim();if(t)nonEmptyIdxMap.push({idx:i,text:t});}
-for(const d of state.maskDirectives){const dt=String(d.content||'').replace(/\r\n/g,'\n').trim();if(!dt||dt.length<8)continue;if(raw===dt){bodyText='';directiveId=d.id;sepMode='newline';break;}
-if(raw.endsWith(dt)){const prefix=raw.slice(0,raw.length-dt.length);if(/\n\s*----\s*\n\s*$/.test(prefix)){bodyText=prefix.replace(/\n\s*----\s*\n\s*$/,'').trim();directiveId=d.id;sepMode='dash';break;}
-if(/\n\s*$/.test(prefix)){bodyText=prefix.trim();directiveId=d.id;sepMode='newline';break;}
+function computeDirectiveDiceSimilarity(aText,bText){const a=normalizeDirectiveCompareBlock(aText).replace(/\s+/g,'');const b=normalizeDirectiveCompareBlock(bText).replace(/\s+/g,'');if(!a|| !b)return 0;if(a===b)return 1;if(a.length<4||b.length<4)return a===b?1:0;const grams=new Map();const lenA=a.length-2;const lenB=b.length-2;for(let i=0;i<lenA;i++ ){const g=a.slice(i,i+3);
+grams.set(g,(grams.get(g)||0)+1);}
+let inter=0;for(let i=0;i<lenB;i++ ){const g=b.slice(i,i+3);const c=grams.get(g)||0;if(c>0){inter++ ;grams.set(g,c-1);}
 }
-const dtNonEmpty=dt.split('\n').map((l)=>l.trim()).filter(Boolean);if(dtNonEmpty.length>0&&nonEmptyIdxMap.length>=dtNonEmpty.length){const tailSlice=nonEmptyIdxMap.slice(nonEmptyIdxMap.length-dtNonEmpty.length);const allMatch=tailSlice.every((item,k)=>item.text===dtNonEmpty[k]);if(allMatch){const cutLineIdx=tailSlice[0].idx;const prefix=rawLines.slice(0,cutLineIdx).join('\n');
-if(/(?:^|\n)\s*----\s*\n?\s*$/.test(prefix)){bodyText=prefix.replace(/(?:^|\n)\s*----\s*\n?\s*$/,'').trim();sepMode='dash';}else{bodyText=prefix.trim();sepMode='newline';}
-directiveId=d.id;break;}
+return(2*inter)/(lenA+lenB);}
+function trySplitSiteDescriptionWithDirectives(fullDesc,existingMask=null){const raw=String(fullDesc||'').replace(/\r\n/g,'\n').trim();let bodyText=raw;let directiveId='';let sepMode='newline';let directiveModified=false;let webDirectiveText='';let localDirectiveName='';const preferredDirId=String(existingMask?.directiveId||'').trim();
+const preferredCustomTag=getCustomMaskSepTag(normalizeMaskSepMode(existingMask?.sepMode));const orderedDirectives=[];if(preferredDirId){const pref=state.maskDirectives.find((d)=>d.id===preferredDirId);if(pref)orderedDirectives.push({dir:pref,isPreferred:true});}
+state.maskDirectives
+.filter((d)=>d&&d.id!==preferredDirId)
+.sort((a,b)=>String(b.content||'').length-String(a.content||'').length)
+.forEach((d)=>orderedDirectives.push({dir:d,isPreferred:false}));const rawLines=raw?raw.split('\n'):[];const nonEmptyIdxMap=[];for(let i=0;i<rawLines.length;i++ ){const t=normalizeDirectiveLineLoose(rawLines[i]);if(t)nonEmptyIdxMap.push({idx:i,text:t});}
+const extractPrefixAndSep=(prefixStr)=> {const p=String(prefixStr||'');if(/(?:^|\n)\s*----\s*\n?\s*$/.test(p)){return{body:p.replace(/(?:^|\n)\s*----\s*\n?\s*$/,'').trim(),sep:'dash'};}
+return{body:p.trim(),sep:'newline'};};if(raw&&orderedDirectives.length){for(const{dir:d}of orderedDirectives){const dt=String(d.content||'').replace(/\r\n/g,'\n').trim();if(!dt||dt.length<8)continue;if(raw===dt||normalizeDirectiveCompareBlock(raw)===normalizeDirectiveCompareBlock(dt)){bodyText='';directiveId=d.id;sepMode='newline';localDirectiveName=d.name||'';break;}
+if(raw.endsWith(dt)){const prefix=raw.slice(0,raw.length-dt.length);if(/\n\s*----\s*\n\s*$/.test(prefix)){bodyText=prefix.replace(/\n\s*----\s*\n\s*$/,'').trim();directiveId=d.id;sepMode='dash';localDirectiveName=d.name||'';break;}
+if(/\n\s*$/.test(prefix)){bodyText=prefix.trim();directiveId=d.id;sepMode='newline';localDirectiveName=d.name||'';break;}
+}
+const dtNonEmpty=dt.split('\n').map(normalizeDirectiveLineLoose).filter(Boolean);if(dtNonEmpty.length>0&&nonEmptyIdxMap.length>=dtNonEmpty.length){const tailSlice=nonEmptyIdxMap.slice(nonEmptyIdxMap.length-dtNonEmpty.length);const allMatch=tailSlice.every((item,k)=>item.text===dtNonEmpty[k]);if(allMatch){const cutLineIdx=tailSlice[0].idx;
+const res=extractPrefixAndSep(rawLines.slice(0,cutLineIdx).join('\n'));bodyText=res.body;sepMode=res.sep;directiveId=d.id;localDirectiveName=d.name||'';break;}
 }
 }
 }
-if(sepMode==='newline'&&bodyText&&Array.isArray(state.maskCustomSeps)&&state.maskCustomSeps.length){const sortedTags=[...state.maskCustomSeps].map((t)=>String(t||'').trim()).filter(Boolean).sort((a,b)=>b.length-a.length);for(const tag of sortedTags){if(bodyText===tag){bodyText='';sepMode=`custom:${tag}`;break;}
+if(!directiveId&&raw&&orderedDirectives.length){const candidateTags=[];const seenTagSet=new Set();const pushTag=(t)=> {const s=String(t||'').trim();if(s&& !seenTagSet.has(s)){seenTagSet.add(s);candidateTags.push(s);}
+};if(preferredCustomTag)pushTag(preferredCustomTag);(Array.isArray(state.maskCustomSeps)?state.maskCustomSeps:[])
+.map((t)=>String(t||'').trim())
+.filter(Boolean)
+.sort((a,b)=>b.length-a.length)
+.forEach(pushTag);for(const tag of candidateTags){let tagLineIdx=-1;for(let i=rawLines.length-1;i>=0;i-- ){if(rawLines[i].trim()===tag){tagLineIdx=i;break;}
+}
+if(tagLineIdx<0)continue;const afterTagText=rawLines.slice(tagLineIdx+1).join('\n').trim();if(!afterTagText||afterTagText.length<8)continue;let bestHit=null;for(const{dir:d,isPreferred}of orderedDirectives){const dt=String(d.content||'').replace(/\r\n/g,'\n').trim();if(!dt||dt.length<8)continue;const normAfter=normalizeDirectiveCompareBlock(afterTagText);
+const normDt=normalizeDirectiveCompareBlock(dt);if(normAfter===normDt){bestHit={dir:d,sim:1,modified:false};break;}
+const sim=computeDirectiveDiceSimilarity(afterTagText,dt);const afterFirst=normAfter.split('\n')[0]||'';const dtFirst=normDt.split('\n')[0]||'';const sameHead=Boolean(afterFirst&&dtFirst&&afterFirst===dtFirst);const minSim=isPreferred?(sameHead?0.28:0.38):(sameHead?0.38:0.52);if(sim>=minSim&& (!bestHit||sim>bestHit.sim)){bestHit={dir:d,sim,modified:true};}
+}
+if(bestHit){bodyText=rawLines.slice(0,tagLineIdx).join('\n').trim();sepMode=`custom:${tag}`;directiveId=bestHit.dir.id;localDirectiveName=bestHit.dir.name||'';directiveModified=bestHit.modified;if(bestHit.modified)webDirectiveText=afterTagText;break;}
+}
+}
+if(!directiveId&&raw&&orderedDirectives.length){let bestFuzzy=null;for(const{dir:d,isPreferred}of orderedDirectives){const dt=String(d.content||'').replace(/\r\n/g,'\n').trim();if(!dt||dt.length<8)continue;const dtNonEmpty=dt.split('\n').map(normalizeDirectiveLineLoose).filter(Boolean);if(!dtNonEmpty.length)continue;const head0=dtNonEmpty[0];
+const head1=dtNonEmpty.length>=2?dtNonEmpty[1]:'';const minSearchPos=Math.max(0,nonEmptyIdxMap.length-Math.max(dtNonEmpty.length*2+16,48));const candidateStartIdxs=[];for(let k=nonEmptyIdxMap.length-1;k>=minSearchPos;k-- ){if(nonEmptyIdxMap[k].text===head0){candidateStartIdxs.push(nonEmptyIdxMap[k].idx);}else if(head1&&nonEmptyIdxMap[k].text===head1&&k>0&&k>=minSearchPos+1){
+candidateStartIdxs.push(nonEmptyIdxMap[k-1].idx);}
+}
+for(const startLineIdx of candidateStartIdxs){const tailCandidate=rawLines.slice(startLineIdx).join('\n').trim();if(tailCandidate.length<Math.max(8,dt.length*0.35)||tailCandidate.length>Math.max(dt.length*2.5,dt.length+600)){continue;}
+const sim=computeDirectiveDiceSimilarity(tailCandidate,dt);const minSim=isPreferred?0.42:0.56;if(sim>=minSim&& (!bestFuzzy||sim>bestFuzzy.sim)){bestFuzzy={dir:d,startLineIdx,tailCandidate,sim,modified:normalizeDirectiveCompareBlock(tailCandidate)!==normalizeDirectiveCompareBlock(dt),};}
+}
+}
+if(bestFuzzy){const res=extractPrefixAndSep(rawLines.slice(0,bestFuzzy.startLineIdx).join('\n'));bodyText=res.body;sepMode=res.sep;directiveId=bestFuzzy.dir.id;localDirectiveName=bestFuzzy.dir.name||'';directiveModified=bestFuzzy.modified;if(bestFuzzy.modified)webDirectiveText=bestFuzzy.tailCandidate;}
+}
+if(sepMode==='newline'&&bodyText){const tagPool=[];const seenT=new Set();if(preferredCustomTag){seenT.add(preferredCustomTag);tagPool.push(preferredCustomTag);}
+(Array.isArray(state.maskCustomSeps)?state.maskCustomSeps:[])
+.map((t)=>String(t||'').trim())
+.filter(Boolean)
+.sort((a,b)=>b.length-a.length)
+.forEach((t)=> {if(!seenT.has(t)){seenT.add(t);tagPool.push(t);}});for(const tag of tagPool){if(bodyText===tag){bodyText='';sepMode=`custom:${tag}`;break;}
 if(bodyText.endsWith('\n'+tag)){bodyText=bodyText.slice(0,bodyText.length-tag.length-1).trim();sepMode=`custom:${tag}`;break;}
 }
 }
-const memoryEndTag='';let userDesc=bodyText;let memoryHeader=DEFAULT_MASK_MEMORY_HEADER;let memoryText='';const knownHeaders=new Set([DEFAULT_MASK_MEMORY_HEADER,LEGACY_MASK_MEMORY_HEADER]);for(const m of state.maskLibrary){const h=String(m?.memoryHeader||'').replace(/\r\n/g,'\n').trim();if(h&&h.length>=4)knownHeaders.add(h);}
+const memoryEndTag='';let userDesc=bodyText;let memoryHeader=DEFAULT_MASK_MEMORY_HEADER;let memoryText='';const knownHeaders=new Set([DEFAULT_MASK_MEMORY_HEADER,LEGACY_MASK_MEMORY_HEADER]);if(existingMask?.memoryHeader){const eh=String(existingMask.memoryHeader).replace(/\r\n/g,'\n').trim();if(eh&&eh.length>=4)knownHeaders.add(eh);}
+for(const m of[...state.maskLibrary,...(state.maskSharedLibrary|| [])]){const h=String(m?.memoryHeader||'').replace(/\r\n/g,'\n').trim();if(h&&h.length>=4)knownHeaders.add(h);}
 const sortedHeaders=[...knownHeaders].sort((a,b)=>b.length-a.length);let matchedByHeader=false;for(const h of sortedHeaders){let idx=-1;if(bodyText.startsWith(h)){idx=0;}else{const pos=bodyText.indexOf('\n'+h);if(pos!== -1)idx=pos+1;}
 if(idx!== -1){userDesc=bodyText.slice(0,idx).trim();memoryHeader=h;memoryText=bodyText.slice(idx+h.length).trim();matchedByHeader=true;break;}
 }
 if(!matchedByHeader){const memMatch=bodyText.match(/(?:^|\n)(###\s*历史回忆总结(?:\n-[^\n]*[：:])?|【(?:历史回忆总结|记忆区域|故事回忆|与\{\{char\}\}的经历)】)/);if(memMatch&&memMatch.index!=null){const offset=memMatch[0].startsWith('\n')?1:0;const splitAt=memMatch.index+offset;const foundHead=String(memMatch[1]||'').trim();userDesc=bodyText.slice(0,splitAt).trim();
 memoryHeader=foundHead||DEFAULT_MASK_MEMORY_HEADER;memoryText=bodyText.slice(splitAt+foundHead.length).trim();}
 }
-return{userDesc,memoryHeader,memoryText,memoryEndTag,directiveId,sepMode};}
+return{userDesc,memoryHeader,memoryText,memoryEndTag,directiveId,sepMode,directiveModified,webDirectiveText,localDirectiveName,};}
+function buildInlineDirectiveDiffHtml(oldText,newText){const cleanBlock=(txt)=>String(txt||'')
+.replace(/[\u200B-\u200D\uFEFF]/g,'')
+.replace(/\r\n/g,'\n')
+.split('\n')
+.map((l)=>l.trim())
+.filter(Boolean)
+.join('\n');const a=cleanBlock(oldText);const b=cleanBlock(newText);if(a===b)return{oldHtml:escHtml(a),newHtml:escHtml(b)};const delStyle='background:rgba(130,152,182,0.22);color:#7E6A66;text-decoration:line-through;border-radius:3px;padding:0 2px;';const addStyle='background:rgba(218,96,120,0.18);color:#B83B54;font-weight:750;border-radius:3px;padding:0 2px;';
+const wrapDel=(s)=> (!s?'':(/^\s+$/.test(s)?escHtml(s):`<del style="${delStyle}">${escHtml(s)}</del>`));const wrapAdd=(s)=> (!s?'':(/^\s+$/.test(s)?escHtml(s):`<mark style="${addStyle}">${escHtml(s)}</mark>`));let pre=0;const minLen=Math.min(a.length,b.length);while(pre<minLen&&a[pre]===b[pre])pre++ ;let suf=0;while(suf<minLen-pre&&a[a.length-1-suf]===b[b.length-1-suf])suf++ ;
+const head=a.slice(0,pre);const tail=suf>0?a.slice(a.length-suf):'';const midA=a.slice(pre,a.length-suf);const midB=b.slice(pre,b.length-suf);if(midA.length>0&&midB.length>0&&midA.length*midB.length<=28000){const m=midA.length;const n=midB.length;const dp=Array.from({length:m+1},()=>new Uint16Array(n+1));for(let i=m-1;i>=0;i-- ){const row=dp[i];const nextRow=dp[i+1];
+const ch=midA[i];for(let j=n-1;j>=0;j-- ){row[j]=ch===midB[j]?nextRow[j+1]+1:(nextRow[j]>=row[j+1]?nextRow[j]:row[j+1]);}
+}
+const oldParts=[];const newParts=[];let delBuf='';let addBuf='';const flushBuf=()=> {if(delBuf){oldParts.push(wrapDel(delBuf));delBuf='';}
+if(addBuf){newParts.push(wrapAdd(addBuf));addBuf='';}
+};let i=0;let j=0;while(i<m&&j<n){if(midA[i]===midB[j]){flushBuf();const ch=escHtml(midA[i]);oldParts.push(ch);newParts.push(ch);i++ ;j++ ;}else if(dp[i+1][j]>=dp[i][j+1]){delBuf+=midA[i++ ];}else{addBuf+=midB[j++ ];}
+}
+while(i<m)delBuf+=midA[i++ ];while(j<n)addBuf+=midB[j++ ];flushBuf();return{oldHtml:escHtml(head)+oldParts.join('')+escHtml(tail),newHtml:escHtml(head)+newParts.join('')+escHtml(tail),};}
+return{oldHtml:escHtml(head)+wrapDel(midA)+escHtml(tail),newHtml:escHtml(head)+wrapAdd(midB)+escHtml(tail),};}
+function computeDirectiveDiffHunks(localContent,webContent){const splitParas=(txt)=>String(txt||'')
+.replace(/[\u200B-\u200D\uFEFF]/g,'')
+.replace(/\r\n/g,'\n')
+.split('\n')
+.map((raw)=> ({raw:raw.trim(),norm:normalizeDirectiveLineLoose(raw)}))
+.filter((x)=>x.norm);const a=splitParas(localContent);const b=splitParas(webContent);if(normalizeDirectiveIgnoreBreaks(localContent)===normalizeDirectiveIgnoreBreaks(webContent)){return{hunks:[],sameCount:Math.max(a.length,b.length)};}
+let pre=0;const minLen=Math.min(a.length,b.length);while(pre<minLen&&a[pre].norm===b[pre].norm)pre++ ;let suf=0;while(suf<minLen-pre&&a[a.length-1-suf].norm===b[b.length-1-suf].norm)suf++ ;const midA=a.slice(pre,a.length-suf);const midB=b.slice(pre,b.length-suf);let sameCount=pre+suf;const hunks=[];const pushIfRealDiff=(oldArr,newArr)=> {
+if(!oldArr.length&& !newArr.length)return;const oldText=oldArr.join('\n');const newText=newArr.join('\n');if(normalizeDirectiveIgnoreBreaks(oldText)===normalizeDirectiveIgnoreBreaks(newText)){sameCount+=Math.max(oldArr.length,newArr.length);return;}
+hunks.push({oldText,newText});};if(!midA.length&& !midB.length){return{hunks,sameCount};}
+if(midA.length*midB.length>90000){pushIfRealDiff(midA.map((x)=>x.raw),midB.map((x)=>x.raw));return{hunks,sameCount};}
+const m=midA.length;const n=midB.length;const dp=Array.from({length:m+1},()=>new Uint16Array(n+1));for(let i=m-1;i>=0;i-- ){const row=dp[i];const nextRow=dp[i+1];const normA=midA[i].norm;for(let j=n-1;j>=0;j-- ){row[j]=normA===midB[j].norm?nextRow[j+1]+1:(nextRow[j]>=row[j+1]?nextRow[j]:row[j+1]);}
+}
+let curOld=[];let curNew=[];const flushHunk=()=> {pushIfRealDiff(curOld,curNew);curOld=[];curNew=[];};let i=0;let j=0;while(i<m&&j<n){if(midA[i].norm===midB[j].norm){flushHunk();sameCount++ ;i++ ;j++ ;}else if(dp[i+1][j]>=dp[i][j+1]){curOld.push(midA[i++ ].raw);}else{curNew.push(midB[j++ ].raw);}
+}
+while(i<m)curOld.push(midA[i++ ].raw);while(j<n)curNew.push(midB[j++ ].raw);flushHunk();return{hunks,sameCount};}
+function openMaskDirectiveConflictModal({maskTitle='',dirName='',localContent='',webContent=''}){return new Promise((resolve)=> {const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.mask-dir-conflict-mask')?.remove();const mask=document.createElement('div');mask.className='cmh-pvp-mask mask-dir-conflict-mask';mask.style.zIndex='2147483647';
+const localTrim=String(localContent||'').trim();const webTrim=String(webContent||'').trim();const localLen=localTrim.length;const webLen=webTrim.length;const{hunks,sameCount}=computeDirectiveDiffHunks(localTrim,webTrim);const diffCount=hunks.length;const diffBlocksHtml=diffCount
+?hunks.map((h,idx)=> {const hasOld=Boolean(h.oldText);const hasNew=Boolean(h.newText);const tagText=!hasOld?'网页新增段落':(!hasNew?'网页删除段落':`第 ${idx+1} 处差异`);const tagColor=!hasOld?'#C25567':(!hasNew?'#8B6D5C':'#557CAB');const inline=(hasOld&&hasNew)
+?buildInlineDirectiveDiffHtml(h.oldText,h.newText)
+:{oldHtml:hasOld?`<del style="background:rgba(130,152,182,0.22);color:#7E6A66;text-decoration:line-through;border-radius:3px;padding:0 2px;">${escHtml(h.oldText)}</del>`:'',newHtml:hasNew?`<mark style="background:rgba(218,96,120,0.18);color:#B83B54;font-weight:750;border-radius:3px;padding:0 2px;">${escHtml(h.newText)}</mark>`:'',};
+return`
+              <div style="flex:0 0 auto;border-radius:11px;border:1px solid rgba(186,208,234,0.72);overflow:hidden;background:rgba(255,255,255,0.92);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;background:rgba(238,245,253,0.94);border-bottom:1px solid rgba(186,208,234,0.48);font-size:10.5px;font-weight:750;color:${tagColor};">
+                  <span>${escHtml(tagText)}</span>
+                  <span style="font-size:10px;font-weight:600;color:#7D8DA0;">上：本地原文 · 下：网页变动</span>
+                </div>
+                <div style="padding:7px 9px;background:rgba(246,250,255,0.94);border-bottom:1px dashed rgba(186,208,234,0.72);">
+                  <div style="font-size:10px;font-weight:750;color:#557CAB;margin-bottom:2px;">本地原文</div>
+                  <div style="white-space:pre-wrap;word-break:break-word;font-size:11.5px;color:#4C4340;line-height:1.52;">${hasOld?inline.oldHtml:'<span style="color:#9BA6B2;font-style:italic;">（本地无此段）</span>'}</div>
+                </div>
+                <div style="padding:7px 9px;background:rgba(255,245,247,0.96);">
+                  <div style="font-size:10px;font-weight:750;color:#C25567;margin-bottom:2px;">网页变动</div>
+                  <div style="white-space:pre-wrap;word-break:break-word;font-size:11.5px;color:#4C4340;line-height:1.52;">${hasNew?inline.newHtml:'<span style="color:#9BA6B2;font-style:italic;">（网页已删除此段）</span>'}</div>
+                </div>
+              </div>
+            `;
+}).join('')
+:`<div style="flex:0 0 auto;padding:10px;border-radius:10px;background:rgba(246,249,253,0.92);font-size:11.5px;color:#557CAB;text-align:center;">仅空行或回车排版有细微差异，正文内容一致</div>`;
+const fullBlocksHtml=`
+        <div style="flex:0 0 auto;padding:7px 9px;border-radius:10px;background:rgba(246,249,253,0.92);border:1px solid rgba(186,208,234,0.72);">
+          <div style="font-size:10.5px;font-weight:750;color:#557CAB;margin-bottom:3px;">本地通用指令全文（${localLen} 字）</div>
+          <pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:11px;color:#4C4340;line-height:1.48;max-height:120px;overflow-y:auto;-webkit-overflow-scrolling:touch;">${escHtml(localTrim)}</pre>
+        </div>
+        <div style="flex:0 0 auto;padding:7px 9px;border-radius:10px;background:rgba(255,246,248,0.94);border:1px solid rgba(230,175,188,0.78);">
+          <div style="font-size:10.5px;font-weight:750;color:#C25567;margin-bottom:3px;">网页最新指令全文（${webLen} 字）</div>
+          <pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:11px;color:#4C4340;line-height:1.48;max-height:120px;overflow-y:auto;-webkit-overflow-scrolling:touch;">${escHtml(webTrim)}</pre>
+        </div>
+      `;
+mask.innerHTML=`
+        <div class="cmh-pvp-dialog" style="width:min(490px,100%);">
+          <div class="cmh-pvp-head" style="flex:0 0 auto;">
+            <span style="color:#C25567;">网页的通用指令有改动</span>
+            <button type="button" class="cmh-pvp-close" data-choice="skip" title="跳过本次同步">${ico('close')}</button>
+          </div>
+          <div style="flex:0 0 auto;font-size:11.8px;color:#4C4340;line-height:1.58;">
+            同步面具「<b>${escHtml(maskTitle)}</b>」时，检测到网页端的通用指令「<b>${escHtml(dirName||'通用指令')}</b>」与本地不一致：
+          </div>
+          <div style="flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 0;">
+            <span style="font-size:10.8px;font-weight:750;color:#557CAB;">
+              共 ${diffCount} 处差异${sameCount>0?`（已隐藏 ${sameCount} 段相同内容）`:''}
+            </span>
+            <button type="button" class="cmh-mf-act-btn" id="mdc-mode-toggle" style="flex:0 0 auto;">查看完整原文</button>
+          </div>
+          <div id="mdc-diff-box" style="flex:1 1 auto;min-height:110px;display:flex;flex-direction:column;gap:8px;max-height:48vh;max-height:48dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:1px 2px 2px 0;">
+            ${diffBlocksHtml}
+          </div>
+          <div id="mdc-full-box" hidden style="flex:1 1 auto;min-height:110px;display:flex;flex-direction:column;gap:6px;max-height:48vh;max-height:48dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:1px 2px 2px 0;">
+            ${fullBlocksHtml}
+          </div>
+          <div style="flex:0 0 auto;display:flex;flex-direction:column;gap:7px;margin-top:4px;">
+            <button type="button" class="cmh-pvp-btn primary" data-choice="save-new" style="width:100%;padding:8.5px 12px;">
+              以网页为准 · 存为新指令
+            </button>
+            <button type="button" class="cmh-pvp-btn" data-choice="push-local" style="width:100%;padding:8.5px 12px;">
+              以本地为准 · 覆盖到网页
+            </button>
+          </div>
+        </div>
+      `;
+portal.appendChild(mask);const diffBox=mask.querySelector('#mdc-diff-box');const fullBox=mask.querySelector('#mdc-full-box');const toggleBtn=mask.querySelector('#mdc-mode-toggle');let showFull=false;if(toggleBtn&&diffBox&&fullBox){fullBox.style.display='none';toggleBtn.onclick=()=> {showFull=!showFull;diffBox.hidden=showFull;diffBox.style.display=showFull?'none':'flex';
+fullBox.hidden=!showFull;fullBox.style.display=showFull?'flex':'none';toggleBtn.textContent=showFull?'仅看差异':'查看完整原文';};}
+let settled=false;const done=(choice)=> {if(settled)return;settled=true;mask.remove();resolve(choice);};mask.addEventListener('click',(e)=> {if(e.target===mask)done('skip');});mask.querySelectorAll('[data-choice]').forEach((btn)=> {btn.onclick=()=> {const choice=btn.dataset.choice||'skip';if(choice==='push-local'){const ok=W.confirm(
+`确认以本地通用指令为准，覆盖同步到网页面具吗？\n\n`+
+`· 网页面具：「${maskTitle||'当前面具'}」\n`+
+`· 通用指令将替换为本地「${dirName||'通用指令'}」\n`+
+`· 网页里修改过的人设与记忆区会保留`
+);if(!ok)return;}
+done(choice);};});});}
 function findLocalMaskMatchingSiteMask(siteMask){if(!siteMask)return null;const mid=String(siteMask.maskId||'').trim();if(mid){const byId=state.maskLibrary.find((m)=>m.sourceMaskId===mid);if(byId)return byId;}
 const sHash=computeMaskPayloadHash(siteMask);const byExact=state.maskLibrary.find((m)=>computeMaskPayloadHash(assembleMaskPayload(m))===sHash);if(byExact)return byExact;const sLoose=computeMaskLooseHash(siteMask);return state.maskLibrary.find((m)=>computeMaskLooseHash(assembleMaskPayload(m))===sLoose)||null;}
 function findMatchedSiteMaskForLocal(localMask){if(!localMask|| !Array.isArray(state.maskSiteCache)|| !state.maskSiteCache.length)return null;const assembled=assembleMaskPayload(localMask);const localHash=computeMaskPayloadHash(assembled);const exactByHash=state.maskSiteCache.find((sm)=>computeMaskPayloadHash(sm)===localHash);if(exactByHash)return exactByHash;
@@ -3008,9 +3188,9 @@ function findLocalMaskForSiteSync(siteMask){if(!siteMask)return null;const mid=S
 const sHash=computeMaskPayloadHash(siteMask);const byExact=state.maskLibrary.find((m)=>computeMaskPayloadHash(assembleMaskPayload(m))===sHash);if(byExact)return{mask:byExact,matchType:'exact'};const sLoose=computeMaskLooseHash(siteMask);const byLoose=state.maskLibrary.find((m)=>computeMaskLooseHash(assembleMaskPayload(m))===sLoose);
 if(byLoose)return{mask:byLoose,matchType:'loose'};return null;}
 function areAllSiteMasksStoredLocally(){if(!state.maskLibrary.length)return false;if(!Array.isArray(state.maskSiteCache)|| !state.maskSiteCache.length)return false;return state.maskSiteCache.every((sm)=>Boolean(findLocalMaskForSiteSync(sm)));}
-function createLocalMaskFromSiteMask(siteMask,siteHash=''){const finalHash=siteHash||computeMaskPayloadHash(siteMask);const split=trySplitSiteDescriptionWithDirectives(siteMask.description);const cmdSplit=trySplitSiteCommandWithMemPrompt(siteMask.command);const rec=normalizeLocalMaskRecord({id:makeMaskUid('msk'),roleId:'',roleName:'',sourceMaskId:siteMask.maskId,
-lastSyncedHash:finalHash,remark:siteMask.remark||siteMask.maskName||`平台面具 ${siteMask.maskId}`,maskName:siteMask.maskName||'',gender:siteMask.gender||'',userDesc:split.userDesc,memoryHeader:split.memoryHeader,memoryText:split.memoryText,memoryEndTag:split.memoryEndTag,directiveId:split.directiveId,sepMode:split.sepMode,favorite:siteMask.favorite||'',command:cmdSplit.command,
-attachMemCmd:cmdSplit.attachMemCmd,updatedAt:Date.now(),});state.maskLibrary.unshift(rec);return rec;}
+function createLocalMaskFromSiteMask(siteMask,siteHash='',precomputedSplit=null){const finalHash=siteHash||computeMaskPayloadHash(siteMask);const split=precomputedSplit||trySplitSiteDescriptionWithDirectives(siteMask.description);const cmdSplit=trySplitSiteCommandWithMemPrompt(siteMask.command);const rec=normalizeLocalMaskRecord({id:makeMaskUid('msk'),roleId:'',roleName:'',
+sourceMaskId:siteMask.maskId,lastSyncedHash:finalHash,remark:siteMask.remark||siteMask.maskName||`平台面具 ${siteMask.maskId}`,maskName:siteMask.maskName||'',gender:siteMask.gender||'',userDesc:split.userDesc,memoryHeader:split.memoryHeader,memoryText:split.memoryText,memoryEndTag:split.memoryEndTag,directiveId:split.directiveId,sepMode:split.sepMode,
+favorite:siteMask.favorite||'',command:cmdSplit.command,attachMemCmd:cmdSplit.attachMemCmd,updatedAt:Date.now(),});state.maskLibrary.unshift(rec);return rec;}
 function backupSiteMaskIfMissing(siteMask){if(!siteMask|| !siteMask.maskId)return false;if(findLocalMaskForSiteSync(siteMask))return false;createLocalMaskFromSiteMask(siteMask);return true;}
 async function syncUpdatedLocalMaskToSiteIfPresent(localMask,prevSyncedHash=''){if(!localMask|| !localMask.sourceMaskId)return{synced:false,reason:'not-linked'};scanStoredAuth();if(!authToken)return{synced:false,reason:'no-auth'};try{const siteMasks=await fetchAllSiteMasks();const slot=siteMasks.find((sm)=>sm.maskId===localMask.sourceMaskId);
 if(!slot)return{synced:false,reason:'slot-missing'};const currentSlotHash=computeMaskPayloadHash(slot);if(prevSyncedHash&&currentSlotHash!==prevSyncedHash){return{synced:false,reason:'slot-changed'};}
@@ -3018,18 +3198,54 @@ const payload=assembleMaskPayload(localMask);const nextHash=computeMaskPayloadHa
 await updateSiteMaskApi(slot.maskId,payload);localMask.lastSyncedHash=nextHash;localMask.updatedAt=Date.now();Object.assign(slot,payload);await saveMaskDataNow();return{synced:true};}catch(err){return{synced:false,reason:'error',message:String(err?.message||err)};}
 }
 async function syncSiteMasksToLocal(silent=false){if(state.maskBusy)return;scanStoredAuth();if(!authToken){if(!silent)showToast('未检测到登录凭证，请先确认已登录','err');return;}
-const wasRefreshMode=areAllSiteMasksStoredLocally();state.maskBusy=true;syncBackgroundRunningUI();if(state.view==='masks')renderControls();try{setStatus(wasRefreshMode?'正在刷新比对网页面具库...':'正在从平台读取当前面具库...');const siteMasks=await fetchAllSiteMasks();let added=0;let updated=0;let linked=0;const flashMaskIds=[];const updatedNames=[];const addedNames=[];
-const touchedGroupKeys=new Set();for(const sm of siteMasks){const sHash=computeMaskPayloadHash(sm);const hit=findLocalMaskForSiteSync(sm);if(hit){const matchedLocal=hit.mask;const localAssembled=assembleMaskPayload(matchedLocal);const localExact=computeMaskPayloadHash(localAssembled);if(hit.matchType==='id-remark'){if(localExact!==sHash){
-applySiteMaskFieldsToLocal(matchedLocal,sm,sHash);updated++ ;flashMaskIds.push(matchedLocal.id);updatedNames.push(getMaskDisplayTitle(matchedLocal));touchedGroupKeys.add(getMaskGroupKey(matchedLocal));}else if(matchedLocal.lastSyncedHash!==sHash){matchedLocal.lastSyncedHash=sHash;linked++ ;}
-}else{if(matchedLocal.sourceMaskId!==sm.maskId||matchedLocal.lastSyncedHash!==sHash){matchedLocal.sourceMaskId=sm.maskId;matchedLocal.lastSyncedHash=sHash;linked++ ;}
+const wasRefreshMode=areAllSiteMasksStoredLocally();state.maskBusy=true;syncBackgroundRunningUI();if(state.view==='masks')renderControls();try{setStatus(wasRefreshMode?'正在刷新比对网页面具库...':'正在从平台读取当前面具库...');const siteMasks=await fetchAllSiteMasks();let added=0;let updated=0;let linked=0;const flashMaskIds=[];const flashDirIds=[];const updatedNames=[];const addedNames=[];
+const touchedGroupKeys=new Set();const savedNewDirNames=[];const pushedWebNames=[];const pushWebErrors=[];let skippedConflictCount=0;const getCharLabelForDir=(localMask,siteMask)=> {if(localMask&&isRealRoleId(localMask.roleId)){const roleObj=state.roles.find((r)=>r.id===localMask.roleId);const rn=roleObj?getRoleDisplayName(roleObj):String(localMask.roleName||'').trim();
+if(rn)return rn;}
+return String(
+(localMask?getMaskDisplayTitle(localMask):'')||
+siteMask?.remark||
+siteMask?.maskName||
+'网页面具'
+).trim()||'网页面具';};const buildUniqueChangedDirName=(baseDirName,charName)=> {const cleanBase=String(baseDirName||'通用指令').trim()||'通用指令';const cleanChar=String(charName||'网页面具').trim()||'网页面具';const first=`${cleanBase} - ${cleanChar}（有变动）`;if(!state.maskDirectives.some((d)=>String(d.name||'').trim()===first))return first;for(let n=2;n<=99;n++ ){
+const cand=`${cleanBase} - ${cleanChar}（有变动${n}）`;if(!state.maskDirectives.some((d)=>String(d.name||'').trim()===cand))return cand;}
+return`${cleanBase} - ${cleanChar}（有变动${Date.now().toString(36).slice(-3)}）`;};const resolveDirectiveConflictIfNeeded=async(split,maskTitle,charLabel)=> {if(!split|| !split.directiveModified|| !split.directiveId|| !split.webDirectiveText){return{action:'none'};}
+const dirObj=state.maskDirectives.find((d)=>d.id===split.directiveId);if(!dirObj)return{action:'none'};const webCompact=normalizeDirectiveIgnoreBreaks(split.webDirectiveText);const localCompact=normalizeDirectiveIgnoreBreaks(dirObj.content);if(!webCompact||webCompact===localCompact)return{action:'none'};
+const diffPreview=computeDirectiveDiffHunks(dirObj.content||'',split.webDirectiveText);if(!diffPreview.hunks.length)return{action:'none'};if(silent)return{action:'silent-keep'};const choice=await openMaskDirectiveConflictModal({maskTitle,dirName:dirObj.name||'通用指令',localContent:dirObj.content||'',webContent:split.webDirectiveText,});if(choice==='save-new'){
+const existingSame=state.maskDirectives.find(
+(d)=>normalizeDirectiveIgnoreBreaks(d.content)===webCompact
+);let targetDir=existingSame;if(!targetDir){const newName=buildUniqueChangedDirName(dirObj.name||'通用指令',charLabel||maskTitle);targetDir={id:makeMaskUid('dir'),name:newName,content:split.webDirectiveText.trim(),updatedAt:Date.now(),};state.maskDirectives.unshift(targetDir);state.maskDirectivesOpen=true;if(!savedNewDirNames.includes(newName))savedNewDirNames.push(newName);}
+split.directiveId=targetDir.id;split.directiveModified=false;flashDirIds.push(targetDir.id);return{action:'save-new',dirName:targetDir.name};}
+if(choice==='push-local'){split.directiveId=dirObj.id;split.directiveModified=false;return{action:'push-local',dirName:dirObj.name||'通用指令'};}
+return{action:'skip'};};const pushLocalMaskBackToSite=async(localRec,sm)=> {const nextPayload=assembleMaskPayload(localRec);const nextHash=computeMaskPayloadHash(nextPayload);try{await updateSiteMaskApi(sm.maskId,nextPayload);localRec.lastSyncedHash=nextHash;localRec.updatedAt=Date.now();Object.assign(sm,nextPayload);const disp=getMaskDisplayTitle(localRec);
+if(!pushedWebNames.includes(disp))pushedWebNames.push(disp);return true;}catch(pushErr){pushWebErrors.push(`${getMaskDisplayTitle(localRec)}：${pushErr?.message||pushErr}`);addDiagLog('error',`以本地通用指令覆盖网页面具失败: ${getMaskDisplayTitle(localRec)}`,pushErr?.message||String(pushErr));return false;}
+};for(const sm of siteMasks){const sHash=computeMaskPayloadHash(sm);const hit=findLocalMaskForSiteSync(sm);if(hit){const matchedLocal=hit.mask;const localAssembled=assembleMaskPayload(matchedLocal);const localExact=computeMaskPayloadHash(localAssembled);const mTitle=getMaskDisplayTitle(matchedLocal);const cLabel=getCharLabelForDir(matchedLocal,sm);
+if(hit.matchType==='id-remark'){if(localExact!==sHash){const split=trySplitSiteDescriptionWithDirectives(sm.description,matchedLocal);const cRes=await resolveDirectiveConflictIfNeeded(split,mTitle,cLabel);if(cRes.action==='skip'){skippedConflictCount++ ;continue;}
+applySiteMaskFieldsToLocal(matchedLocal,sm,sHash,split);if(cRes.action==='push-local'){await pushLocalMaskBackToSite(matchedLocal,sm);}
+updated++ ;flashMaskIds.push(matchedLocal.id);updatedNames.push(mTitle);touchedGroupKeys.add(getMaskGroupKey(matchedLocal));}else{if(!matchedLocal.directiveId&&state.maskDirectives.length){const repairSplit=trySplitSiteDescriptionWithDirectives(sm.description,matchedLocal);if(repairSplit.directiveId){const cRes=await resolveDirectiveConflictIfNeeded(repairSplit,mTitle,cLabel);
+if(cRes.action==='skip'){skippedConflictCount++ ;continue;}
+applySiteMaskFieldsToLocal(matchedLocal,sm,sHash,repairSplit);if(cRes.action==='push-local'){await pushLocalMaskBackToSite(matchedLocal,sm);}
+updated++ ;flashMaskIds.push(matchedLocal.id);updatedNames.push(mTitle);touchedGroupKeys.add(getMaskGroupKey(matchedLocal));continue;}
+}
+if(matchedLocal.lastSyncedHash!==sHash){matchedLocal.lastSyncedHash=sHash;linked++ ;}
+}
+}else{let repairedHere=false;if(!matchedLocal.directiveId&&state.maskDirectives.length){const repairSplit=trySplitSiteDescriptionWithDirectives(sm.description,matchedLocal);if(repairSplit.directiveId){const cRes=await resolveDirectiveConflictIfNeeded(repairSplit,mTitle,cLabel);if(cRes.action==='skip'){skippedConflictCount++ ;continue;}
+applySiteMaskFieldsToLocal(matchedLocal,sm,sHash,repairSplit);if(cRes.action==='push-local'){await pushLocalMaskBackToSite(matchedLocal,sm);}
+updated++ ;flashMaskIds.push(matchedLocal.id);updatedNames.push(mTitle);touchedGroupKeys.add(getMaskGroupKey(matchedLocal));repairedHere=true;}
+}
+if(!repairedHere&& (matchedLocal.sourceMaskId!==sm.maskId||matchedLocal.lastSyncedHash!==sHash)){matchedLocal.sourceMaskId=sm.maskId;matchedLocal.lastSyncedHash=sHash;linked++ ;}
 }
 continue;}
-const created=createLocalMaskFromSiteMask(sm,sHash);added++ ;flashMaskIds.push(created.id);addedNames.push(getMaskDisplayTitle(created));touchedGroupKeys.add(MASK_GROUP_UNCLASSIFIED);}
+const newSplit=trySplitSiteDescriptionWithDirectives(sm.description,null);const newTitle=String(sm.remark||sm.maskName||'网页面具').trim();const cRes=await resolveDirectiveConflictIfNeeded(newSplit,newTitle,newTitle);if(cRes.action==='skip'){skippedConflictCount++ ;continue;}
+const created=createLocalMaskFromSiteMask(sm,sHash,newSplit);if(cRes.action==='push-local'){await pushLocalMaskBackToSite(created,sm);}
+added++ ;flashMaskIds.push(created.id);addedNames.push(getMaskDisplayTitle(created));touchedGroupKeys.add(MASK_GROUP_UNCLASSIFIED);}
 if(touchedGroupKeys.size>0){if(added>0&&updated===0)state.maskExpandedGroups.clear();touchedGroupKeys.forEach((k)=>state.maskExpandedGroups.add(k));}
 if(flashMaskIds.length>0){markMasksAsNew(flashMaskIds,6500);}
-if(added>0||updated>0||linked>0)await saveMaskDataNow();if(!silent){const fmtNames=(arr)=>arr.length<=3?arr.join('、'):`${arr.slice(0,3).join('、')} 等`;let tip='';if(updated>0&&added>0){tip=`已刷新同步：覆盖更新 ${updated} 个（${fmtNames(updatedNames)}），新录入 ${added} 个到「面具暂存处」`;}else if(updated>0){tip=`已刷新同步：覆盖更新 ${updated} 个面具（${fmtNames(updatedNames)}）`;}else if(added>0){
-tip=`已存入面具库：平台共 ${siteMasks.length} 个，新收录 ${added} 个到「面具暂存处」（${fmtNames(addedNames)}）`;}else{tip=`刷新完成：平台共 ${siteMasks.length} 个面具，与本地完全一致`;}
-setStatus(tip,'ok');showToast(tip,'ok');}
+if(flashDirIds.length>0){markDirectivesAsNew(flashDirIds,12000);}
+if(added>0||updated>0||linked>0||savedNewDirNames.length>0||pushedWebNames.length>0)await saveMaskDataNow();if(!silent){const fmtNames=(arr)=>arr.length<=3?arr.join('、'):`${arr.slice(0,3).join('、')} 等`;const extraParts=[];if(savedNewDirNames.length)extraParts.push(`已另存新指令（${fmtNames(savedNewDirNames)}）`);
+if(pushedWebNames.length)extraParts.push(`已将本地指令覆盖到网页（${fmtNames(pushedWebNames)}）`);if(skippedConflictCount>0)extraParts.push(`跳过 ${skippedConflictCount} 个未处理`);if(pushWebErrors.length)extraParts.push(`覆盖网页失败 ${pushWebErrors.length} 个`);const extraSuffix=extraParts.length?`；${extraParts.join('，')}`:'';let tip='';if(updated>0&&added>0){
+tip=`已刷新同步：更新 ${updated} 个（${fmtNames(updatedNames)}），新录入 ${added} 个到「面具暂存处」${extraSuffix}`;}else if(updated>0){tip=`已刷新同步：更新 ${updated} 个面具（${fmtNames(updatedNames)}）${extraSuffix}`;}else if(added>0){tip=`已存入面具库：平台共 ${siteMasks.length} 个，新收录 ${added} 个到「面具暂存处」（${fmtNames(addedNames)}）${extraSuffix}`;}else if(skippedConflictCount>0){
+tip=`已跳过 ${skippedConflictCount} 个面具的指令变动，本地与网页均未改动`;}else{tip=`刷新完成：平台共 ${siteMasks.length} 个面具，与本地完全一致${extraSuffix}`;}
+const tone=pushWebErrors.length?'warn':'ok';setStatus(tip,tone);showToast(tip,tone);}
 }catch(err){if(!silent){const tip=`${wasRefreshMode?'刷新同步':'存入面具库'}失败：${err?.message||err}`;setStatus(tip,'err');showToast(tip,'err');}
 }finally{state.maskBusy=false;syncBackgroundRunningUI();if(state.view==='masks'||state.view==='home')renderAll();}
 }
@@ -3145,9 +3361,9 @@ if(state.maskAutoRefreshAfterBind){if(!isAuto){showToast('更换完成，正在�
 return true;}catch(err){const tip=`应用面具失败：${err?.message||err}`;if(!isAuto){setStatus(tip,'err');showToast(tip,'err');}else{addDiagLog('warn',`自动切面具失败: ${maskTitle}`,err?.message||String(err));}
 return false;}finally{state.maskBusy=false;syncBackgroundRunningUI();if(state.view==='masks')renderAll();}
 }
-function applySiteMaskFieldsToLocal(localMask,siteMask,siteHash=''){if(!localMask|| !siteMask)return;const finalHash=siteHash||computeMaskPayloadHash(siteMask);const split=trySplitSiteDescriptionWithDirectives(siteMask.description);const cmdSplit=trySplitSiteCommandWithMemPrompt(siteMask.command);localMask.remark=siteMask.remark||localMask.remark||siteMask.maskName||'';
-localMask.maskName=siteMask.maskName||'';localMask.gender=siteMask.gender||'';localMask.userDesc=split.userDesc;localMask.memoryHeader=split.memoryHeader;localMask.memoryText=split.memoryText;localMask.memoryEndTag=split.memoryEndTag;localMask.directiveId=split.directiveId;localMask.sepMode=split.sepMode;localMask.favorite=siteMask.favorite||'';
-localMask.command=cmdSplit.command;localMask.attachMemCmd=cmdSplit.attachMemCmd;localMask.sourceMaskId=String(siteMask.maskId||localMask.sourceMaskId||'');localMask.lastSyncedHash=finalHash;localMask.updatedAt=Date.now();}
+function applySiteMaskFieldsToLocal(localMask,siteMask,siteHash='',precomputedSplit=null){if(!localMask|| !siteMask)return;const finalHash=siteHash||computeMaskPayloadHash(siteMask);const split=precomputedSplit||trySplitSiteDescriptionWithDirectives(siteMask.description,localMask);const cmdSplit=trySplitSiteCommandWithMemPrompt(siteMask.command);
+localMask.remark=siteMask.remark||localMask.remark||siteMask.maskName||'';localMask.maskName=siteMask.maskName||'';localMask.gender=siteMask.gender||'';localMask.userDesc=split.userDesc;localMask.memoryHeader=split.memoryHeader;localMask.memoryText=split.memoryText;localMask.memoryEndTag=split.memoryEndTag;localMask.directiveId=split.directiveId;
+localMask.sepMode=split.sepMode;localMask.favorite=siteMask.favorite||'';localMask.command=cmdSplit.command;localMask.attachMemCmd=cmdSplit.attachMemCmd;localMask.sourceMaskId=String(siteMask.maskId||localMask.sourceMaskId||'');localMask.lastSyncedHash=finalHash;localMask.updatedAt=Date.now();}
 let autoMaskSwitchTimer=0;function scheduleAutoMaskSwitchForCurrentChat(delayMs=900){clearTimeout(autoMaskSwitchTimer);if(!state.maskAutoSwitchOnEnter)return;autoMaskSwitchTimer=setTimeout(()=> {void tryAutoSwitchMaskOnEnter();},delayMs);}
 async function tryAutoSwitchMaskOnEnter(){if(!state.maskAutoSwitchOnEnter||state.maskBusy)return;const ctx=getCurrentChatContextForMasks();if(!ctx.roleId)return;const boundMaskId=state.maskBindings[ctx.roleId];if(!boundMaskId)return;const localMask=state.maskLibrary.find((m)=>m.id===boundMaskId);if(!localMask)return;
 const targetHash=computeMaskPayloadHash(assembleMaskPayload(localMask));const runKey=`${ctx.roleId}|${ctx.sessionId}|${localMask.id}|${targetHash}`;if(state.maskLastAutoKey===runKey)return;try{if(W.sessionStorage.getItem(`cmh_mask_autosw_${ctx.roleId}`)===targetHash){state.maskLastAutoKey=runKey;return;}
@@ -3681,14 +3897,17 @@ const syncRes=await syncUpdatedLocalMaskToSiteIfPresent(existingMask,prevSyncedH
 :`已保存「${dispTitle}」并自动同步更新网页面具`;setStatus(tip,'ok');showToast(tip,'ok');}else if(syncRes.reason==='error'){const tip=`已保存「${dispTitle}」到本地（网页自动同步失败：${syncRes.message}）`;setStatus(tip,'warn');showToast(tip,'warn');}else{const tip=`已保存「${dispTitle}」到本地（当前不在平台槽位，点「应用并绑定」可写入）`;setStatus(tip,'ok');showToast(tip,'ok');}
 renderAll();}else{showToast(isEdit&& !asCopy?`已保存「${dispTitle}」`:`已新建面具「${dispTitle}」`,'ok');renderAll();}
 return true;};mask.querySelectorAll('[data-close]').forEach((b)=> {b.onclick=tryCloseEditor;});mask.querySelector('#me-save').onclick=()=>void collectAndSave(false);mask.querySelector('#me-save-copy')?.addEventListener('click',()=>void collectAndSave(true));}
-function renderMasksView(){const q=String(state.maskSearchQuery||'').trim().toLocaleLowerCase('zh-CN');const chatCtx=getCurrentChatContextForMasks();const assignRoleOpts=buildMaskRoleOptions(false);const filteredDirs=state.maskDirectives.filter((d)=> !q||`${d.name} ${d.content}`.toLocaleLowerCase('zh-CN').includes(q));
-const isDirsOpen=state.maskDirectivesOpen||Boolean(q&&filteredDirs.length);const dirBodyHtml=isDirsOpen
+function renderMasksView(){const q=String(state.maskSearchQuery||'').trim().toLocaleLowerCase('zh-CN');const chatCtx=getCurrentChatContextForMasks();const assignRoleOpts=buildMaskRoleOptions(false);const nowDirBadgeMs=Date.now();const hasNewDir=state.maskDirectives.some((d)=> (state.newDirBadges.get(d.id)||0)>nowDirBadgeMs);
+const filteredDirs=state.maskDirectives.filter((d)=> !q||`${d.name} ${d.content}`.toLocaleLowerCase('zh-CN').includes(q));const isDirsOpen=state.maskDirectivesOpen||Boolean(q&&filteredDirs.length);const dirBodyHtml=isDirsOpen
 ?(filteredDirs.length
-?filteredDirs.map((d)=> {const snippet=String(d.content||'').replace(/\s+/g,' ').trim().slice(0,78)||'（空）';const usedCount=state.maskLibrary.filter((m)=>m.directiveId===d.id).length;
+?filteredDirs.map((d)=> {const snippet=String(d.content||'').replace(/\s+/g,' ').trim().slice(0,78)||'（空）';const usedCount=state.maskLibrary.filter((m)=>m.directiveId===d.id).length;const isNewDirBadge=(state.newDirBadges.get(d.id)||0)>nowDirBadgeMs;
 return`
               <div class="cmh-mask-dir-item" data-mask-card="dir:${escHtml(d.id)}">
                 <div class="cmh-mask-dir-top">
-                  <span class="cmh-mask-dir-name">${escHtml(d.name)}</span>
+                  <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
+                    <span class="cmh-mask-dir-name" title="${escHtml(d.name)}">${escHtml(d.name)}</span>
+                    ${isNewDirBadge?'<span class="cmh-new-badge" data-dir-new="1">NEW</span>':''}
+                  </div>
                   <div style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">
                     <span class="cmh-pill vis-public">约 ${estimateMaskTokens(d.content)} tok</span>
                     ${usedCount?`<span class="cmh-pill active">${usedCount} 面具在用</span>`:''}
@@ -3711,6 +3930,7 @@ const directivesSectionHtml=`
           <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
             <span class="cmh-mask-chevron">${isDirsOpen?'▾':'▸'}</span>
             <span class="cmh-mask-grp-title">通用指令库</span>
+            ${hasNewDir?'<span class="cmh-new-badge" data-dir-new="1">NEW</span>':''}
             <span class="cmh-pill vis-link">跨账号共享 · ${state.maskDirectives.length} 套</span>
           </div>
           <button type="button" class="cmh-fw-btn fav-act" id="msk-add-dir" title="新增一套可复用的通用指令">${ico('plus')}<span>新增指令</span></button>
@@ -3804,7 +4024,7 @@ return`
                       <div class="cmh-mask-card-top">
                         <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
                           <span class="cmh-mask-card-title" title="${escHtml(title)}">${escHtml(title)}</span>
-                          ${isNewMaskBadge?'<span class="cmh-new-badge">NEW</span>':''}
+                          ${isNewMaskBadge?'<span class="cmh-new-badge" data-mask-new="1">NEW</span>':''}
                           ${isBoundForChat?`<span class="cmh-pill active" style="flex:0 0 auto;">正在使用</span>`:''}
                         </div>
                         <div style="display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;">
@@ -3834,7 +4054,7 @@ return`
                 <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
                   <span class="cmh-mask-chevron">${isOpen?'▾':'▸'}</span>
                   <span class="cmh-mask-grp-title" title="${escHtml(g.roleName)}">${escHtml(g.roleName)}</span>
-                  ${hasNewInGroup?'<span class="cmh-new-badge">NEW</span>':''}
+                  ${hasNewInGroup?'<span class="cmh-new-badge" data-mask-new="1">NEW</span>':''}
                   ${g.isStaging?'<span class="cmh-pill vis-link">预设·未分类</span>':''}
                   ${g.isCurrentChat?'<span class="cmh-pill active">当前对话</span>':''}
                   ${boundMaskId?'<span class="cmh-pill vis-public">已绑</span>':''}
@@ -6809,7 +7029,7 @@ if(getMainScrollTop()>260)return;const fiberRows=await requestFiberScanAsync(420
 },680);}catch(_){}
 },true);uiReady=true;pageCaptureScopeKey=getPageScopeKey();if(pendingPageCaptures.length){pendingPageCaptures.splice(0).forEach((item)=>onCapturedPageRows(item.rows,item.scope,item.meta|| {}));}
 loadChatRoundBubblePref();loadCostAlertPref();scanStoredAuth();void Promise.all([loadAccountVault(),loadCachedDataForAccount()]).then(()=> {renderAll();void resumePendingShareFavorite();resumePendingAccountFormFill();void syncCurrentAccountSnapshot(true);void resumePendingMainCheckIn();scheduleChatRoundBubbleCheck(900);
-if(typeof syncMemoryZoneRuntime==='function')syncMemoryZoneRuntime();setTimeout(()=> {maybeShowCurrentReleaseBugfixNotice();},1200);});renderAll();setTimeout(()=> {void checkForScriptUpdate(false);},3000);setTimeout(()=> {void loadCloudKnownNames('auto');},1500);}
+if(typeof syncMemoryZoneRuntime==='function')syncMemoryZoneRuntime();});renderAll();setTimeout(()=> {void checkForScriptUpdate(false);},3000);setTimeout(()=> {void loadCloudKnownNames('auto');},1500);}
 function createCostLedgerEngine(){const asStr=(v)=> (v==null?'':String(v));const toCents=(n)=>Math.round(Number(n)*100);const toStamp=(v)=> {if(v==null||v==='')return NaN;if(typeof v==='number')return v<1e12?v*1000:v;const s=String(v).trim();if(/^\d{10,13}$/.test(s)){const n=Number(s);return n<1e12?n*1000:n;}
 return Date.parse(s.includes('T')?s:s.replace(/-/g,'/'));};const normalizeModelKey=(v)=> {const parsed=parseBillingModelLabel(v);return parsed.name.toLowerCase().replace(/[\s_\-·()（）]+/g,'');};function buildModelCatalog(tree){const topList=Array.isArray(tree)?tree:(Array.isArray(tree?.data)?tree.data:[]);const aliases=new Map();const displayNames=new Map();
 const primaryKeys=new Set();const templateClaims=new Map();const registerTop=(node)=> {if(!node||typeof node!=='object')return;const rawId=node.modelId?? (['perPrice','paidGemPerPrice','freeGemPerPrice','promptPrice','freeGemPromptPrice'].some((k)=>k in node)?node.id:null);if(rawId==null)return;const id=asStr(rawId);
