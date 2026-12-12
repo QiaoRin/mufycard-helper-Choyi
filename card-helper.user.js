@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.8.2
+// @version      2.8.3
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -30,14 +30,14 @@ const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow :window;
 const ORIGIN = 'https://chat.mufy.ai';
 const MUMU_MODEL = {name:'MUMU-1.5',modelId:25,modelTemplateId:67 };
 const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-const HOOK_FLAG = '__cmhNetworkHookedV282';
+const HOOK_FLAG = '__cmhNetworkHookedV283';
 const _ORIG_SIG_CODES = [67,104,111,121,105,32,40,101,101,41];
 const _ORIG_NS_CODES = [101,101,45,99,104,111,121,105,45,109,117,102,121];
 const getOrigAuthorFingerprint = () => String.fromCharCode(..._ORIG_SIG_CODES);
 const getOrigBuildTag = () => `${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;
 const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
 ? String(GM_info.script.version)
-:'2.8.2';
+:'2.8.3';
 const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
 const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -96,34 +96,45 @@ const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
 const DIAG_LOG_MAX = 80;
 const SCRIPT_CHANGELOG = [
 {
+version:'2.8.3',
+date:'2026-12-12',
+added:[
+'主面板与聊天浮窗的归档工具/记忆区开关实时同步',
+],
+fixed:[
+'修复美化角色卡下弹窗与下拉选项文字发白问题',
+'修复记忆区切换模式同步刷新及偶发误报未登录问题',
+],
+},
+{
 version:'2.8.2',
 date:'2026-12-12',
 added:[
-'模型支持备用顺位自动回退，收藏整理新增「批量整理」',
-'当前页一键打招呼支持自动收藏未藏角色，记忆区未绑定面具时也可直接使用',
+'打招呼模型支持备用顺位，收藏整理新增「批量整理」',
+'当前页打招呼支持自动收藏，记忆区未绑定面具也可直接使用',
 ],
 fixed:[
-'优化打招呼模型排序与批量整理界面交互',
+'优化打招呼模型排序与批量整理交互',
 ],
 },
 {
 version:'2.8.1',
 date:'2026-12-11',
 added:[
-'快捷追更升级「查作者」全站搜创作者，全站与导出支持作者数字 ID',
+'快捷追更支持全站「查作者」，全站与导出新增作者数字 ID',
 ],
 fixed:[
-'修复点击作者主页跳转路径问题',
+'修复作者主页跳转路径',
 ],
 },
 {
 version:'2.8.0',
 date:'2026-12-11',
 added:[
-'可搜索下拉框全面适配手机端，问号统一为轻量解释卡片',
+'可搜索下拉框适配手机端，问号提示改为轻量卡片',
 ],
 fixed:[
-'修复手机端下拉误弹键盘与提示气泡重叠问题',
+'修复手机端误弹键盘与气泡重叠',
 ],
 },
 {
@@ -133,17 +144,7 @@ added:[
 '新增归档工具/记忆区切换与面具名词解释',
 ],
 fixed:[
-'修复下拉裁切与记忆标题定位问题',
-],
-},
-{
-version:'2.7.8',
-date:'2026-12-11',
-added:[
-'面具支持完整与拼接双模式，模型按次/直连分区',
-],
-fixed:[
-'修复拼接同步与差异弹窗交互问题',
+'修复下拉裁切与记忆标题定位',
 ],
 },
 ];
