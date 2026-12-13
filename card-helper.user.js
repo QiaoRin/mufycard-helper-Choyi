@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.8.4
+// @version      2.8.5
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -30,14 +30,14 @@ const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 const ORIGIN = 'https://chat.mufy.ai';
 const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
 const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-const HOOK_FLAG = '__cmhNetworkHookedV284';
+const HOOK_FLAG = '__cmhNetworkHookedV285';
 const _ORIG_SIG_CODES = [67, 104, 111, 121, 105, 32, 40, 101, 101, 41];
 const _ORIG_NS_CODES = [101, 101, 45, 99, 104, 111, 121, 105, 45, 109, 117, 102, 121];
 const getOrigAuthorFingerprint = () => String.fromCharCode(..._ORIG_SIG_CODES);
 const getOrigBuildTag = () => `${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;
 const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
 ? String(GM_info.script.version)
-: '2.8.4';
+: '2.8.5';
 const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
 const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -96,25 +96,35 @@ const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
 const DIAG_LOG_MAX = 80;
 const SCRIPT_CHANGELOG = [
 {
+version: '2.8.5',
+date: '2026-12-13',
+added: [
+'写入面具弹窗支持实时识别并锁定当前使用面具',
+'新增「即时发送」绿色状态提示，优化记忆区提示文案',
+],
+fixed: [
+'修复切换对话不提示当前面具与归档工具无法识别面具问题',
+],
+},
+{
 version: '2.8.4',
 date: '2026-12-13',
 added: [
-'批量整理跨账号打招呼支持自动跳过已聊角色',
-'面具导入支持外部面具 JSON 格式与完整面具默认适配',
+'批量整理跨账号打招呼自动跳过已聊角色',
+'面具导入兼容外部面具 JSON 格式',
 ],
 fixed: [
-'修复跨账号执行与面具同步时的登录过期报错',
-'修复面具识别与禁用原卡记忆区开关同步异常',
+'修复跨账号执行与面具同步偶发登录过期报错',
 ],
 },
 {
 version: '2.8.3',
 date: '2026-12-12',
 added: [
-'主面板与聊天浮窗的归档工具/记忆区开关实时同步',
+'主面板与聊天浮窗的模式开关实时同步',
 ],
 fixed: [
-'修复美化卡下弹窗文字发白与偶发误报未登录问题',
+'修复美化卡下弹窗文字发白与偶发误报未登录',
 ],
 },
 {
@@ -122,7 +132,6 @@ version: '2.8.2',
 date: '2026-12-12',
 added: [
 '打招呼模型支持备用顺位，新增「批量整理」',
-'当前页打招呼支持自动收藏，记忆区未绑面具也可用',
 ],
 fixed: [
 '优化模型排序与批量整理交互',
@@ -132,20 +141,10 @@ fixed: [
 version: '2.8.1',
 date: '2026-12-11',
 added: [
-'快捷追更支持全站「查作者」，新增作者数字 ID',
+'快捷追更支持全站「查作者」与作者数字 ID',
 ],
 fixed: [
 '修复作者主页跳转路径',
-],
-},
-{
-version: '2.8.0',
-date: '2026-12-11',
-added: [
-'可搜索下拉框适配手机端，问号提示改为轻量卡片',
-],
-fixed: [
-'修复手机端误弹键盘与气泡重叠',
 ],
 },
 ];
@@ -25137,10 +25136,10 @@ padding: 5px 9px; border-radius: 10px; font-size: 10.5px; font-weight: 700; line
 background: rgba(235, 243, 252, 0.86); border: 1px solid rgba(186, 208, 234, 0.78); color: #3E6696;
 }
 #cmh-pv-portal .cmh-mem-eph-btn.is-lit {
-background: linear-gradient(135deg, #F5A623 0%, #E87A3E 100%) !important;
+background: linear-gradient(135deg, #43B57B 0%, #2F9B65 100%) !important;
 color: #ffffff !important;
-border-color: rgba(218, 112, 46, 0.85) !important;
-box-shadow: 0 2px 8px rgba(232, 122, 62, 0.35);
+border-color: rgba(39, 138, 88, 0.88) !important;
+box-shadow: 0 2px 8px rgba(47, 155, 101, 0.34);
 }
 #cmh-pv-portal .cmh-mem-ch-tip.is-ephemeral {
 background: rgba(253, 246, 232, 0.92); border-color: rgba(232, 196, 138, 0.85); color: #966424;
@@ -35068,24 +35067,23 @@ const portal = ensurePreviewPortal();
 portal.querySelector('.cmh-pvp-mask.mem-write-mask')?.remove();
 const cfg = getMemoryConfig();
 const chatCtx = getCurrentChatContextForMasks();
-const wornSiteMask = chatCtx.roleId ? resolveActiveSiteMaskForChat(chatCtx.roleId) : null;
-const wornValidCloud = (wornSiteMask && !wornSiteMask._domOnly && wornSiteMask.maskId) ? wornSiteMask : null;
-const wornLibMatch = wornValidCloud ? matchSiteMaskInLibrary(wornValidCloud, chatCtx.roleId) : null;
-const wornLibMask = wornLibMatch?.localMask || wornLibMatch?.conflictLocalMask || null;
-const boundId = chatCtx.roleId ? state.maskBindings[chatCtx.roleId] : '';
-const boundMask = boundId ? state.maskLibrary.find((m) => m.id === boundId) : null;
-const roleMatchedMask = chatCtx.roleId ? state.maskLibrary.find((m) => m.roleId === chatCtx.roleId) : null;
 const modLabel = moduleKey === 'pm' ? '永久记忆' : (moduleKey === 'tool' ? '归档小工具' : '长期记忆');
+const buildTargetOptionsModel = () => {
+const ctxNow = getCurrentChatContextForMasks();
+const ridNow = ctxNow.roleId || chatCtx.roleId || '';
+const wornSiteMask = ridNow ? resolveActiveSiteMaskForChat(ridNow) : null;
+const wornValidCloud = (wornSiteMask && !wornSiteMask._domOnly && wornSiteMask.maskId) ? wornSiteMask : null;
+const wornLibMatch = wornValidCloud ? matchSiteMaskInLibrary(wornValidCloud, ridNow) : null;
+const wornLibMask = wornLibMatch?.localMask || wornLibMatch?.conflictLocalMask || null;
+const boundId = ridNow ? state.maskBindings[ridNow] : '';
+const boundMask = boundId ? state.maskLibrary.find((m) => m.id === boundId) : null;
+const roleMatchedMask = ridNow ? state.maskLibrary.find((m) => m.roleId === ridNow) : null;
 const optionEntries = [];
 const addedLocalIds = new Set();
 const siteList = Array.isArray(state.maskSiteCache) ? state.maskSiteCache : [];
 let defaultVal = '';
 if (wornValidCloud) {
-if (wornLibMask) {
-defaultVal = wornLibMask.id;
-} else {
-defaultVal = `site:${wornValidCloud.maskId}`;
-}
+defaultVal = wornLibMask ? wornLibMask.id : `site:${wornValidCloud.maskId}`;
 } else if (boundMask) {
 defaultVal = boundMask.id;
 } else if (roleMatchedMask) {
@@ -35096,7 +35094,7 @@ const cloudOrdered = wornValidCloud
 : siteList.slice();
 for (const sm of cloudOrdered) {
 if (!sm || !sm.maskId) continue;
-const lm = matchSiteMaskInLibrary(sm, chatCtx.roleId);
+const lm = matchSiteMaskInLibrary(sm, ridNow);
 const linkedLocal = lm.localMask || lm.conflictLocalMask || null;
 const isWorn = Boolean(wornValidCloud && String(sm.maskId) === String(wornValidCloud.maskId));
 if (linkedLocal && !addedLocalIds.has(linkedLocal.id)) {
@@ -35128,10 +35126,12 @@ label: `${isBoundCur ? '★ [当前绑定] ' : ''}${getMaskDisplayTitle(m)}（${
 });
 }
 if (!defaultVal && optionEntries.length) defaultVal = optionEntries[0].value;
-const hasAnyTarget = optionEntries.length > 0;
-const optionsHtml = hasAnyTarget
-? optionEntries.map((opt) => `<option value="${escHtml(opt.value)}" ${opt.value === defaultVal ? 'selected' : ''}>${escHtml(opt.label)}</option>`).join('')
-: `<option value="">未检测到可用云端或本地面具</option>`;
+return { optionEntries, defaultVal, hasAnyTarget: optionEntries.length > 0, wornValidCloud };
+};
+const initModel = buildTargetOptionsModel();
+const initOptionsHtml = initModel.hasAnyTarget
+? initModel.optionEntries.map((opt) => `<option value="${escHtml(opt.value)}" ${opt.value === initModel.defaultVal ? 'selected' : ''}>${escHtml(opt.label)}</option>`).join('')
+: `<option value="">正在实时识别当前穿戴面具…</option>`;
 const mask = document.createElement('div');
 mask.className = 'cmh-pvp-mask mem-write-mask';
 mask.style.zIndex = '2147483647';
@@ -35141,14 +35141,12 @@ mask.innerHTML = `
 <span>写入面具记忆区 · ${escHtml(modLabel)}</span>
 <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
 </div>
-${!hasAnyTarget ? `
-<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#966424;background:rgba(253,246,232,0.95);padding:7px 10px;border-radius:10px;border:1px solid rgba(232,196,138,0.88);line-height:1.48;">
-<span style="flex:1 1 200px;">当前账号暂无可用面具，可先去创建面具或一键复制正文手动粘贴。</span>
+<div id="mwm-no-mask-bar" ${initModel.hasAnyTarget ? 'hidden' : ''} style="display:${initModel.hasAnyTarget ? 'none' : 'flex'};align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#966424;background:rgba(253,246,232,0.95);padding:7px 10px;border-radius:10px;border:1px solid rgba(232,196,138,0.88);line-height:1.48;">
+<span id="mwm-no-mask-txt" style="flex:1 1 200px;">正在实时识别当前穿戴面具与云端列表…</span>
 <span style="display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;">
 <button type="button" class="cmh-mf-act-btn" id="mwm-copy-plain">一键复制正文</button>
 </span>
 </div>
-` : ''}
 <div id="mwm-cloud-diff-bar" hidden style="display:none;flex-direction:column;gap:6px;font-size:11px;color:#925818;background:rgba(254,247,232,0.96);padding:8px 10px;border-radius:10px;border:1px solid rgba(232,190,124,0.88);line-height:1.5;">
 <div id="mwm-cloud-diff-txt">检测到云端面具有新改动，建议先拉取云端最新内容再顺延编号写入，避免覆盖或编号冲突。</div>
 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -35162,9 +35160,12 @@ ${moduleKey === 'tool' ? '支持全部云端面具直写（无需先入面具库
 <div style="display:flex;flex-direction:column;gap:5px;">
 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
 <label style="font-size:11.5px;font-weight:750;color:#3E3431;">目标面具</label>
+<span style="display:inline-flex;align-items:center;gap:5px;">
+<button type="button" class="cmh-mf-act-btn" id="mwm-refresh-masks" title="实时重新拉取当前穿戴面具">重新识别</button>
 <button type="button" class="cmh-mf-act-btn" id="mwm-copy-plain">复制正文</button>
+</span>
 </div>
-<select class="cmh-pvp-select" id="mwm-target-sel">${optionsHtml}</select>
+<select class="cmh-pvp-select" id="mwm-target-sel">${initOptionsHtml}</select>
 </div>
 <div style="display:flex;flex-direction:column;gap:4px;">
 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
@@ -35178,7 +35179,7 @@ ${moduleKey === 'tool' ? '支持全部云端面具直写（无需先入面具库
 </div>
 <div style="display:flex;justify-content:flex-end;gap:7px;margin-top:2px;">
 <button type="button" class="cmh-pvp-btn" data-close>取消</button>
-<button type="button" class="cmh-pvp-btn primary" id="mwm-confirm" ${hasAnyTarget ? '' : 'disabled'}>确认写入并同步网页</button>
+<button type="button" class="cmh-pvp-btn primary" id="mwm-confirm" ${initModel.hasAnyTarget ? '' : 'disabled'}>确认写入并同步网页</button>
 </div>
 </div>
 `;
@@ -35187,6 +35188,9 @@ const selEl = mask.querySelector('#mwm-target-sel');
 const taEl = mask.querySelector('#mwm-preview-ta');
 const endHintEl = mask.querySelector('#mwm-endtag-hint');
 const confirmBtn = mask.querySelector('#mwm-confirm');
+const noMaskBarEl = mask.querySelector('#mwm-no-mask-bar');
+const noMaskTxtEl = mask.querySelector('#mwm-no-mask-txt');
+const refreshMasksBtn = mask.querySelector('#mwm-refresh-masks');
 const resolveSelectedTarget = () => {
 const v = String(selEl?.value || '');
 if (v.startsWith('site:')) {
@@ -35237,7 +35241,7 @@ endHintEl.textContent = cTag
 }
 if (confirmBtn) confirmBtn.disabled = !target;
 };
-enhanceSelectToSearchCombo(selEl, {
+const selCombo = enhanceSelectToSearchCombo(selEl, {
 placeholder: '搜索或选择目标面具...',
 emptyText: '无匹配面具',
 });
@@ -35251,20 +35255,42 @@ const hideCloudDiffBar = () => {
 latestDetectedCloudSlot = null;
 if (diffBarEl) { diffBarEl.hidden = true; diffBarEl.style.display = 'none'; }
 };
-const checkCloudDiffForSelectedMask = async () => {
+const syncTargetSelectOptions = (preferWorn = false, finishedEmptyMsg = '') => {
+const prevVal = String(selEl?.value || '');
+const model = buildTargetOptionsModel();
+if (selEl) {
+if (model.hasAnyTarget) {
+const keepPrev = !preferWorn && prevVal && model.optionEntries.some((o) => o.value === prevVal);
+const nextVal = keepPrev ? prevVal : model.defaultVal;
+selEl.innerHTML = model.optionEntries
+.map((opt) => `<option value="${escHtml(opt.value)}" ${opt.value === nextVal ? 'selected' : ''}>${escHtml(opt.label)}</option>`)
+.join('');
+selEl.value = nextVal;
+} else {
+selEl.innerHTML = `<option value="">${escHtml(finishedEmptyMsg || '未检测到可用云端或本地面具')}</option>`;
+selEl.value = '';
+}
+}
+if (noMaskBarEl) {
+noMaskBarEl.hidden = model.hasAnyTarget;
+noMaskBarEl.style.display = model.hasAnyTarget ? 'none' : 'flex';
+if (!model.hasAnyTarget && noMaskTxtEl && finishedEmptyMsg) {
+noMaskTxtEl.textContent = finishedEmptyMsg;
+}
+}
+if (selCombo && typeof selCombo.sync === 'function') selCombo.sync();
+updatePreviewForMask();
+return model;
+};
+const evaluateCloudDiffWithList = (siteMasks) => {
 hideCloudDiffBar();
 const picked = resolveSelectedTarget();
-if (!authToken) return;
-const seq = ++mwmCheckSeq;
-try {
-const siteMasks = await fetchAllSiteMasks();
-if (!mask.isConnected || seq !== mwmCheckSeq) return;
 if (picked.kind === 'site') {
 updatePreviewForMask();
 return;
 }
 const target = picked.localMask;
-if (!target) return;
+if (!target || !Array.isArray(siteMasks) || !siteMasks.length) return;
 const slot = (target.sourceMaskId && siteMasks.find((sm) => sm.maskId === target.sourceMaskId))
 || siteMasks.find((sm) => normMaskRemarkKey(sm) === normMaskRemarkKey(target) && String(sm.maskName || '').trim() === String(target.maskName || '').trim())
 || null;
@@ -35280,7 +35306,65 @@ diffTxtEl.textContent = `检测到云端面具「${getMaskDisplayTitle(target)}�
 }
 if (diffBarEl) { diffBarEl.hidden = false; diffBarEl.style.display = 'flex'; }
 }
-} catch (_) {}
+};
+const refreshLiveTargetsAndCheckDiff = async (preferWorn = false, showToastFeedback = false) => {
+hideCloudDiffBar();
+scanStoredAuth();
+const seq = ++mwmCheckSeq;
+if (refreshMasksBtn) {
+refreshMasksBtn.disabled = true;
+refreshMasksBtn.textContent = '识别中…';
+}
+try {
+const ctxLive = getCurrentChatContextForMasks();
+const ridLive = ctxLive.roleId || chatCtx.roleId || '';
+const sidHint = ctxLive.sessionId || (ridLive ? (activeRoleSessionIdMap.get(ridLive) || findLatestSessionIdFromPerfResources(ridLive)) : '') || '';
+const getCharTask = ridLive
+? apiRequest(`/api/characters/get?id=${encodeURIComponent(ridLive)}${sidHint ? `&sessionId=${encodeURIComponent(sidHint)}` : ''}`, 'GET')
+.then((raw) => {
+const d = raw?.data || raw?.character || raw;
+const lsid = realSessionId(d?.lastSessionId || d?.sessionId);
+if (lsid) activeRoleSessionIdMap.set(ridLive, lsid);
+const cm = d?.currentMaskId;
+const dm = d?.defaultMaskId;
+if (cm != null && String(cm).trim() && String(cm).trim() !== '0') {
+activeRoleSiteMaskIdMap.set(ridLive, String(cm).trim());
+lastUsedGlobalSiteMaskId = String(cm).trim();
+}
+if (dm != null && String(dm).trim() && String(dm).trim() !== '0') {
+fallbackRoleSiteMaskIdMap.set(ridLive, String(dm).trim());
+}
+})
+.catch(() => {})
+: Promise.resolve();
+const [siteMasks] = await Promise.all([
+fetchAllSiteMasks([], { allowActiveRefresh: true }).catch(() => (Array.isArray(state.maskSiteCache) ? state.maskSiteCache : [])),
+getCharTask,
+]);
+if (!mask.isConnected || seq !== mwmCheckSeq) return;
+const nextModel = syncTargetSelectOptions(
+preferWorn,
+'当前账号暂无可用面具，可先去创建面具或一键复制正文手动粘贴。'
+);
+evaluateCloudDiffWithList(siteMasks);
+if (showToastFeedback) {
+if (nextModel.wornValidCloud) {
+showPortalToast(`已锁定当前穿戴面具「${getSiteMaskDisplayLabel(nextModel.wornValidCloud)}」`, 2200, false);
+} else if (nextModel.hasAnyTarget) {
+showPortalToast(`已刷新 ${nextModel.optionEntries.length} 个可用面具`, 2000, false);
+} else {
+showPortalToast('未检测到云端或本地面具（可确认登录状态后重试）', 2400, false);
+}
+}
+} catch (_) {
+if (!mask.isConnected || seq !== mwmCheckSeq) return;
+syncTargetSelectOptions(false, '拉取面具失败，可点「重新识别」或一键复制正文手动粘贴。');
+} finally {
+if (refreshMasksBtn && mask.isConnected) {
+refreshMasksBtn.disabled = false;
+refreshMasksBtn.textContent = '重新识别';
+}
+}
 };
 pullCloudBtn?.addEventListener('click', async () => {
 const target = resolveSelectedTarget().localMask;
@@ -35301,11 +35385,14 @@ hideCloudDiffBar();
 updatePreviewForMask();
 }
 });
+refreshMasksBtn?.addEventListener('click', () => {
+void refreshLiveTargetsAndCheckDiff(true, true);
+});
 updatePreviewForMask();
-void checkCloudDiffForSelectedMask();
+void refreshLiveTargetsAndCheckDiff(true, false);
 selEl?.addEventListener('change', () => {
 updatePreviewForMask();
-void checkCloudDiffForSelectedMask();
+evaluateCloudDiffWithList(state.maskSiteCache);
 });
 bindTaExpandBtn(mask.querySelector('#mwm-expand-preview'), () => {
 openExpandedTextModal({
@@ -35632,26 +35719,47 @@ const suffix = (!nativeMode && wornHasCmd) ? ' · 记忆指令已生效' : '';
 showPortalToast(`当前使用面具「${siteName}」，云端与面具库内容一致${suffix}`, 5000, false);
 return;
 }
-if (!nativeMode) {
-const tag = wornHasCmd ? '未入库 · 记忆指令已生效' : '未入库 · 待写入指令';
+const tag = nativeMode
+? '云端面具 · 可直接归档写入'
+: (wornHasCmd ? '未入库 · 记忆指令已生效' : '未入库 · 待写入指令');
 showPortalToast(`当前使用面具「${siteName}」（${tag}）`, 5000, false);
 }
-}
 let probeSeq = 0;
+let probeAuthRetryTimer = 0;
+let probeAuthRetryCount = 0;
 async function probeActiveSiteMaskForChat(routeKey, roleId, forceRefresh = false) {
 if (!active || !roleId) return;
 if (!forceRefresh && siteMaskProbeRoute === routeKey) return;
+scanStoredAuth();
+if (!authToken) {
+if (probeAuthRetryCount < 4) {
+probeAuthRetryCount++;
+clearTimeout(probeAuthRetryTimer);
+probeAuthRetryTimer = setTimeout(() => {
+probeAuthRetryTimer = 0;
+if (active && getCurrentChatRoleKey() === roleId) {
+void probeActiveSiteMaskForChat(getCurrentChatRouteKey(), roleId, forceRefresh);
+}
+}, 900);
+}
+return;
+}
+probeAuthRetryCount = 0;
+clearTimeout(probeAuthRetryTimer);
+probeAuthRetryTimer = 0;
 siteMaskProbeRoute = routeKey;
 const mySeq = ++probeSeq;
-scanStoredAuth();
-if (!authToken) return;
 siteMaskProbeInFlight = true;
+let settledMask = null;
+let settledSig = '';
+let autoSyncedNow = false;
+try {
 try {
 const chatCtxNow = getCurrentChatContextForMasks();
 const sidHint = chatCtxNow.sessionId || activeRoleSessionIdMap.get(roleId) || findLatestSessionIdFromPerfResources(roleId) || '';
 const getUrl = `/api/characters/get?id=${encodeURIComponent(roleId)}${sidHint ? `&sessionId=${encodeURIComponent(sidHint)}` : ''}`;
 const tasks = [
-fetchAllSiteMasks().catch(() => []),
+fetchAllSiteMasks([], { allowActiveRefresh: true }).catch(() => []),
 apiRequest(getUrl, 'GET')
 .then((raw) => {
 const d = raw?.data || raw?.character || raw;
@@ -35671,10 +35779,7 @@ fallbackRoleSiteMaskIdMap.set(roleId, String(dm).trim());
 ];
 await Promise.all(tasks);
 } catch (_) {}
-if (!active || mySeq !== probeSeq || getCurrentChatRoleKey() !== roleId) {
-if (mySeq === probeSeq) siteMaskProbeInFlight = false;
-return;
-}
+if (!active || mySeq !== probeSeq || getCurrentChatRoleKey() !== roleId) return;
 for (let attempt = 0; attempt < 5; attempt++) {
 if (!active || mySeq !== probeSeq || getCurrentChatRoleKey() !== roleId) return;
 const perfSid = findLatestSessionIdFromPerfResources(roleId);
@@ -35693,7 +35798,7 @@ lastUsedGlobalSiteMaskId = String(cm2).trim();
 let domNow = readDisplayedSiteMaskFromDom(state.maskSiteCache);
 if (domNow) {
 if (domNow._domOnly) {
-await fetchAllSiteMasks().catch(() => []);
+await fetchAllSiteMasks([], { allowActiveRefresh: true }).catch(() => []);
 if (!active || mySeq !== probeSeq || getCurrentChatRoleKey() !== roleId) return;
 domNow = readDisplayedSiteMaskFromDom(state.maskSiteCache);
 }
@@ -35713,9 +35818,8 @@ if (activeRoleSiteMaskIdMap.has(roleId)) break;
 await sleep(200);
 }
 if (!active || mySeq !== probeSeq || getCurrentChatRoleKey() !== roleId) return;
-const settledMask = resolveActiveSiteMaskForChat(roleId);
-const settledSig = settledMask ? `${settledMask.maskId || ''}|${getSiteMaskDisplayLabel(settledMask)}` : '';
-let autoSyncedNow = false;
+settledMask = resolveActiveSiteMaskForChat(roleId);
+settledSig = settledMask ? `${settledMask.maskId || ''}|${getSiteMaskDisplayLabel(settledMask)}` : '';
 if (!isNativeMode(roleId) && settledMask && !settledMask._domOnly && settledMask.maskId && !siteMaskHasMemCmd(settledMask) && !hasUserChosenEphemeralForMask(settledMask.maskId, roleId)) {
 const syncRes = await syncCurrentChatMaskMemCmd(roleId, {
 lazy: false,
@@ -35728,7 +35832,10 @@ autoSyncedNow = true;
 lastEphemeralNoticeRoute = routeKey;
 }
 }
+} finally {
 if (mySeq === probeSeq) siteMaskProbeInFlight = false;
+}
+if (!active || mySeq !== probeSeq || getCurrentChatRoleKey() !== roleId) return;
 pushArchiveDirectiveToBridge(false);
 if (!autoSyncedNow) {
 showRouteMaskNoticeIfNeeded(routeKey, roleId, forceRefresh);
@@ -35740,7 +35847,7 @@ domMaskRecheckTimer = 0;
 if (!active || mySeq !== probeSeq || getCurrentChatRoleKey() !== roleId) return;
 let domLater = readDisplayedSiteMaskFromDom(state.maskSiteCache);
 if (domLater && domLater._domOnly) {
-await fetchAllSiteMasks().catch(() => []);
+await fetchAllSiteMasks([], { allowActiveRefresh: true }).catch(() => []);
 if (!active || mySeq !== probeSeq || getCurrentChatRoleKey() !== roleId) return;
 domLater = readDisplayedSiteMaskFromDom(state.maskSiteCache);
 }
@@ -37610,8 +37717,8 @@ cm: 'AI 本轮输出的当前记忆（单条无编号，不叠加）',
 stm: `短期记忆累积，满 ${STM_LIMIT} 条发消息时自动归档进长期`,
 ltm: pmOn
 ? `长期记忆累积，满 ${LTM_LIMIT} 条发消息时自动归档进永久`
-: '长期记忆累积（可随时点「写入面具」转入 Part 2）',
-pm: '永久记忆累积（可随时点「写入面具」转入 Part 2）',
+: '长期记忆累积，支持修改，可随时点写入面具存入。（模板在右上角设置选取）',
+pm: '永久记忆累积，支持修改，可随时点写入面具存入。（模板在右上角设置选取）',
 };
 ta.placeholder = phMap[activeTab] || '';
 }
@@ -38282,6 +38389,11 @@ scanNow();
 }
 function scanNow() {
 if (!active) return;
+const curRidEarly = getCurrentChatRoleKey();
+const curRouteEarly = getCurrentChatRouteKey();
+if (maskDataLoaded && curRidEarly && curRouteEarly && siteMaskProbeRoute !== curRouteEarly) {
+void probeActiveSiteMaskForChat(curRouteEarly, curRidEarly);
+}
 const chat = currentChat();
 if (!chat) return;
 const rows = getMessageRows(chat);
@@ -38929,6 +39041,10 @@ clearTimeout(userCleanTimer);
 clearTimeout(userCleanRetryTimer);
 clearTimeout(domMaskRecheckTimer);
 clearTimeout(sidebarMaskCheckTimer);
+clearTimeout(probeAuthRetryTimer);
+probeAuthRetryTimer = 0;
+probeAuthRetryCount = 0;
+siteMaskProbeInFlight = false;
 sidebarMaskCheckTimer = 0;
 userCleanTimer = 0;
 userCleanRetryTimer = 0;
