@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.8.5
+// @version      2.8.6
 // @author       Choyi
-// @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、当前页按作者一键收藏、收藏未聊复查与MUMU-1.5静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
+// @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、私人云加密同步、口粮统计与重说反查、当前页按作者一键收藏、收藏未聊复查与静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
 // @match        https://chat.mufy.ai/*
@@ -17,6 +17,7 @@
 // @grant        GM.deleteValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
+// @connect      api.github.com
 // @connect      raw.githubusercontent.com
 // @connect      mufy-name-submit.852015364.workers.dev
 // @run-at       document-start
@@ -30,14 +31,14 @@ const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 const ORIGIN = 'https://chat.mufy.ai';
 const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
 const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-const HOOK_FLAG = '__cmhNetworkHookedV285';
+const HOOK_FLAG = '__cmhNetworkHookedV286';
 const _ORIG_SIG_CODES = [67, 104, 111, 121, 105, 32, 40, 101, 101, 41];
 const _ORIG_NS_CODES = [101, 101, 45, 99, 104, 111, 121, 105, 45, 109, 117, 102, 121];
 const getOrigAuthorFingerprint = () => String.fromCharCode(..._ORIG_SIG_CODES);
 const getOrigBuildTag = () => `${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;
 const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
 ? String(GM_info.script.version)
-: '2.8.5';
+: '2.8.6';
 const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
 const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -81,6 +82,7 @@ switchAcc: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4"/><p
 plus: '<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
 bolt: '<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
 cloudSync: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 13 12 17 16 13"/><line x1="12" y1="9" x2="12" y2="17"/></svg>',
+privateCloud: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M6.8 17.5H6a4.5 4.5 0 0 1-.42-8.98A6 6 0 0 1 17.2 7.1 4 4 0 0 1 20 11a3.9 3.9 0 0 1-1.3 2.9"/><rect x="10" y="14" width="8" height="6" rx="1.5"/><path d="M12 14v-1.8a2 2 0 0 1 4 0V14"/></svg>',
 arrowRight: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',
 pin: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h1V3H7v2h1a1 1 0 0 1 1 1z"/></svg>',
 send: '<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
@@ -96,35 +98,44 @@ const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
 const DIAG_LOG_MAX = 80;
 const SCRIPT_CHANGELOG = [
 {
+version: '2.8.6',
+date: '2026-12-14',
+added: [
+'新增「私人云同步」，支持多端加密同步、冲突管理与历史回档',
+'账号管理新增「口粮统计」与消费记录重说反查',
+],
+fixed: [
+'优化聊天页顶部提示气泡排版与防重叠，修复多端同步兼容问题',
+],
+},
+{
 version: '2.8.5',
 date: '2026-12-13',
 added: [
-'写入面具弹窗支持实时识别并锁定当前使用面具',
-'新增「即时发送」绿色状态提示，优化记忆区提示文案',
+'写入面具弹窗支持锁定当前面具，新增即时发送绿色提示',
 ],
 fixed: [
-'修复切换对话不提示当前面具与归档工具无法识别面具问题',
+'修复切换对话与归档工具面具识别问题',
 ],
 },
 {
 version: '2.8.4',
 date: '2026-12-13',
 added: [
-'批量整理跨账号打招呼自动跳过已聊角色',
-'面具导入兼容外部面具 JSON 格式',
+'批量整理跨账号打招呼自动跳过已聊角色，面具导入兼容外部格式',
 ],
 fixed: [
-'修复跨账号执行与面具同步偶发登录过期报错',
+'修复跨账号与面具同步偶发登录过期报错',
 ],
 },
 {
 version: '2.8.3',
 date: '2026-12-12',
 added: [
-'主面板与聊天浮窗的模式开关实时同步',
+'主面板与聊天浮窗模式开关实时同步',
 ],
 fixed: [
-'修复美化卡下弹窗文字发白与偶发误报未登录',
+'修复美化卡弹窗文字发白与偶发误报未登录',
 ],
 },
 {
@@ -135,16 +146,6 @@ added: [
 ],
 fixed: [
 '优化模型排序与批量整理交互',
-],
-},
-{
-version: '2.8.1',
-date: '2026-12-11',
-added: [
-'快捷追更支持全站「查作者」与作者数字 ID',
-],
-fixed: [
-'修复作者主页跳转路径',
 ],
 },
 ];
@@ -598,6 +599,7 @@ if (lsVal !== null) return lsVal;
 return fallback;
 }
 async function storeSet(key, val) {
+psNotifyStoreWrite(key);
 const str = typeof val === 'string' ? val : JSON.stringify(val);
 const [gmOk, idbOk] = await Promise.all([
 gmRawWrite(key, str),
@@ -14956,7 +14958,7 @@ if (memoryZoneRuntime && typeof memoryZoneRuntime.syncBridgeState === 'function'
 memoryZoneRuntime.syncBridgeState(true);
 }
 if (typeof onChooseEphemeral === 'function') onChooseEphemeral();
-showPortalToast(`面具「${maskLabel}」保持原指令，记忆区已启用即时发送`, 3200, false);
+showPortalToast(`面具「${maskLabel}」保持原样，已启即时发送`, 3000, false);
 };
 modal.querySelector('#mcl-go-edit')?.addEventListener('click', () => {
 if (choiceStepEl) { choiceStepEl.hidden = true; choiceStepEl.style.display = 'none'; }
@@ -15148,7 +15150,7 @@ curTok: cmdTok,
 overTok: cmdTok - 1000,
 });
 } else if (!silent) {
-showPortalToast(`面具「${slotLabel}」指令区 ${cmdTok}/1000 token 超出上限，已启用即时发送`, 3500, false);
+showPortalToast(`面具「${slotLabel}」指令超限（${cmdTok}/1000），已启即时发送`, 3500, false);
 }
 return { ok: false, changed: false, reason: 'overflow', tok: cmdTok, over: cmdTok - 1000, slot, mask: targetMask };
 }
@@ -15185,10 +15187,10 @@ if (memoryZoneRuntime && typeof memoryZoneRuntime.syncBridgeState === 'function'
 const isOnThisChat = Boolean(chatCtx.roleId && chatCtx.roleId === roleId);
 if (showRefreshToast && isOnThisChat) {
 const toastMsg = options.actionHint
-? `${options.actionHint}（「${slotLabel}」），刷新后生效`
+? `${options.actionHint.replace('{slot}', slotLabel)}，刷新生效`
 : (shouldAttach
-? `已为面具「${slotLabel}」写入记忆指令，刷新后生效`
-: `已为面具「${slotLabel}」撤出记忆指令，刷新后生效`);
+? `面具「${slotLabel}」已写入记忆指令，刷新生效`
+: `面具「${slotLabel}」已撤出记忆指令，刷新生效`);
 showPortalToast(toastMsg, 8500, false, {
 actionLabel: '立即刷新',
 onAction: () => W.location.reload(),
@@ -15453,7 +15455,7 @@ const msg = parts.join('，') + (updated ? '（刷新聊天页即可按新规则
 setStatus(msg || '同步刷新完成', (overflow.length || failed) ? 'warn' : 'ok');
 showToast(msg || '同步刷新完成', (overflow.length || failed) ? 'warn' : 'ok');
 if (updated > 0 && getCurrentChatContextForMasks().roleId) {
-showPortalToast(`已同步刷新 ${updated} 个平台面具，刷新聊天页即可生效`, 6500, false, {
+showPortalToast(`已同步 ${updated} 个面具，刷新页面生效`, 6500, false, {
 actionLabel: '立即刷新',
 onAction: () => W.location.reload(),
 });
@@ -17509,7 +17511,7 @@ try { await bindSessionMaskApi(targetSessionId, conflictSlot.maskId); } catch (_
 }
 const capturedSlot = { ...conflictSlot };
 showPortalToast(
-`当前使用面具「${maskTitle}」，检测到云端内容有新变动，请前往确认`,
+`面具「${maskTitle}」云端有新变动，请确认`,
 10000,
 false,
 {
@@ -17700,7 +17702,7 @@ return;
 state.maskLastAutoKey = runKey;
 const res = await applyLocalMaskToCharacter(localMask, { roleId: ctx.roleId, isAuto: true, silent: true });
 if (res === true) {
-showPortalToast(`已自动切换为绑定面具「${getMaskDisplayTitle(localMask)}」${state.maskAutoRefreshAfterBind ? '' : '（如需生效请刷新页面）'}`, 3500, false);
+showPortalToast(`已切至绑定面具「${getMaskDisplayTitle(localMask)}」${state.maskAutoRefreshAfterBind ? '' : '，刷新生效'}`, 3500, false);
 }
 }
 function exportMaskBackupJson() {
@@ -20428,8 +20430,19 @@ flex-shrink: 0;
 display: flex; flex-direction: column; gap: 6px;
 }
 .cmh-home-update-float-row {
-display: flex; justify-content: flex-end; align-items: center; gap: 6px;
+display: flex; justify-content: space-between; align-items: center; gap: 6px;
 }
+.cmh-home-float-right {
+display: inline-flex; align-items: center; gap: 6px; margin-left: auto;
+}
+.cmh-home-update-pill .cmh-ps-dot {
+width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px;
+background: #B8C6D8; display: none;
+}
+.cmh-home-update-pill.ps-ok .cmh-ps-dot { display: inline-block; background: #4FA576; box-shadow: 0 0 0 2px rgba(79,165,118,0.22); }
+.cmh-home-update-pill.ps-busy .cmh-ps-dot { display: inline-block; background: #6C98CE; box-shadow: 0 0 0 2px rgba(108,152,206,0.25); }
+.cmh-home-update-pill.ps-warn .cmh-ps-dot { display: inline-block; background: #D4933B; box-shadow: 0 0 0 2px rgba(212,147,59,0.24); }
+.cmh-home-update-pill.ps-err .cmh-ps-dot { display: inline-block; background: #C85A6E; box-shadow: 0 0 0 2px rgba(200,90,110,0.24); }
 .cmh-home-update-pill {
 display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 padding: 4px 10px; border-radius: 999px;
@@ -24165,58 +24178,103 @@ to { stroke-dashoffset: 31.42; }
 #cmh-pv-portal .cmh-pvp-toast {
 position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top, 14px)); bottom: auto;
 transform: translateX(-50%) translateY(-10px) scale(0.97);
-max-width: min(440px, calc(100vw - 24px)); text-align: left; line-height: 1.44;
-z-index: 2147483647; padding: 8px 14px 8px 11px; border-radius: 16px;
+width: max-content; max-width: min(368px, calc(100vw - 28px));
+text-align: left; line-height: 1.46;
+z-index: 2147483647; padding: 8.5px 14px 8.5px 11px; border-radius: 15px;
 overflow: hidden;
-background: linear-gradient(135deg, rgba(232, 241, 252, 0.92), rgba(252, 250, 248, 0.94));
-color: #33537A;
-border: 1px solid rgba(255, 255, 255, 0.92);
+background: linear-gradient(155deg, rgba(238, 245, 253, 0.96), rgba(252, 250, 247, 0.97));
+color: #355275;
+border: 1px solid rgba(255, 255, 255, 0.96);
 backdrop-filter: blur(20px) saturate(155%); -webkit-backdrop-filter: blur(20px) saturate(155%);
-font-size: 11.5px; font-weight: 700; pointer-events: none;
-box-shadow: 0 8px 24px rgba(64, 88, 120, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+font-size: 12px; font-weight: 700; pointer-events: none;
+box-shadow: 0 10px 28px rgba(56, 80, 112, 0.20), 0 1px 4px rgba(56, 80, 112, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 opacity: 0; will-change: opacity, transform;
-transition: opacity 0.56s cubic-bezier(0.4, 0, 0.2, 1), transform 0.56s cubic-bezier(0.4, 0, 0.2, 1), top 0.28s ease;
+transition: opacity 0.44s cubic-bezier(0.4, 0, 0.2, 1), transform 0.44s cubic-bezier(0.4, 0, 0.2, 1), top 0.28s ease;
 }
 #cmh-pv-portal .cmh-pvp-toast::after {
 content: ''; position: absolute; inset: 0; width: 42%;
-background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.68), transparent);
+background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
 transform: translateX(-140%) skewX(-20deg);
 pointer-events: none; opacity: 0;
 }
 #cmh-pv-portal .cmh-pvp-toast.show {
 opacity: 1;
 transform: translateX(-50%) translateY(0) scale(1);
-transition: opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1), transform 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+transition: opacity 0.48s cubic-bezier(0.16, 1, 0.3, 1), transform 0.48s cubic-bezier(0.16, 1, 0.3, 1), top 0.28s ease;
 }
 #cmh-pv-portal .cmh-pvp-toast.has-action {
 pointer-events: auto;
-padding: 6px 10px 6px 11px;
+min-width: min(272px, calc(100vw - 24px));
+max-width: min(364px, calc(100vw - 24px));
+padding: 10px 11px 9.5px;
+border-radius: 17px;
+}
+#cmh-pv-portal .cmh-pvp-toast-inner {
+position: relative; z-index: 1;
+display: flex; align-items: center; justify-content: center; gap: 7.5px;
+filter: blur(2px); opacity: 0.4;
+transition: filter 0.54s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.54s cubic-bezier(0.4, 0, 0.2, 1);
+}
+#cmh-pv-portal .cmh-pvp-toast.has-action .cmh-pvp-toast-inner {
+align-items: center; gap: 9px;
+}
+#cmh-pv-portal .cmh-pvp-toast.show .cmh-pvp-toast-inner {
+filter: blur(0); opacity: 1;
+transition: filter 0.46s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.46s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#cmh-pv-portal .cmh-pvp-toast-side {
+width: 24px; height: 24px; flex: 0 0 24px;
+display: inline-flex; align-items: center; justify-content: center;
+}
+#cmh-pv-portal .cmh-pvp-toast-center {
+flex: 1 1 auto; min-width: 0;
+display: flex; flex-direction: column; align-items: center;
+text-align: center;
+}
+#cmh-pv-portal .cmh-pvp-toast-msg {
+flex: 1 1 auto; min-width: 0; word-break: break-word; overflow-wrap: anywhere;
+}
+#cmh-pv-portal .cmh-pvp-toast.has-action .cmh-pvp-toast-msg {
+width: 100%; text-align: center; line-height: 1.44;
+}
+#cmh-pv-portal .cmh-pvp-toast-actions {
+width: 100%;
+display: flex; align-items: center; justify-content: center;
+margin-top: 7.5px; padding-top: 7px;
+border-top: 1px dashed rgba(186, 208, 234, 0.62);
+}
+#cmh-pv-portal .cmh-pvp-toast-close {
+width: 24px; height: 24px; flex: 0 0 24px; padding: 0;
+border: none; background: transparent; color: #D25368;
+display: inline-flex; align-items: center; justify-content: center;
+cursor: pointer; transition: color .15s ease, transform .12s ease, opacity .15s ease;
+}
+#cmh-pv-portal .cmh-pvp-toast-close:hover { color: #B6384E; }
+#cmh-pv-portal .cmh-pvp-toast-close:active { transform: scale(0.88); opacity: 0.8; }
+#cmh-pv-portal .cmh-pvp-toast-close svg {
+width: 14px; height: 14px; stroke: currentColor; fill: none;
+stroke-width: 2.3; stroke-linecap: round; display: block;
 }
 #cmh-pv-portal .cmh-pvp-toast-act {
-margin-left: 6px; padding: 3px 9px; border-radius: 999px; border: 0;
-background: linear-gradient(135deg, #8FB4DF, #769FD1); color: #ffffff;
-font-size: 10.5px; font-weight: 800; line-height: 1.25; cursor: pointer;
+padding: 4.5px 16px; border-radius: 999px; border: 0;
+background: linear-gradient(135deg, #7FA7D6, #5D86BC); color: #ffffff;
+font-size: 11.5px; font-weight: 800; line-height: 1.25; cursor: pointer;
 flex: 0 0 auto; white-space: nowrap;
-box-shadow: 0 2px 6px rgba(102, 138, 184, 0.28);
+box-shadow: 0 3px 9px rgba(93, 134, 188, 0.30);
+transition: filter .15s ease, transform .12s ease;
 }
+#cmh-pv-portal .cmh-pvp-toast-act:hover { filter: brightness(1.04); }
 #cmh-pv-portal .cmh-pvp-toast-act:active { transform: scale(0.96); }
 #cmh-pv-portal .cmh-pvp-toast.show.sheen::after {
 animation: cmh-pvp-toast-sheen 1.15s ease-out 1;
 }
-#cmh-pv-portal .cmh-pvp-toast-inner {
-position: relative; z-index: 1;
-display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-filter: blur(2.5px); opacity: 0.35;
-transition: filter 0.72s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.72s cubic-bezier(0.4, 0, 0.2, 1);
-}
-#cmh-pv-portal .cmh-pvp-toast.show .cmh-pvp-toast-inner {
-filter: blur(0); opacity: 1;
-transition: filter 0.60s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.60s cubic-bezier(0.16, 1, 0.3, 1);
-}
 #cmh-pv-portal .cmh-pvp-toast-ring {
-width: 13px; height: 13px; flex: 0 0 13px;
+width: 14px; height: 14px; flex: 0 0 14px;
 color: #6491C8; display: block; overflow: visible;
 filter: drop-shadow(0 0 2.5px rgba(126, 174, 234, 0.48));
+}
+#cmh-pv-portal .cmh-pvp-toast.has-action .cmh-pvp-toast-ring {
+width: 16px; height: 16px; flex: 0 0 16px;
 }
 #cmh-pv-portal .cmh-pvp-toast.show .cmh-pvp-toast-ring-arc {
 animation: cmh-pvp-ring-drain var(--cmh-pvp-dur, 3000ms) linear forwards;
@@ -24226,9 +24284,17 @@ animation-play-state: paused;
 }
 @media (max-width: 640px) {
 #cmh-pv-portal .cmh-pvp-toast {
-font-size: 11px; padding: 7px 12px 7px 10px; top: max(12px, env(safe-area-inset-top, 12px)); bottom: auto; max-width: calc(100vw - 24px);
+font-size: 11.5px; padding: 8px 13px 8px 11px;
+top: max(12px, env(safe-area-inset-top, 12px)); bottom: auto;
+max-width: calc(100vw - 24px);
 }
-#cmh-pv-portal .cmh-pvp-toast-ring { width: 12px; height: 12px; flex: 0 0 12px; }
+#cmh-pv-portal .cmh-pvp-toast.has-action {
+min-width: min(268px, calc(100vw - 24px));
+max-width: calc(100vw - 24px);
+padding: 9.5px 10px 9px;
+}
+#cmh-pv-portal .cmh-pvp-toast-ring { width: 13px; height: 13px; flex: 0 0 13px; }
+#cmh-pv-portal .cmh-pvp-toast.has-action .cmh-pvp-toast-ring { width: 15px; height: 15px; flex: 0 0 15px; }
 }
 @keyframes cmh-cost-rise {
 0%   { transform: translate3d(var(--anchor-x, 0%), 10px, 0); }
@@ -25402,8 +25468,15 @@ if (!toast) return;
 let nextTop = '';
 if (roundBubbleEl && roundBubbleEl.classList.contains('show')) {
 const r = roundBubbleEl.getBoundingClientRect();
-if (r.height > 0 && r.bottom > 0) {
-nextTop = `${Math.round(r.bottom + 8)}px`;
+let restingBottom = 0;
+try {
+const cssTop = parseFloat(W.getComputedStyle(roundBubbleEl).top);
+const layoutH = roundBubbleEl.offsetHeight || r.height || 0;
+if (Number.isFinite(cssTop) && layoutH > 0) restingBottom = cssTop + layoutH;
+} catch (_) {}
+const targetBottom = Math.max(r.bottom || 0, restingBottom);
+if (targetBottom > 0) {
+nextTop = `${Math.ceil(targetBottom + 12)}px`;
 }
 }
 toast.style.top = nextTop;
@@ -25431,14 +25504,18 @@ const t = document.createElement('div');
 t.className = `cmh-pvp-toast${hasAction ? ' has-action' : ''}`;
 t.style.setProperty('--cmh-pvp-dur', `${stay}ms`);
 const ringSvg = `<svg class="cmh-pvp-toast-ring" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.4"/><circle class="cmh-pvp-toast-ring-arc" cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="31.42" stroke-dashoffset="0" transform="rotate(-90 7 7)"/></svg>`;
-const actBtnHtml = hasAction ? `<button type="button" class="cmh-pvp-toast-act">${escHtml(String(action.actionLabel))}</button>` : '';
-t.innerHTML = `<span class="cmh-pvp-toast-inner">${ringSvg}<span>${escHtml(String(msg || ''))}</span>${actBtnHtml}</span>`;
+if (hasAction) {
+const closeXSvg = `<svg viewBox="0 0 14 14" aria-hidden="true"><line x1="3.5" y1="3.5" x2="10.5" y2="10.5"/><line x1="10.5" y1="3.5" x2="3.5" y2="10.5"/></svg>`;
+t.innerHTML = `<div class="cmh-pvp-toast-inner"><span class="cmh-pvp-toast-side">${ringSvg}</span><div class="cmh-pvp-toast-center"><span class="cmh-pvp-toast-msg">${escHtml(String(msg || ''))}</span><div class="cmh-pvp-toast-actions"><button type="button" class="cmh-pvp-toast-act">${escHtml(String(action.actionLabel))}</button></div></div><button type="button" class="cmh-pvp-toast-close" title="关闭" aria-label="关闭">${closeXSvg}</button></div>`;
+} else {
+t.innerHTML = `<div class="cmh-pvp-toast-inner">${ringSvg}<span class="cmh-pvp-toast-msg">${escHtml(String(msg || ''))}</span></div>`;
+}
 let remainMs = stay;
 let startedAt = Date.now();
 const dismissToast = () => {
 portalToastHasPriorityAction = false;
 t.classList.remove('show', 'sheen');
-portalToastRemoveTimer = setTimeout(() => { t.remove(); }, 820);
+portalToastRemoveTimer = setTimeout(() => { t.remove(); }, 620);
 };
 const armTimer = (ms) => {
 clearTimeout(portalToastTimer);
@@ -25454,6 +25531,12 @@ t.classList.add('is-paused');
 t.addEventListener('mouseleave', () => {
 t.classList.remove('is-paused');
 armTimer(remainMs);
+});
+t.querySelector('.cmh-pvp-toast-close')?.addEventListener('click', (e) => {
+e.stopPropagation();
+clearTimeout(portalToastTimer);
+clearTimeout(portalToastRemoveTimer);
+dismissToast();
 });
 t.querySelector('.cmh-pvp-toast-act')?.addEventListener('click', (e) => {
 e.stopPropagation();
@@ -28081,7 +28164,7 @@ mutedMap[sessionKey] = Date.now();
 const entries = Object.entries(mutedMap).sort((a, b) => Number(b[1] || 0) - Number(a[1] || 0)).slice(0, 200);
 writeRoundBubbleStore('rb_warn_muted_v1', Object.fromEntries(entries));
 hideChatRoundBubble();
-showPortalToast('本会话不再提醒导出（仅显示轮数，开启新对话/载入存档后恢复）', 3000, false);
+showPortalToast('本会话不再提醒导出（开新对话后恢复）', 2800, false);
 });
 const stayMs = showExportTip ? 8600 : 5200;
 const armTimer = (ms = stayMs) => {
@@ -28096,6 +28179,7 @@ requestAnimationFrame(() => {
 if (roundBubbleEl) {
 roundBubbleEl.classList.add('show');
 syncPortalToastTopOffset();
+setTimeout(syncPortalToastTopOffset, 150);
 }
 });
 });
@@ -29147,12 +29231,17 @@ listEl.innerHTML=`
 <div class="cmh-home-footer">
 <div class="cmh-lume-divider" aria-hidden="true"><span class="cmh-lume-dot"></span><span class="cmh-lume-moon">${ico('miniMoon')}</span><span class="cmh-lume-dot"></span></div>
 <div class="cmh-home-update-float-row">
-<button type="button" class="cmh-home-update-pill ${state.updateAvailable?'is-update-new':''}" id="cmh-home-update-tile" ${state.updateChecking?'disabled':''} title="${state.updateAvailable?`${state.updateLevel==='recommended'?'【推荐更新·修复Bug】':''}v${escHtml(state.latestVersion)}${state.updateNote?'：'+escHtml(state.updateNote):''}`:'检查云端脚本更新'}">
-${ico('refresh')}<span>${state.updateChecking?'检查中...':(state.updateAvailable?(state.updateLevel==='recommended'?'推荐更新':'立即更新'):'检查更新')}</span>
-</button>
 <button type="button" class="cmh-home-update-pill" id="cmh-home-log-btn" title="查看运行记录与版本更新内容">
 ${ico('log')}<span>日志</span>
 </button>
+<div class="cmh-home-float-right">
+<button type="button" class="cmh-home-update-pill ${psGetPillClass()}" id="ps-open" title="${escHtml('私人云同步：' + (psStatus || '未连接'))}">
+<span class="cmh-ps-dot" aria-hidden="true"></span>${ico('privateCloud')}<span>云端同步</span>
+</button>
+<button type="button" class="cmh-home-update-pill ${state.updateAvailable?'is-update-new':''}" id="cmh-home-update-tile" ${state.updateChecking?'disabled':''} title="${state.updateAvailable?`${state.updateLevel==='recommended'?'【推荐更新·修复Bug】':''}v${escHtml(state.latestVersion)}${state.updateNote?'：'+escHtml(state.updateNote):''}`:'检查云端脚本更新'}">
+${ico('refresh')}<span>${state.updateChecking?'检查中...':(state.updateAvailable?(state.updateLevel==='recommended'?'推荐更新':'立即更新'):'检查更新')}</span>
+</button>
+</div>
 </div>
 <div class="cmh-author-credit">
 <div>角色卡小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · 反馈 <button type="button" class="cmh-credit-mail" id="cmh-copy-feedback-mail" style="font-size:8.5px;" title="点击复制反馈邮箱">choyi62ll@gmail.com</button></div>
@@ -29163,7 +29252,7 @@ ${ico('log')}<span>日志</span>
 `;listEl.querySelectorAll('[data-go]').forEach((btn)=>{btn.onclick=(e)=>{if(e.target.closest('#cmh-home-round-switch, #cmh-home-mem-switch'))return;navigateTo(btn.dataset.go);};if(btn.tagName!=='BUTTON'){btn.addEventListener('keydown',(e)=>{if(e.target.closest('#cmh-home-round-switch, #cmh-home-mem-switch'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();
 navigateTo(btn.dataset.go);}});}});listEl.querySelector('#cmh-home-round-switch')?.addEventListener('click',(e)=>{e.stopPropagation();setChatRoundBubbleEnabled(!state.chatRoundBubbleEnabled);});listEl.querySelector('#cmh-home-mem-switch')?.addEventListener('click',(e)=>{e.stopPropagation();setMemoryZoneEnabled(!getMemoryConfig().enabled,true);});listEl.querySelector('#cmh-home-toggle-scroll-dock')?.addEventListener('click',()=>{setScrollDockVisible(!state.scrollDockVisible);
 });listEl.querySelector('#cmh-home-sync-names')?.addEventListener('click',async()=>{const pop=showNameSyncGuidePopover('正在核对并同步共享原名库...');const res=await loadCloudKnownNames('light');if(pop&&res&&res.message){pop.setStatusText(res.message,!res.ok);}});listEl.querySelector('#cmh-home-update-tile')?.addEventListener('click',()=>{if(state.updateAvailable)openScriptUpdateInstall();
-else void checkForScriptUpdate(true);});listEl.querySelector('#cmh-home-log-btn')?.addEventListener('click',openLogModal);listEl.querySelector('#cmh-copy-feedback-mail')?.addEventListener('click',()=>{void copyToClipboard('choyi62ll@gmail.com').then((ok)=>{showToast(ok?'已复制问题反馈邮箱：choyi62ll@gmail.com':'反馈邮箱：choyi62ll@gmail.com','ok');});});}
+else void checkForScriptUpdate(true);});listEl.querySelector('#ps-open')?.addEventListener('click',(e)=>{e.stopPropagation();void psOpen();});listEl.querySelector('#cmh-home-log-btn')?.addEventListener('click',openLogModal);listEl.querySelector('#cmh-copy-feedback-mail')?.addEventListener('click',()=>{void copyToClipboard('choyi62ll@gmail.com').then((ok)=>{showToast(ok?'已复制问题反馈邮箱：choyi62ll@gmail.com':'反馈邮箱：choyi62ll@gmail.com','ok');});});}
 function renderFolderMgrListOnly(){if(state.view!=='organize'||state.orgSubTab!=='folders'||!listEl)return;const statusBox=listEl.querySelector('#fm-status');const listBox=listEl.querySelector('#fm-list');const refreshBtn=listEl.querySelector('#fm-refresh-btn');if(!listBox)return;const fmScrollSnap=captureListViewportAnchor(getListScrollScopeKey());const q=String(state.folderMgrQuery||'').trim().toLocaleLowerCase('zh-CN');
 const folders=state.orgFolders||[];const pendingN=folders.filter((f)=>!state.folderMgrMembers.has(String(f.id))).length;const hl=(text)=>{const s=String(text||'');if(!q)return escHtml(s);const idx=s.toLocaleLowerCase('zh-CN').indexOf(q);if(idx<0)return escHtml(s);return`${escHtml(s.slice(0,idx))}<mark class="cmh-fm-mark">${escHtml(s.slice(idx,idx+q.length))}</mark>${escHtml(s.slice(idx+q.length))}`;
 };const rows=[];for(const f of folders){const fid=String(f.id);const members=state.folderMgrMembers.get(fid);const allCards=Array.isArray(members)?members:[];const count=Array.isArray(members)?members.length:(typeof f.characterCnt==='number'?f.characterCnt:null);if(state.folderMgrOnlyEmpty&&count!==0)continue;const nameHit=!q||String(f.name||'').toLocaleLowerCase('zh-CN').includes(q);
@@ -32100,7 +32189,7 @@ panel.querySelector('#cmh-btn-close').onclick = () => {
 panel.hidden = true;
 if (hasActiveBackgroundTask()) {
 syncBackgroundRunningUI();
-showPortalToast('任务正在后台继续运行（请勿刷新页面），点侧边条可随时查看', 3000, false);
+showPortalToast('任务后台运行中，勿刷新，点侧边条可看', 3000, false);
 }
 };
 panel.querySelector('#cmh-btn-guide').onclick = openGuideModal;
@@ -32125,7 +32214,7 @@ let pageClickSyncTimer = 0;
 document.addEventListener('click', (ev) => {
 try {
 const target = ev?.target;
-if (!target || target.closest?.('#cmh-host, #cmh-pv-portal')) return;
+if (!target || target.closest?.('#cmh-host, #cmh-pv-portal, #cmh-ps-portal-host, #cmh-mem-portal-host')) return;
 if (isAuthorProfilePage() || /^\/chat(?:\/|$)/i.test(W.location.pathname)) return;
 const interactive = target.closest?.('button, [role="tab"], [role="option"], [role="menuitem"]');
 if (!interactive) return;
@@ -32158,6 +32247,7 @@ loadChatRoundBubblePref();
 loadCostAlertPref();
 scanStoredAuth();
 void Promise.all([loadAccountVault(), loadCachedDataForAccount()]).then(() => {
+psBoot();
 renderAll();
 void resumePendingShareFavorite();
 resumePendingAccountFormFill();
@@ -32250,6 +32340,7 @@ time: toStamp(rawTime),
 rawTime,
 currency: curType,
 cost: toCents(-amountNum),
+rawDescription: rawModel,
 model: parsedModel.name,
 tokenUsage: parsedModel.tokenUsage,
 characterId: asStr(r.characterId),
@@ -32293,6 +32384,7 @@ updated: toStamp(r.updatedTime || r.updatedAt),
 modelId: asStr(r.modelId),
 modelTemplateId: asStr(r.modelTemplateId),
 preview: trimPreview(r.content),
+deleted: r.isDeleted === true || r.deleted === true || Boolean(r.deletedAt),
 buckets: [bucketId],
 };
 }
@@ -32367,7 +32459,18 @@ rows.push({ message: m, user: users[0] || null, diff, modelMatched: sameModel })
 }
 return rows.sort((a, b) => Number(b.modelMatched) - Number(a.modelMatched) || a.diff - b.diff);
 }
-function matchTransactions(txs, messages, ops, manualMap, aliases, toleranceMs = 120000) {
+function matchTransactions(txs, messages, ops, manualMap, aliases, toleranceMs = 120000, knownBuckets = []) {
+const validId = (v) => v && !/^0{8}-0000-0000-0000-000000000000$/.test(String(v));
+const bySessionId = new Map();
+const byArchiveId = new Map();
+const collectIdx = (index, id, x) => {
+if (!validId(id) || !validId(x.characterId)) return;
+const k = String(id);
+if (!index.has(k)) index.set(k, new Map());
+index.get(k).set(String(x.characterId), x);
+};
+for (const x of [...ops, ...messages, ...knownBuckets]) collectIdx(bySessionId, x.sessionId, x);
+for (const b of knownBuckets) collectIdx(byArchiveId, b.archiveId, b);
 const assistants = messages.filter((m) => m.role === 'assistant');
 const byDialog = new Map(messages.map((m) => [m.dialogId, m]));
 const indexByModel = new Map();
@@ -32418,19 +32521,42 @@ if (manualTarget) return wrapAssign(tx, manualTarget, 'manual', '用户手动确
 if (tx.dialogId && byDialog.has(tx.dialogId)) return wrapAssign(tx, byDialog.get(tx.dialogId), 'official', '流水与消息编号一致');
 if (tx.characterId) return wrapAssign(tx, { characterId: tx.characterId, sessionId: tx.sessionId, buckets: tx.archiveId ? ['archive:' + tx.archiveId] : [] }, 'official', '流水包含角色编号');
 if (!Number.isFinite(tx.time)) return { ...tx, assignment: null, reason: '流水时间无法识别' };
+const sid = validId(tx.sessionId) ? String(tx.sessionId) : '';
+const aid = validId(tx.archiveId) ? String(tx.archiveId) : '';
+const sk = bySessionId.get(sid);
+const ak = byArchiveId.get(aid);
+if (sk?.size || ak?.size) {
+const ids = new Set([...(sk?.keys() || []), ...(ak?.keys() || [])]);
+const archive = ak?.values().next().value;
+if (ids.size !== 1 || (sid && archive?.sessionId && archive.sessionId !== sid)) {
+return { ...tx, assignment: null, reason: '多个编号冲突' };
+}
+return wrapAssign(
+tx,
+{ characterId: [...ids][0], sessionId: sid || archive?.sessionId || '', buckets: archive ? [archive.id] : [] },
+'official',
+archive ? '流水存档编号匹配' : '流水会话编号匹配'
+);
+}
 const liveHits = ops.filter((o) =>
-o.characterId && o.sessionId && !o.partial &&
-(!o.httpStatus || (o.httpStatus >= 200 && o.httpStatus < 300)) &&
+o.characterId && o.sessionId && (!o.partial || o.receivedContent || o.assistantDialogId) &&
+((!o.httpStatus && (o.receivedContent || o.assistantDialogId)) || (o.httpStatus >= 200 && o.httpStatus < 300)) &&
 Number.isFinite(o.end) &&
 tx.time >= o.start - 2000 && tx.time <= o.end + 15000 &&
-isCompatibleModel(tx, o.modelId)
+(isBilledContinue(tx) ? o.kind === 'continue' : isCompatibleModel(tx, o.modelId))
 );
 if (liveHits.length === 1) {
 const o = liveHits[0];
 const m = o.assistantDialogId ? byDialog.get(o.assistantDialogId) : null;
-return wrapAssign(tx, { ...o, buckets: m?.buckets || [] }, 'live', '实时发送记录匹配', { opId: o.id, isRepeat: !!o.isRepeat });
+return wrapAssign(tx, { ...o, buckets: m?.buckets || [] }, 'live', '实时发送记录匹配', {
+opId: o.id,
+kind: o.kind,
+interrupted: !!o.partial && !o.captureLimit,
+isRepeat: !!o.isRepeat,
+});
 }
 if (liveHits.length > 1) return { ...tx, assignment: null, reason: '同时段存在多个重叠发送操作' };
+if (isBilledContinue(tx)) return { ...tx, assignment: null };
 const mKey = normalizeModelKey(tx.model);
 const list = indexByModel.get(mKey) || [];
 const pts = timeIndex.get(mKey) || [];
@@ -32454,7 +32580,7 @@ const left = list[pos - 1], right = list[pos];
 const before = left && tx.time - left.created <= 1800000 ? left : null;
 const after = right && right.created > tx.time && right.created - tx.time <= 1800000 ? right : null;
 if (before && after && before.sessionId && sessionGroupKey(before) === sessionGroupKey(after)) {
-return wrapAssign(tx, { ...before, buckets: [] }, 'interval', '同一会话同模型前后消息区间匹配');
+return wrapAssign(tx, { ...before, buckets: before.buckets.filter((id) => after.buckets.includes(id)) }, 'interval', '同一会话同模型前后消息区间匹配');
 }
 return { ...tx, assignment: null, reason: list.length ? '未找到唯一会话' : '模型待对应或无同期聊天记录' };
 });
@@ -32474,7 +32600,8 @@ function sumLedgerTotals(rows) {
 return rows.reduce((acc, t) => {
 acc[t.currency === 1 ? 'free' : 'paid'] += t.cost;
 acc.count++;
-if (!t.assignment) acc.unassigned += t.cost;
+if (t.category === 'feeding') acc.confirmed += t.cost;
+else if (!t.assignment) acc.unassigned += t.cost;
 else if (['official', 'manual'].includes(t.assignment.method)) acc.confirmed += t.cost;
 else acc.inferred += t.cost;
 return acc;
@@ -32488,6 +32615,102 @@ filterLedgerRows, sumLedgerTotals,
 };
 }
 const ledgerEngine = createCostLedgerEngine();
+function isBilledContinue(t) {
+return /续写(?:扣费|消耗|费用)|^(?:非中断|中断)?续写$/.test(t.rawDescription || t.model || '');
+}
+const usageNames = {
+retryGuess: '连续重说',
+normal: '正常聊天',
+repeat: '重说',
+deleted: '删除回复',
+interrupted: '中断',
+continue: '续写',
+guess: '推测删除/重说',
+feeding: '置顶投喂',
+unknown: '操作未明',
+pending: '待归属',
+};
+function classifyCosts(rows, data, ops, minutes, aliases) {
+const labels = new Map(data.usageLabels || []);
+const messages = data.messages || [];
+const byDialog = new Map(messages.map((m) => [m.dialogId, m]));
+const byOp = new Map(ops.map((o) => [o.id, o]));
+const sorted = rows.filter((t) => Number.isFinite(t.time)).sort((a, b) => a.time - b.time);
+const same = (a, b) => a.characterId === b.characterId && a.sessionId === b.sessionId;
+const possible = (tx, m) => m.role === 'assistant'
+&& [m.created, m.updated].some((t) => Math.abs(t - tx.time) <= 2000)
+&& (!aliases.get(m.modelId)?.size || aliases.get(m.modelId).has(ledgerEngine.normalizeModelKey(tx.model)));
+const linked = new Map(ops.filter((o) => o.assistantDialogId).map((o) => [o.assistantDialogId, o]));
+const uses = new Map();
+for (const t of rows) {
+const id = t.assignment?.opId || linked.get(t.dialogId)?.id;
+if (id) uses.set(id, (uses.get(id) || 0) + 1);
+}
+for (const t of rows) {
+const a = t.assignment;
+const o = byOp.get(a?.opId) || linked.get(t.dialogId);
+const m = byDialog.get(t.dialogId || o?.assistantDialogId);
+t.usage = a ? 'unknown' : 'pending';
+t.usageBasis = 'unknown';
+if (t.category === 'feeding') { t.usage = 'feeding'; t.usageBasis = 'category'; continue; }
+if (labels.has(t.id)) { t.usage = labels.get(t.id); t.usageBasis = 'manual'; continue; }
+if (isBilledContinue(t)) { t.usage = 'continue'; t.usageBasis = 'bill'; continue; }
+if (!a) continue;
+if (m?.deleted && a.characterId === m.characterId) { t.usage = 'deleted'; t.usageBasis = 'message'; continue; }
+if (o && uses.get(o.id) === 1 && (same(a, o) || (!a.sessionId && a.characterId === o.characterId && o.assistantDialogId === t.dialogId))) {
+const kind = o.partial && !o.captureLimit ? 'interrupted' : o.kind;
+if (['continue', 'interrupted', 'repeat', 'send'].includes(kind)) {
+t.usage = kind === 'send' ? 'normal' : kind;
+t.usageBasis = o.modelBasis || o.repeatHint ? 'estimated' : 'operation';
+continue;
+}
+}
+if ((m?.role === 'assistant' && a.characterId === m.characterId) || messages.some((x) => same(a, x) && possible(t, x))) {
+t.usage = 'normal';
+t.usageBasis = m ? 'message' : 'estimated';
+}
+}
+if (!minutes) return rows;
+for (let i = 0; i < sorted.length;) {
+if (sorted[i].assignment || sorted[i].category === 'feeding') { i++; continue; }
+const first = i;
+while (i < sorted.length && !sorted[i].assignment && sorted[i].category !== 'feeding') i++;
+const l = sorted[first - 1], r = sorted[i], a = l?.assignment, b = r?.assignment;
+if (!a || !b || a.characterId !== b.characterId || (a.sessionId && b.sessionId && !same(a, b)) || l.category === 'feeding' || r.category === 'feeding' || r.time - l.time > minutes * 60000 || l.time >= sorted[first].time || r.time <= sorted[i - 1].time) continue;
+const shared = a.buckets.filter((id) => b.buckets.includes(id));
+if (shared.length > 1 || (!shared.length && a.buckets.length && b.buckets.length)) continue;
+if (!shared.length && a.sessionId && (data.buckets || []).filter((x) => x.archiveId && x.sessionId === a.sessionId && x.characterId === a.characterId).length > 1) continue;
+const inGap = (t) => t >= l.time && t <= r.time;
+const conflict = (x) => x.characterId !== a.characterId || ((a.sessionId || b.sessionId) && x.sessionId !== (a.sessionId || b.sessionId)) || (shared.length && x.buckets?.length && !x.buckets.includes(shared[0]));
+if (messages.some((m) => (inGap(m.created) || inGap(m.updated)) && conflict(m)) || ops.some((o) => o.start <= r.time && (o.end || o.start) >= l.time && conflict(o))) continue;
+const gap = sorted.slice(first, i);
+if ((!a.sessionId || !b.sessionId) && !shared.length && !gap.every(isBilledContinue)) continue;
+if (gap.some((t) => t.dialogId || (t.sessionId && t.sessionId !== a.sessionId) || (t.archiveId && !shared.includes('archive:' + t.archiveId)) || /多个|重叠/.test(t.reason || '') || (!isBilledContinue(t) && messages.some((m) => possible(t, m))))) continue;
+for (const t of gap) {
+t.assignment = {
+characterId: a.characterId,
+sessionId: a.sessionId === b.sessionId ? a.sessionId : '',
+buckets: shared,
+method: 'cross',
+reason: shared.length ? '前后同一存档' : (a.sessionId && b.sessionId ? '前后同一会话' : '前后同一角色'),
+anchors: [l.id, r.id],
+};
+if (!labels.has(t.id) && !isBilledContinue(t)) { t.usage = 'guess'; t.usageBasis = 'estimated'; }
+}
+}
+return rows;
+}
+function costBreakdown(rows) {
+const groups = new Map();
+for (const t of rows) {
+const key = t.usage;
+const est = t.usageBasis === 'estimated';
+const label = (est && key !== 'guess' ? '推测' : '') + (usageNames[key] || '操作未明');
+if (!groups.has(label)) groups.set(label, []);
+groups.get(label).push(t);
+}
+return [...groups].map(([label, list]) => ({ label, ...ledgerEngine.sumLedgerTotals(list) }));
+}
 const costLedger = {
 db: null,
 uid: '',
@@ -32531,6 +32754,7 @@ req.onerror = () => reject(req.error);
 return costLedger.db;
 }
 async function costLedgerDB(store, method, value, index) {
+if (method === 'put') psNotifyLedgerWrite();
 const d = await openCostLedgerDB();
 return new Promise((resolve, reject) => {
 const tx = d.transaction(store, method === 'get' || method === 'getAll' ? 'readonly' : 'readwrite');
@@ -32791,6 +33015,7 @@ seen.add(ids);
 let allOlder = true;
 for (const r of rows) {
 const m = ledgerEngine.normalizeMessage(r, role.id, bucket.id); if (!m) { complete = false; continue; }
+if (!m.sessionId && bucket.sessionId && m.characterId === role.id) m.sessionId = String(bucket.sessionId);
 if (!Number.isFinite(m.created)) { ordered = false; allOlder = false; } else { if (m.created > lastTime) ordered = false; lastTime = m.created; }
 const eff = Math.max(m.created || 0, m.updated || 0);
 if (eff >= range.from - 1800000) allOlder = false;
@@ -32948,6 +33173,199 @@ return (costLedger.data?.messages || [])
 function getSelectedLedgerRoles() {
 return [...(costLedger.root?.querySelectorAll('[data-role]:checked') || [])].map((e) => e.value);
 }
+function retryGroups(rows, data, ops, minutes, aliases) {
+const map = new Map();
+const span = minutes * 60000;
+if (!span) return map;
+const msgs = data.messages || [];
+const buckets = data.buckets || [];
+const ordered = rows.filter((t) => Number.isFinite(t.time)).sort((a, b) => a.time - b.time);
+let group = null;
+const key = (m) => m.characterId + '|' + m.sessionId;
+for (const t of ordered) {
+if (t.assignment || t.category === 'feeding' || t.usage === 'continue' || t.usageBasis === 'manual') {
+group = null;
+continue;
+}
+const near = ops.filter((o) =>
+o.characterId && o.start <= t.time + 2000 && t.time <= (o.end || o.start + 180000) + 15000
+&& (!o.modelId || aliases.get(String(o.modelId))?.has(ledgerEngine.normalizeModelKey(t.model)))
+);
+const evidence = new Set(near.map(key));
+const last = group?.rows.at(-1);
+if (
+!last || t.time - last.time > span
+|| msgs.some((m) => m.created > last.time && m.created <= t.time)
+|| [...evidence].some((id) => group.ids.size && !group.ids.has(id))
+|| ops.some((o) => o.start > last.time && o.start < t.time && group.ids.size && !group.ids.has(key(o)))
+) {
+group = { rows: [], ids: new Set(), hints: [] };
+}
+for (const id of evidence) group.ids.add(id);
+group.rows.push(t);
+map.set(t.id, group);
+}
+for (const g of new Set(map.values())) {
+const start = g.rows[0].time;
+const end = g.rows.at(-1).time;
+const hints = new Map();
+const add = (x, why) => {
+if (!x.characterId) return;
+const id = key(x);
+if (!hints.has(id)) hints.set(id, { characterId: x.characterId, sessionId: x.sessionId || '', buckets: x.buckets || [], why });
+};
+const users = msgs.filter((m) => m.role === 'user' && m.created >= start - span && m.created <= start + 2000).sort((a, b) => b.created - a.created);
+const user = users[0];
+const relevant = ops.filter((o) => o.characterId && o.start <= end + 2000 && (o.end || o.start + 180000) >= start - 15000);
+for (const o of relevant) add(o, '发送记录');
+if (user && !msgs.some((m) => m.role === 'assistant' && key(m) === key(user) && m.created >= user.created && m.created <= end + 2000)) {
+add(user, '未见回复的提问');
+}
+for (const b of buckets) {
+if (b.archiveId && [b.created, b.updated].some((t) => t >= start - 120000 && t <= end + 120000)) {
+add({ ...b, buckets: [b.id] }, '存档活动');
+}
+}
+for (const r of data.roles || []) {
+if (r.lastInteracted >= start - 120000 && r.lastInteracted <= end + 120000) {
+add({ characterId: r.id, sessionId: r.lastSessionId }, '最近互动');
+}
+}
+g.hints = [...hints.values()];
+const one = g.hints.length === 1 && g.hints[0];
+if (
+one && one.sessionId && user && key(one) === key(user)
+&& !msgs.some((m) => m.created >= user.created && m.created <= end + 2000 && (key(m) !== key(one) || m.role === 'assistant'))
+&& !ops.some((o) => o.start >= user.created && o.start <= end && key(o) !== key(one))
+&& g.rows.every((t) => !t.dialogId && (!t.sessionId || t.sessionId === one.sessionId) && (!t.archiveId || user.buckets?.includes('archive:' + t.archiveId)) && !/多个|重叠/.test(t.reason || ''))
+) {
+for (const t of g.rows) {
+t.assignment = {
+characterId: user.characterId,
+sessionId: user.sessionId,
+buckets: user.buckets?.length === 1 ? user.buckets : [],
+method: 'question',
+reason: '同会话提问后未见回复',
+};
+t.usage = g.rows.length > 1 ? 'guess' : 'unknown';
+t.usageBasis = 'estimated';
+}
+}
+const roles = new Set(g.hints.map((h) => h.characterId));
+g.reason = !roles.size ? '缺少同期记录' : (roles.size > 1 ? '多个角色' : (g.hints.length > 1 ? '多个会话' : '仅有活动线索'));
+for (const t of g.rows) {
+if (!t.assignment && g.rows.length > 1 && t.usage === 'pending') {
+t.usage = 'retryGuess';
+t.usageBasis = 'estimated';
+}
+if (t.assignment || roles.size !== 1 || t.dialogId || t.archiveId || /多个|重叠/.test(t.reason || '')) continue;
+const hits = relevant.filter((o) => o.start <= t.time + 2000 && t.time <= Math.min(o.end || o.start + 180000, o.start + 180000) + 15000);
+if (hits.length !== 1) continue;
+const op = hits[0];
+if (!op.modelId || !aliases.get(String(op.modelId))?.has(ledgerEngine.normalizeModelKey(t.model)) || op.kind === 'continue' || (t.sessionId && t.sessionId !== op.sessionId)) continue;
+if (ordered.some((r) => r !== t && ((r.assignment?.opId === op.id && op.id) || (r.time >= op.start - 2000 && r.time <= Math.min(op.end || op.start + 180000, op.start + 180000) + 15000 && ledgerEngine.normalizeModelKey(r.model) === ledgerEngine.normalizeModelKey(t.model))))) continue;
+t.assignment = { characterId: op.characterId, sessionId: op.sessionId || '', buckets: [], method: 'attempt', reason: '同期唯一同模型请求' };
+t.usage = op.kind === 'repeat' ? 'repeat' : (g.rows.length > 1 ? 'retryGuess' : 'unknown');
+t.usageBasis = 'estimated';
+}
+if (!roles.size) {
+const nearby = ordered.filter((t) => t.assignment && ['manual', 'official', 'live', 'time'].includes(t.assignment.method) && t.category !== 'feeding');
+for (const t of [nearby.filter((t) => t.time < start).at(-1), nearby.find((t) => t.time > end)]) {
+if (t && Math.min(Math.abs(start - t.time), Math.abs(end - t.time)) <= 3600000) {
+add({ ...t.assignment, buckets: [] }, (t.time < start ? '之前 ' : '之后 ') + String(t.rawTime).slice(11, 16));
+}
+}
+g.hints = [...hints.values()];
+if (g.hints.length) g.reason = '仅有前后流水';
+}
+}
+return map;
+}
+function showRetryGroup(id) {
+const g = costLedger.retryMap?.get(id);
+if (!g) return;
+const root = costLedger.root;
+const box = root.querySelector('#candidateModal');
+const names = getLedgerNameMap();
+const list = g.rows;
+const choices = [
+...g.hints,
+...[...names].filter(([cid]) => cid !== '__feeding' && !g.hints.some((h) => h.characterId === cid)).map(([characterId]) => ({ characterId, buckets: [], sessionId: '', why: '' })),
+];
+const selected = new Set(list.map((t) => t.id));
+box.innerHTML = `<article>
+<div class="modal-head"><h3>疑似连续重说</h3><button type="button" class="pill-btn sm" id="grpClose">关闭</button></div>
+<div class="notice compact" id="grpCost"></div>
+<select id="grpHint" style="width:100%"><option value="">搜索或选择归属角色...</option>${choices.map((h, i) => `<option value="${i}">${escHtml(names.get(h.characterId) || h.characterId)}${h.why ? ' · ' + escHtml(h.why) + (h.sessionId ? ' ' + escHtml(String(h.sessionId).slice(-6)) : '') : ''}</option>`).join('')}</select>
+<div class="lj-retry-list">${list.map((t, i) => `<label class="lj-retry-item"><input type="checkbox" data-ri="${i}" checked><span>${escHtml(t.rawTime)} · ${escHtml(t.model)}</span><span class="lj-retry-amt ${t.currency === 1 ? 'lj-amt-free' : 'lj-amt-paid'}">${t.currency === 1 ? '猫粮' : '罐头'} ${escHtml(formatLedgerMoney(t.cost))}</span></label>`).join('')}</div>
+<div class="modal-foot"><button type="button" class="pill-btn primary" id="grpApply">批量归属</button></div>
+</article>`;
+const q = (x) => box.querySelector('#' + x);
+const update = () => {
+const s = ledgerEngine.sumLedgerTotals(list.filter((t) => selected.has(t.id)));
+q('grpCost').innerHTML = `共 <b>${s.count}</b> 笔 · <span class="lj-amt-free">猫粮 ${escHtml(formatLedgerMoney(s.free))}</span> · <span class="lj-amt-paid">罐头 ${escHtml(formatLedgerMoney(s.paid))}</span>`;
+q('grpApply').disabled = !s.count;
+};
+box.querySelectorAll('[data-ri]').forEach((el) => {
+el.onchange = () => {
+const t = list[+el.dataset.ri];
+if (el.checked) selected.add(t.id);
+else selected.delete(t.id);
+update();
+};
+});
+q('grpApply').onclick = () => {
+const hint = choices[q('grpHint').value];
+closeFloatingComboMenu(false);
+box.hidden = true;
+openLedgerBatchModal(list.filter((t) => selected.has(t.id)), hint);
+};
+q('grpClose').onclick = () => { closeFloatingComboMenu(false); box.hidden = true; };
+box.onclick = (e) => { if (e.target === box) { closeFloatingComboMenu(false); box.hidden = true; } };
+update();
+box.hidden = false;
+enhanceSelectToSearchCombo(q('grpHint'), { placeholder: '搜索或选择归属角色...', emptyText: '未找到角色' });
+}
+function inspectLedgerEvidence(id, windowMs, names) {
+const d = costLedger.data;
+const range = readLedgerRange();
+const buckets = (d.buckets || []).filter((b) => ledgerEngine.bucketMatchesRange(b, range));
+const valid = new Set(buckets.map((b) => b.id));
+const messages = (d.messages || []).map((m) => ({ ...m, buckets: (m.buckets || []).filter((b) => valid.has(b)) })).filter((m) => m.buckets.length);
+const rows = (d.ledger || []).filter((r) => r.time >= range.from && r.time < range.to).map((r) => ({
+...r,
+assignment: null,
+category: /置顶\s*投喂|投喂\s*置顶/.test(r.rawDescription || r.model || '') ? 'feeding' : 'chat',
+}));
+const target = rows.find((t) => t.id === id);
+if (!target) return '';
+const opts = { messages, buckets, roles: d.roles || [] };
+const ops = costLedger.ops || [];
+const aliases = getLedgerModelCatalog().aliases;
+const q = (x) => Number(costLedger.root.querySelector('#' + x)?.value || 0);
+const fresh = ledgerEngine.matchTransactions(rows.filter((r) => r.category === 'chat'), messages, ops, new Map(), aliases, q('window') * 1000, buckets);
+const byId = new Map(fresh.map((t) => [t.id, t]));
+const test = classifyCosts(rows.map((t) => byId.get(t.id) || t), opts, ops, q('crossMinutes'), aliases);
+retryGroups(test, opts, ops, q('retryGap'), aliases);
+const result = test.find((t) => t.id === id)?.assignment;
+const label = (x) => names.get(x.characterId) || x.characterId || '角色未知';
+const hits = ops.filter((o) => o.start <= target.time + 2000 && target.time <= (o.end || o.start + 180000) + 15000);
+const near = messages.filter((m) => [m.created, m.updated].some((t) => Math.abs(t - target.time) <= windowMs));
+const questions = near.filter((m) => m.role === 'user');
+const ids = ['characterId', 'sessionId', 'archiveId', 'dialogId']
+.filter((k) => target[k] && !/^0{8}-/.test(target[k]))
+.map((k) => ({ characterId: '角色', sessionId: '会话', archiveId: '存档', dialogId: '消息' })[k]);
+const lines = [
+'独立反查 · ' + (result ? label(result) + ' · ' + result.reason : '证据不足'),
+'流水编号线索 · ' + (ids.join('、') || '无'),
+'同期请求 ' + hits.length + ' · 提问 ' + questions.length + ' · 回复 ' + near.filter((m) => m.role === 'assistant').length,
+];
+for (const o of hits.slice(0, 4)) lines.push('请求 · ' + label(o) + ' · ' + new Date(o.start).toLocaleTimeString('zh-CN'));
+for (const m of questions.sort((a, b) => Math.abs(a.created - target.time) - Math.abs(b.created - target.time)).slice(0, 3)) {
+lines.push('提问 · ' + label(m) + ' · ' + new Date(m.created).toLocaleTimeString('zh-CN') + ' ' + String(m.preview || '').slice(0, 60));
+}
+return '<div class="notice compact lj-evidence-box" id="independentCheck">' + lines.map(escHtml).join('<br>') + '</div>';
+}
 function getLedgerFilterOpts() {
 const allB = costLedger.root.querySelectorAll('[data-bucket]');
 const checkedB = [...costLedger.root.querySelectorAll('[data-bucket]:checked')];
@@ -32976,9 +33394,10 @@ return (p.name !== t.model || (p.tokenUsage && !t.tokenUsage))
 const catalog = getLedgerModelCatalog();
 const scopedMsgs = getScopedLedgerMessages();
 const windowMs = Number(costLedger.root.querySelector('#window').value) * 1000;
-const fresh = ledgerEngine.matchTransactions(txs.filter((t) => ledgerCategory(t) === 'chat'), scopedMsgs, costLedger.ops, new Map(costLedger.data.overrides || []), catalog.aliases, windowMs);
+const fresh = ledgerEngine.matchTransactions(txs.filter((t) => ledgerCategory(t) === 'chat'), scopedMsgs, costLedger.ops, new Map(costLedger.data.overrides || []), catalog.aliases, windowMs, costLedger.data.buckets || []);
 const retained = retainLedgerAssignments(costLedger.data, txs, fresh);
-costLedger.assigned = retained.rows;
+costLedger.assigned = classifyCosts(retained.rows, costLedger.data, costLedger.ops, Number(costLedger.root.querySelector('#crossMinutes')?.value || 15), catalog.aliases);
+costLedger.retryMap = retryGroups(costLedger.assigned, costLedger.data, costLedger.ops, Number(costLedger.root.querySelector('#retryGap')?.value || 30), catalog.aliases);
 if (retained.changed) void saveCostLedgerData();
 costLedger.rounds = ledgerEngine.countVerifiedRounds(scopedMsgs).filter((r) => r.time >= range.from && r.time < range.to);
 if (rebuildFilters) buildCostLedgerFilters();
@@ -33107,7 +33526,7 @@ e.onchange = () => { root.querySelector('#buckets').innerHTML = ''; costLedger.v
 buildLedgerRolePools();
 buildCostLedgerBuckets();
 const catalog = getLedgerModelCatalog();
-const cleanLabels = [...new Set(rows.map((t) => t.model).filter(Boolean))];
+const cleanLabels = [...new Set(rows.filter((t) => t.category !== 'feeding' && !isBilledContinue(t)).map((t) => t.model).filter(Boolean))];
 const allKnownModelIds = [...new Set([
 ...catalog.displayNames.keys(),
 ...(costLedger.data.messages || []).map((m) => m.modelId).filter(Boolean),
@@ -33272,6 +33691,12 @@ ${cellNum(totals.paid, 'lj-amt-paid')}
 root.querySelectorAll('[data-toggle-role]').forEach((tr) => {
 tr.onclick = () => toggleSingleRoleFilter(tr.dataset.toggleRole);
 });
+const usageBody = root.querySelector('#usageTotals');
+if (usageBody) {
+usageBody.innerHTML = costBreakdown(rows)
+.map((x) => `<tr><td>${escHtml(x.label)}</td><td class="num">${x.count}</td>${cellNum(x.free, 'lj-amt-free')}${cellNum(x.paid, 'lj-amt-paid')}</tr>`)
+.join('') || '<tr><td colspan="4" class="empty-td">暂无记录</td></tr>';
+}
 const modelGroups = groupBy(rows, (t) => t.model)
 .map(([name, list]) => ({ name, list, totals: ledgerEngine.sumLedgerTotals(list) }))
 .sort((a, b) => (b.totals.free + b.totals.paid) - (a.totals.free + a.totals.paid));
@@ -33284,7 +33709,7 @@ const t = ledgerEngine.sumLedgerTotals(ledgerEngine.filterLedgerRows(rows, { buc
 return `<tr><td>${escHtml(b.label)}</td>${cellNum(t.free, 'lj-amt-free')}${cellNum(t.paid, 'lj-amt-paid')}<td class="num">${countFilteredRounds([b.characterId], [b.id])}</td></tr>`;
 })
 .join('') || '<tr><td colspan="4" class="empty-td">点击上方「角色消耗」任意角色行，或勾选角色后即可查看并筛选各存档明细</td></tr>';
-const methodLabels = { official: '已关联', manual: '已确认', live: '实时匹配', time: '时间匹配', interval: '区间匹配' };
+const methodLabels = { attempt: '请求推测', question: '提问推测', cross: '区间推测', official: '已关联', manual: '已确认', live: '实时匹配', time: '时间匹配', interval: '区间匹配' };
 const methodCls = (m) => (m === 'official' || m === 'manual') ? 'ok' : (m ? 'est' : 'warn');
 const sorted = [...rows].sort((a, b) => b.time - a.time);
 const pages = Math.max(1, Math.ceil(rows.length / 50));
@@ -33294,21 +33719,27 @@ root.querySelector('#prev').disabled = costLedger.viewPage <= 0;
 root.querySelector('#next').disabled = costLedger.viewPage >= pages - 1;
 root.querySelector('#ledgerRows').innerHTML = sorted.slice(costLedger.viewPage * 50, costLedger.viewPage * 50 + 50).map((t) => {
 const a = t.assignment;
+const retry = costLedger.retryMap?.get(t.id);
 const amtCls = t.currency === 1 ? 'lj-amt-free' : 'lj-amt-paid';
 const tokSuffix = t.tokenUsage ? ` · ${t.tokenUsage}` : '';
+const usageSub = (t.category === 'feeding' || t.usage === 'pending')
+? ''
+: `<br><small>${t.usageBasis === 'manual' ? '已确认 · ' : (t.usageBasis === 'estimated' && t.usage !== 'guess' ? '推测' : '')}${escHtml(usageNames[t.usage] || '')}</small>`;
 return `<tr>
 <td><input type="checkbox" aria-label="选择流水" data-ledger-select="${escHtml(t.id)}" style="margin:0 4px 0 0;accent-color:#6B93C4;vertical-align:middle;">${escHtml(t.rawTime)}<br><small>${escHtml(t.model + tokSuffix)}</small></td>
 <td class="num ${amtCls}" style="white-space:nowrap;">${t.currency === 1 ? '猫粮' : '罐头'} ${escHtml(formatLedgerMoney(t.cost))}</td>
-<td>${a ? escHtml(names.get(a.characterId) || resolveLedgerRoleName(a.characterId)) : (t.category === 'feeding' ? '置顶投喂' : '<span class="muted">待归属</span>')}</td>
+<td>${a ? escHtml(names.get(a.characterId) || resolveLedgerRoleName(a.characterId)) : (t.category === 'feeding' ? '置顶投喂' : (retry ? '<span class="muted">待选角色</span>' : '<span class="muted">待归属</span>'))}</td>
 <td>
-<span class="badge ${methodCls(a?.method)}">${t.category === 'feeding' ? '置顶投喂' : (a ? methodLabels[a.method] : '待归属')}</span>${a?.retained ? '<small> 已保存</small>' : ''}${a?.interrupted ? '<small> 中断</small>' : (a?.kind === 'continue' ? '<small> 续写</small>' : (a?.isRepeat ? '<small> 重说</small>' : ''))}
+<span class="badge ${methodCls(a?.method)}">${t.category === 'feeding' ? '置顶投喂' : (a ? methodLabels[a.method] : (retry?.reason || '待归属'))}</span>${usageSub}
 <div class="actions">
+${retry ? `<button type="button" class="mini-btn" data-retry="${escHtml(t.id)}">整组归属 · ${retry.rows.length} 笔</button>` : ''}
 <button type="button" class="mini-btn" data-candidate="${escHtml(t.id)}">候选</button>
 <button type="button" class="mini-btn" data-assign="${escHtml(t.id)}">归属</button>
 </div>
 </td>
 </tr>`;
 }).join('') || '<tr><td colspan="4" class="empty-td">暂无流水记录</td></tr>';
+root.querySelectorAll('[data-retry]').forEach((e) => { e.onclick = () => showRetryGroup(e.dataset.retry); });
 root.querySelectorAll('[data-candidate]').forEach((e) => { e.onclick = () => openLedgerCandidateModal(e.dataset.candidate); });
 root.querySelectorAll('[data-assign]').forEach((e) => { e.onclick = () => openLedgerManualModal(e.dataset.assign); });
 renderLedgerBatchControls();
@@ -33333,6 +33764,7 @@ const list = ledgerEngine.findCandidateMessages(t, getScopedLedgerMessages(), ge
 box.innerHTML = `<article>
 <div class="modal-head"><h3>候选消息</h3><button type="button" class="pill-btn" id="candidateClose">关闭</button></div>
 <div class="notice compact">${escHtml(t.rawTime)} · ${escHtml(t.model)} · <span class="${t.currency === 1 ? 'lj-amt-free' : 'lj-amt-paid'}">${t.currency === 1 ? '猫粮' : '罐头'} ${escHtml(formatLedgerMoney(t.cost))}</span></div>
+${inspectLedgerEvidence(txId, windowMs, names)}
 <div class="modal-bar"><label>时间范围 <select id="candidateWindow"><option value="120000">前后2分钟</option><option value="300000">前后5分钟</option><option value="1800000">前后30分钟</option></select></label><span class="meta">${list.length} 条候选</span></div>
 <div id="candidateList">${list.slice(0, 30).map((c, i) => {
 const m = c.message;
@@ -33855,7 +34287,14 @@ small,.meta,.muted{color:#8A8481;font-size:10px}
 .manual-fields{display:flex;flex-direction:column;gap:8px}
 .manual-fields label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:750;color:#3E3431}
 #manualError,#batchError{color:#C25567;font-size:11px;font-weight:700}
+#batchResult{font-size:10.5px;color:#3F805E;font-weight:700}
 #batchCount{font-size:10.5px;color:#677A8F;font-weight:700;margin-left:auto}
+.lj-adv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px 10px}
+.lj-evidence-box{line-height:1.58;font-size:10.5px;color:#475D77;background:rgba(237,243,250,0.88)!important;border-color:rgba(186,208,234,0.82)!important}
+.lj-retry-list{overflow:auto;max-height:40vh;display:flex;flex-direction:column;gap:4px;padding:2px 0}
+.lj-retry-item{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:11px;background:rgba(255,255,255,0.82);border:1px solid rgba(208,220,236,0.72);font-size:11px;color:#3E3431;cursor:pointer}
+.lj-retry-item input{accent-color:#6B93C4;flex:0 0 auto}
+.lj-retry-amt{margin-left:auto;font-weight:700;white-space:nowrap}
 .candidate{padding:9px 10px;border-radius:13px;background:rgba(255,255,255,0.90);border:1px solid rgba(212,224,238,0.85);display:flex;flex-direction:column;gap:5px;margin-bottom:7px}
 .cand-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .cand-bucket{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;color:#554D4A}
@@ -33913,13 +34352,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11.5px/1.55 inherit;backgro
 <div class="table"><table><thead><tr><th>存档</th><th class="num">猫粮</th><th class="num">罐头</th><th class="num">可核实轮数</th></tr></thead><tbody id="archiveTotals"></tbody></table></div>
 </details>
 <details class="lj-fold">
+<summary>操作消耗</summary>
+<div class="table"><table><thead><tr><th>操作</th><th class="num">笔数</th><th class="num">猫粮</th><th class="num">罐头</th></tr></thead><tbody id="usageTotals"></tbody></table></div>
+</details>
+<details class="lj-fold">
 <summary>模型消耗</summary>
 <div class="table"><table><thead><tr><th>模型</th><th class="num">笔数</th><th class="num">猫粮</th><th class="num">罐头</th></tr></thead><tbody id="modelTotals"></tbody></table></div>
 </details>
 <details class="lj-fold">
 <summary>高级设置与补查</summary>
 <div class="lj-fold-body">
+<div class="lj-adv-grid">
+<label class="lj-date-lbl"><span>重说分组间隔</span><select id="retryGap"><option value="0">关闭</option><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="30" selected>30 分钟</option><option value="60">1 小时</option></select></label>
+<label class="lj-date-lbl"><span>跨模型反查</span><select id="crossMinutes"><option value="0">关闭</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15" selected>15 分钟</option><option value="30">30 分钟</option><option value="60">1 小时</option></select></label>
 <label class="lj-date-lbl"><span>匹配范围</span><select id="window"><option value="30">前后30秒</option><option value="120" selected>前后2分钟</option><option value="300">前后5分钟</option></select></label>
+</div>
 <div class="lj-extra-wrap" id="extraRoleWrap">
 <div class="lj-btn-row">
 <div class="lj-pick-box">
@@ -33943,6 +34390,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11.5px/1.55 inherit;backgro
 <button type="button" class="pill-btn sm" id="batchFiltered">选筛选结果</button>
 <button type="button" class="pill-btn sm" id="batchClear">清空</button>
 <button type="button" class="pill-btn sm primary" id="batchAssign" disabled>批量归属</button>
+<span id="batchResult" role="status"></span>
 <span id="batchCount">已选 0 笔</span>
 </div>
 <div class="table"><table><thead><tr><th>时间 / 模型</th><th class="num">扣费</th><th>角色</th><th>归属</th></tr></thead><tbody id="ledgerRows"></tbody></table></div>
@@ -34033,7 +34481,7 @@ renderCostLedgerTables();
 };
 root.querySelector('#currency').onchange = () => { costLedger.viewPage = 0; buildCostLedgerFilters(); renderCostLedgerTables(); };
 root.querySelector('#inferred').onchange = () => { costLedger.viewPage = 0; buildCostLedgerFilters(); renderCostLedgerTables(); };
-for (const id of ['start', 'end', 'window']) {
+for (const id of ['start', 'end', 'window', 'crossMinutes', 'retryGap']) {
 root.querySelector('#' + id).onchange = () => {
 root.querySelector('#candidateModal').hidden = true;
 costLedger.viewPage = 0;
@@ -34067,6 +34515,7 @@ range: readLedgerRange(),
 filters: opts,
 lastScan: costLedger.data.lastScan,
 warnings: costLedger.warnings,
+usageTotals: costBreakdown(rows),
 totals: ledgerEngine.sumLedgerTotals(rows),
 amountUnit: '分（除以100为代币数）',
 rows,
@@ -34102,7 +34551,7 @@ const old = saved.get(tx.id);
 if (manual.has(tx.id)) {
 const a = manual.get(tx.id);
 row = { ...row, assignment: { ...a, method: 'manual', reason: '手动确认' } };
-} else if (old?.assignment && row.assignment?.method !== 'official') {
+} else if (old?.assignment && row.assignment?.method !== 'official' && !(row.assignment?.method === 'live' && old.assignment.method !== 'official')) {
 row = { ...row, assignment: { ...old.assignment, retained: true } };
 }
 if (cat === 'feeding' && row.assignment && !['manual', 'official'].includes(row.assignment.method)) {
@@ -34178,9 +34627,9 @@ if (info) info.textContent = `已选 ${costLedger.selectedTx.size} 笔`;
 const btn = root.querySelector('#batchAssign');
 if (btn) btn.disabled = !costLedger.selectedTx.size;
 }
-function openLedgerBatchModal() {
+function openLedgerBatchModal(groupRows = null, hint = null) {
 const ids = [...(costLedger.selectedTx || [])];
-const rows = visibleLedgerRows().filter((t) => ids.includes(t.id));
+const rows = Array.isArray(groupRows) ? groupRows : visibleLedgerRows().filter((t) => ids.includes(t.id));
 if (!rows.length) return;
 const account = costLedger.uid;
 const box = costLedger.root.querySelector('#manual');
@@ -34198,10 +34647,21 @@ box.innerHTML = `<article role="dialog" aria-modal="true">
 <option value="feeding">置顶投喂</option>
 </select>
 </label>
+<label>操作类型
+<select id="batchUsage">
+<option value="">保留操作</option>
+<option value="repeat">重说</option>
+<option value="deleted">删除回复</option>
+<option value="continue">续写</option>
+<option value="interrupted">中断</option>
+<option value="normal">正常聊天</option>
+<option value="auto">恢复自动</option>
+</select>
+</label>
 <label>归属角色
 <select id="batchRole">
 <option value="">保留原角色归属</option>
-${[...names].map(([id, n]) => `<option value="${escHtml(id)}">${escHtml(n)}</option>`).join('')}
+${[...names].filter(([id]) => id !== '__feeding').map(([id, n]) => `<option value="${escHtml(id)}">${escHtml(n)}</option>`).join('')}
 </select>
 </label>
 <label>归属存档
@@ -34223,30 +34683,84 @@ bucketSel.innerHTML = '<option value="">存档未定</option>' + getEligibleLedg
 .join('');
 bucketSel.__syncCombo?.();
 };
+if (Array.isArray(groupRows)) {
+box.querySelector('#batchUsage').value = 'repeat';
+if (hint) {
+if (![...roleSel.options].some((o) => o.value === hint.characterId)) {
+roleSel.add(new Option(names.get(hint.characterId) || hint.characterId, hint.characterId));
+}
+roleSel.value = hint.characterId;
+roleSel.onchange();
+roleSel.__syncCombo?.();
+if (hint.buckets?.length === 1 && [...bucketSel.options].some((o) => o.value === hint.buckets[0])) {
+bucketSel.value = hint.buckets[0];
+bucketSel.__syncCombo?.();
+}
+}
+}
 box.querySelector('#batchClose').onclick = () => { closeFloatingComboMenu(false); close(); };
 box.onclick = (e) => { if (e.target === box) close(); };
 box.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
 box.querySelector('#batchSave').onclick = async () => {
 if (costLedger.uid !== account) { close(); return; }
 const cat = box.querySelector('#batchCategory').value;
-if (!roleSel.value && cat === 'keep') {
-box.querySelector('#batchError').textContent = '请至少选择目标分类或角色';
+const kind = box.querySelector('#batchUsage').value;
+if (kind && kind !== 'auto' && (cat === 'feeding' || (cat === 'keep' && rows.some((t) => t.category === 'feeding')))) {
+box.querySelector('#batchError').textContent = '请先改为聊天消耗';
+return;
+}
+if (Array.isArray(groupRows) && !roleSel.value && rows.some((r) => !r.assignment) && cat !== 'feeding') {
+box.querySelector('#batchError').textContent = '请选择归属角色';
+return;
+}
+if (!roleSel.value && cat === 'keep' && !kind) {
+box.querySelector('#batchError').textContent = '请选择操作、分类或角色';
 return;
 }
 const overrides = new Map(costLedger.data.overrides || []);
 const categories = new Map(costLedger.data.categories || []);
+const usage = new Map(costLedger.data.usageLabels || []);
 const b = (costLedger.data.buckets || []).find((x) => x.id === bucketSel.value);
 for (const row of rows) {
 if (cat !== 'keep') categories.set(row.id, cat);
 if (roleSel.value) overrides.set(row.id, { characterId: roleSel.value, sessionId: b?.sessionId || '', buckets: b ? [b.id] : [] });
+if (!roleSel.value && kind && kind !== 'auto' && ['cross', 'question', 'attempt'].includes(row.assignment?.method)) {
+overrides.set(row.id, { characterId: row.assignment.characterId, sessionId: row.assignment.sessionId, buckets: row.assignment.buckets });
 }
-costLedger.data.overrides = [...overrides];
-costLedger.data.categories = [...categories];
+if (kind === 'auto') usage.delete(row.id);
+else if (kind) usage.set(row.id, kind);
+}
+const button = box.querySelector('#batchSave');
+const target = roleSel.value;
+costLedger.batchSaving = true;
+button.disabled = true;
+button.textContent = '正在保存…';
+const changes = { overrides: [...overrides], categories: [...categories], usageLabels: [...usage] };
+try {
+await costLedgerDB('accounts', 'put', { uid: account, data: { ...costLedger.data, ...changes } });
+} catch (_) {
+box.querySelector('#batchError').textContent = '保存失败，请重试';
+button.disabled = false;
+button.textContent = '重试';
+return;
+} finally {
+costLedger.batchSaving = false;
+}
+if (costLedger.uid !== account) return;
+Object.assign(costLedger.data, changes);
 costLedger.selectedTx.clear();
-recomputeCostLedger(true);
-await saveCostLedgerData();
+const root = costLedger.root;
+if (target || cat !== 'keep') {
+root.querySelectorAll('[data-role],[data-bucket]').forEach((e) => { e.checked = false; });
+root.querySelector('#category').value = cat === 'keep' ? 'all' : cat;
+costLedger.viewPage = 0;
+}
 close();
-showToast(`已批量归属 ${rows.length} 笔流水`, 'ok');
+recomputeCostLedger(true);
+if (target) toggleSingleRoleFilter(target);
+const resEl = root.querySelector('#batchResult');
+if (resEl) resEl.textContent = `已保存 ${rows.length} 笔`;
+showToast(`已保存 ${rows.length} 笔`, 'ok');
 };
 box.hidden = false;
 }
@@ -34289,7 +34803,7 @@ void settleLedgerAccount(op.account).catch(() => {});
 }, 2500));
 }
 async function settleLedgerAccount(uid) {
-if (costLedger.busy) { scheduleLedgerSettlement({ account: uid }); return; }
+if (costLedger.busy || costLedger.batchSaving) { scheduleLedgerSettlement({ account: uid }); return; }
 const current = await currentAccountApiCall('/api/users/current', { method: 'GET' });
 if (String(current.json?.data?.userId || '') !== uid) return;
 const cached = await costLedgerDB('accounts', 'get', uid);
@@ -34320,7 +34834,9 @@ data.ledger.filter((t) => ledgerCategory(t, data) === 'chat'),
 data.messages || [],
 ops,
 new Map(data.overrides || []),
-catalog.aliases
+catalog.aliases,
+120000,
+data.buckets || []
 );
 retainLedgerAssignments(data, data.ledger, fresh);
 await costLedgerDB('accounts', 'put', { uid, data });
@@ -34336,7 +34852,7 @@ W.__cmhLedgerOpsHookedV1 = true;
 const persistOp = (op) => {
 if (op?.account) void persistLedgerOperation({ ...op }).catch(() => {});
 };
-const startOp = (url, body) => {
+const startOp = (url, body, started = Date.now()) => {
 try {
 const u = new URL(String(url), ORIGIN);
 if (u.origin !== ORIGIN || !/^\/api\/(?:v1\/)?chat\/(?:completions|continue)$/.test(u.pathname)) return null;
@@ -34349,16 +34865,19 @@ uid = String(p?.userId || p?.user_id || p?.sub || '');
 }
 if (!uid) return null;
 const page = new URL(W.location.href);
-const cid = String(payload.characterId || page.searchParams.get('roleId') || page.searchParams.get('characterId') || '');
+const pageCid = page.searchParams.get('roleId') || page.searchParams.get('characterId') || '';
+const cid = String(payload.characterId || payload.roleId || pageCid);
+const requestSid = realSessionId(payload.sessionId) || (cid && cid === pageCid ? realSessionId(page.searchParams.get('sessionId')) : '');
 const op = {
 id: uid + ':' + (W.crypto?.randomUUID?.() || Date.now() + '-' + Math.random()),
 account: uid,
 characterId: cid,
-sessionId: realSessionId(payload.sessionId) || '',
+sessionId: requestSid || '',
 modelId: String(payload.modelId ?? ''),
-start: Date.now(),
+start: started,
 end: null,
 kind: u.pathname.endsWith('/continue') ? 'continue' : (payload.isRepeat === true || payload.userInput === '' ? 'repeat' : 'send'),
+repeatHint: payload.isRepeat !== true && payload.userInput === '',
 isRepeat: !u.pathname.endsWith('/continue') && (payload.isRepeat === true || payload.userInput === ''),
 partial: false,
 };
@@ -34389,16 +34908,16 @@ const watchStream = async (response, op) => {
 let reader, timer;
 try {
 op.httpStatus = response.status;
-if (!/text\/event-stream/i.test(response.headers.get('content-type') || '')) { finishOp(op); return; }
+if (!/text\/event-stream/i.test(response.headers.get('content-type') || '')) return;
 reader = response.clone().body.getReader();
 const decoder = new TextDecoder();
 let pending = '', size = 0;
-timer = setTimeout(() => { op.partial = true; void reader.cancel().catch(() => {}); }, 180000);
+timer = setTimeout(() => { op.captureLimit = true; op.partial = true; void reader.cancel().catch(() => {}); }, 180000);
 while (true) {
 const { done, value } = await reader.read();
 if (done) break;
 size += value.byteLength;
-if (size > 2 * 1024 * 1024) { op.partial = true; void reader.cancel().catch(() => {}); break; }
+if (size > 2 * 1024 * 1024) { op.captureLimit = true; op.partial = true; void reader.cancel().catch(() => {}); break; }
 pending += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
 let cut;
 while ((cut = pending.indexOf('\n\n')) >= 0) {
@@ -34407,7 +34926,7 @@ pending = pending.slice(cut + 2);
 const data = block.split('\n').filter((x) => x.startsWith('data:')).map((x) => x.slice(5).trimStart()).join('\n');
 if (data) parseSseMeta(op, data);
 }
-if (pending.length > 128 * 1024) { op.partial = true; void reader.cancel().catch(() => {}); break; }
+if (pending.length > 128 * 1024) { op.captureLimit = true; op.partial = true; void reader.cancel().catch(() => {}); break; }
 }
 } catch { op.partial = true; }
 finally { clearTimeout(timer); try { reader?.releaseLock(); } catch {} finishOp(op); }
@@ -34415,10 +34934,21 @@ finally { clearTimeout(timer); try { reader?.releaseLock(); } catch {} finishOp(
 const prevFetch = W.fetch;
 W.fetch = function (input, init) {
 let op = null;
-try { op = startOp(typeof input === 'string' ? input : input?.url, init?.body); } catch {}
+let pendingOp = null;
+try {
+const url = typeof input === 'string' ? input : (input?.url || input?.href);
+const started = Date.now();
+if (!init?.body && input?.clone && /^\/api\/(?:v1\/)?chat\/(?:completions|continue)$/.test(new URL(url, ORIGIN).pathname)) {
+const owner = state.currentAccountInfo?.userId;
+pendingOp = input.clone().text().then((body) => (owner === state.currentAccountInfo?.userId ? startOp(url, body, started) : null)).catch(() => null);
+} else {
+op = startOp(url, init?.body);
+}
+} catch {}
 let result;
 try { result = Reflect.apply(prevFetch, this, [input, init]); } catch (e) { finishOp(op); throw e; }
 if (op) void result.then((r) => watchStream(r, op), () => finishOp(op)).catch(() => {});
+if (pendingOp) void result.then(async (r) => { const o = await pendingOp; if (o) await watchStream(r, o); }, async () => finishOp(await pendingOp)).catch(() => {});
 return result;
 };
 const X = W.XMLHttpRequest, origOpen = X.prototype.open, origSend = X.prototype.send, meta = new WeakMap();
@@ -34433,6 +34963,7 @@ if (op) {
 this.addEventListener('loadend', () => {
 try {
 op.httpStatus = this.status;
+if (!this.status) op.partial = true;
 if (!this.responseType || this.responseType === 'text') {
 const s = this.responseText || '';
 if (s.length <= 2 * 1024 * 1024) {
@@ -34440,7 +34971,10 @@ for (const frame of s.replace(/\r\n/g, '\n').split('\n\n')) {
 const data = frame.split('\n').filter((x) => x.startsWith('data:')).map((x) => x.slice(5).trimStart()).join('\n');
 if (data) parseSseMeta(op, data);
 }
-} else op.partial = true;
+} else {
+op.captureLimit = true;
+op.partial = true;
+}
 }
 } catch { op.partial = true; }
 finishOp(op);
@@ -35681,7 +36215,7 @@ if (libMatch.contentModified && libMatch.conflictLocalMask && !activeSiteMask._d
 const capturedSlot = { ...activeSiteMask };
 const capturedLocal = libMatch.conflictLocalMask;
 showPortalToast(
-`当前使用面具「${siteName}」，检测到云端内容有新变动，请前往确认`,
+`面具「${siteName}」云端有新变动，请确认`,
 10000,
 false,
 {
@@ -35695,7 +36229,7 @@ if (!nativeMode && inj && inj.mode === 'ephemeral' && !activeSiteMask._domOnly &
 const capturedSlot = activeSiteMask;
 const capturedLocal = libMatch.localMask || libMatch.conflictLocalMask || null;
 showPortalToast(
-`当前使用面具「${siteName}」，指令区超出上限且已选即时发送`,
+`面具「${siteName}」指令超限，当前即时发送`,
 6500,
 false,
 {
@@ -35716,13 +36250,13 @@ return;
 }
 if (libMatch.inLibrary) {
 const suffix = (!nativeMode && wornHasCmd) ? ' · 记忆指令已生效' : '';
-showPortalToast(`当前使用面具「${siteName}」，云端与面具库内容一致${suffix}`, 5000, false);
+showPortalToast(`当前面具「${siteName}」· 与库一致${suffix}`, 4500, false);
 return;
 }
 const tag = nativeMode
 ? '云端面具 · 可直接归档写入'
 : (wornHasCmd ? '未入库 · 记忆指令已生效' : '未入库 · 待写入指令');
-showPortalToast(`当前使用面具「${siteName}」（${tag}）`, 5000, false);
+showPortalToast(`当前面具「${siteName}」· ${tag}`, 4500, false);
 }
 let probeSeq = 0;
 let probeAuthRetryTimer = 0;
@@ -37510,7 +38044,7 @@ return {
 ok: true,
 syncedSite: false,
 msg: turningOn
-? `当前面具「${slotLabel}」已包含禁用「${savedVal}」，无需重复写入`
+? `面具「${slotLabel}」已含禁用「${savedVal}」`
 : '已关闭禁用原卡记忆区',
 };
 }
@@ -37537,8 +38071,8 @@ return {
 ok: true,
 syncedSite: true,
 msg: turningOn
-? `已写入禁用「${savedVal}」到当前面具「${slotLabel}」，刷新后生效`
-: `已关闭禁用原卡记忆区（已从当前面具「${slotLabel}」撤出），刷新后生效`,
+? `面具「${slotLabel}」已写入禁用「${savedVal}」，刷新生效`
+: `面具「${slotLabel}」已撤出禁用指令，刷新生效`,
 };
 }
 pushArchiveDirectiveToBridge(false);
@@ -37547,7 +38081,7 @@ ok: true,
 syncedSite: false,
 noMask: true,
 msg: turningOn
-? `已保存禁用「${savedVal}」（当前未锁定平台面具，发消息时随请求附带）`
+? `已保存禁用「${savedVal}」，发消息自动附带`
 : '已关闭禁用原卡记忆区',
 };
 }
@@ -37583,10 +38117,10 @@ const res = await syncCurrentChatMaskMemCmd(roleId, {
 lazy: false,
 silent: true,
 showRefreshToast: true,
-actionHint: '已切至「归档工具」并撤出记忆与屏蔽指令',
+actionHint: '已切「归档工具」，已撤「{slot}」指令',
 });
 if (!res.changed) {
-showPortalToast('已切到「归档工具」（不注入记忆指令）', 2200, false);
+showPortalToast('已切「归档工具」（不注入指令）', 2200, false);
 }
 } else {
 blockEditorOpen = false;
@@ -37597,7 +38131,7 @@ const res = await syncCurrentChatMaskMemCmd(roleId, {
 lazy: false,
 silent: true,
 showRefreshToast: true,
-actionHint: '已切至「记忆区」并恢复面具记忆指令',
+actionHint: '已切「记忆区」，已恢复「{slot}」指令',
 });
 const injNow = getMemoryInjectionStatus(roleId);
 if (res.reason === 'overflow') {
@@ -38800,7 +39334,7 @@ panelEl.querySelector('[data-mem-eph-btn]')?.addEventListener('click', () => {
 const rid = getCurrentChatRoleKey();
 const injCur = rid ? getMemoryInjectionStatus(rid) : null;
 if (!injCur || injCur.mode !== 'ephemeral') {
-showPortalToast('未启用即时发送（仅在开启记忆区、指令区超限且选择不注入时亮起）', 2200, false);
+showPortalToast('未启用即时发送（仅指令超限且不注入时亮起）', 2200, false);
 return;
 }
 const slot = injCur.siteMask;
@@ -39122,6 +39656,1343 @@ if (forceReformat && !wasNew) memoryZoneRuntime.refreshConfig();
 } else if (memoryZoneRuntime) {
 memoryZoneRuntime.stop();
 }
+}
+const PS_CONFIG = 'cmh_ps_config_1';
+const PS_FILE = 'mufy-private/v1.json';
+const PS_BASE = 'cmh_ps_baseline_1';
+const psHasOwn = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
+const psGlobal = [
+'author_cache', 'author_short_ids', 'author_orig_names', 'role_orig_names',
+'global_mask_directives', 'global_mask_shared', 'global_mask_seps',
+'global_mask_default_sep', 'global_mask_end_tags', 'global_greet_model',
+'global_greet_backups', 'global_memory_cfg',
+].map((k) => 'cmh_' + k + '_v1');
+const psScoped = [
+'roles', 'share_codes', 'chat_meta', 'archives', 'role_stats', 'role_remarks',
+'role_greetings', 'pv_hidden', 'author_remarks', 'follow', 'mask_library',
+'mask_bindings', 'mask_prefs',
+].map((k) => k + '_v1');
+const psArrays = ['ledger', 'roles', 'buckets', 'overrides', 'assignmentHistory', 'categories', 'usageLabels', 'operations'];
+const psPairs = new Set(['overrides', 'assignmentHistory', 'categories', 'usageLabels']);
+const psId = (x) => String(x.userId || x.email?.toLowerCase() || '');
+const psAccount = (a) => Object.fromEntries(
+'userId email maskedEmail note username avatarUrl totalGem freeGem paidGem rebateGem basicVipDays middleVipDays advancedVipDays vipLabel lastCheckInDate lastCheckInReward lastCheckInAt needCheckIn infoUpdatedAt createdAt lastUsedAt'
+.split(' ')
+.filter((k) => a[k] != null)
+.map((k) => [k, a[k]])
+);
+const psJSON = (x) => JSON.stringify(
+x,
+(k, v) => (/^(?:__proto__|constructor|prototype|.*password|pwd|hasPwd|cookie|.*token|authorization|api[_-]?key|secret|headers|preview|messages|dialogs|chatContent|lastMessage|lastDialog|lastErr|error)$/i.test(k) ? undefined : v)
+);
+const psClean = (x) => JSON.parse(psJSON(x));
+function psEq(a, b) {
+if (a === b) return true;
+if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+const keys = Object.keys(a);
+return keys.length === Object.keys(b).length && keys.every((k) => psHasOwn(b, k) && psEq(a[k], b[k]));
+}
+const psEncode = (b) => {
+let s = '';
+for (let i = 0; i < b.length; i += 16384) s += String.fromCharCode(...b.subarray(i, i + 16384));
+return btoa(s);
+};
+const psDecode = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const psText = (s) => new TextEncoder().encode(s);
+const psUtf = (b) => new TextDecoder().decode(b);
+let psApplying = false;
+let psBusy = false;
+let psStatus = '未连接';
+let psTone = 'idle';
+let psTimer = 0;
+let psView = null;
+let psLast = 0;
+let psReady = false;
+let psRev = 0;
+let psConfiguredCached = false;
+let psPending = null;
+function psValidStore(k) {
+if (psGlobal.includes(k)) return true;
+const m = /^cmh_u_[a-z0-9]+_(.+)$/.exec(k);
+return !!m && psScoped.includes(m[1]);
+}
+function psNotifyStoreWrite(key) {
+try {
+if (!psReady) return;
+if (psValidStore(key) || (typeof ACCOUNT_VAULT_KEY === 'string' && key === ACCOUNT_VAULT_KEY)) {
+psRev++;
+psSchedule();
+}
+} catch (_) {}
+}
+function psNotifyLedgerWrite() {
+try {
+if (!psReady) return;
+psRev++;
+psSchedule();
+} catch (_) {}
+}
+function psGetPillClass() {
+if (psTone === 'ok') return 'ps-ok';
+if (psTone === 'busy') return 'ps-busy';
+if (psTone === 'warn') return 'ps-warn';
+if (psTone === 'err') return 'ps-err';
+return psConfiguredCached ? 'ps-ok' : '';
+}
+function psSyncHomePill() {
+if (!uiReady || !listEl) return;
+const btn = listEl.querySelector('#ps-open');
+if (!btn) return;
+btn.classList.remove('ps-ok', 'ps-busy', 'ps-warn', 'ps-err');
+const cls = psGetPillClass();
+if (cls) btn.classList.add(cls);
+btn.title = '私人云同步：' + (psStatus || '未连接');
+}
+function psDetectTone(msg) {
+const s = String(msg || '');
+if (!s || s === '未连接' || s === '已断开' || s === '已断开本机同步') return 'idle';
+if (/正在|同步中|核对|上传|读取|下载|重试中/.test(s)) return 'busy';
+if (/失败|过期|无效|异常|超过|过大|不支持|缺少|不匹配|请填写|无法|被拒/.test(s)) return 'err';
+if (/冲突\s*[1-9]|暂停|稍后|未找到|请先连接|请检查|已更新|需要更新/.test(s)) return 'warn';
+if (/已同步|数据已是最新|已配置|配置已保存|已开启/.test(s)) return 'ok';
+return 'idle';
+}
+function psSay(s, explicitTone = '') {
+psStatus = String(s || '');
+psTone = explicitTone || psDetectTone(psStatus);
+psSyncHomePill();
+if (psView) {
+const statEl = psView.querySelector('#ps-stat-text');
+const cardEl = psView.querySelector('#ps-stat-card');
+if (statEl) statEl.textContent = psStatus;
+if (cardEl) cardEl.dataset.tone = psTone;
+}
+}
+function psSchedule(ms = 20000) {
+if (!psReady || psApplying || !psConfiguredCached) return;
+clearTimeout(psTimer);
+psTimer = setTimeout(() => { void psRun(); }, ms);
+}
+async function psConfig() {
+try {
+const raw = await gmVaultGet(PS_CONFIG, '');
+if (!raw) {
+psConfiguredCached = false;
+return null;
+}
+const c = JSON.parse(raw);
+const valid = Boolean(c?.repo && c.pat && c.salt && c.key);
+psConfiguredCached = valid;
+return valid ? c : null;
+} catch (_) {
+psConfiguredCached = false;
+return null;
+}
+}
+async function psRemember(c) {
+const saved = { repo: c.repo, pat: c.pat, salt: c.salt, key: c.key, auto: !!c.auto, initial: !!c.initial };
+if (!await gmVaultSet(PS_CONFIG, JSON.stringify(saved)) || !psEq(await psConfig(), saved)) {
+throw Error('无法保存本机设置，请检查脚本管理器存储');
+}
+psConfiguredCached = true;
+psView?.showConnection?.(saved);
+}
+async function psZip(b, unzip = false) {
+const Ctor = unzip ? W.DecompressionStream || globalThis.DecompressionStream : W.CompressionStream || globalThis.CompressionStream;
+if (typeof Ctor !== 'function') {
+throw Error('当前浏览器版本过低，不支持内置压缩，请升级浏览器或使用新版 Safari/Chrome');
+}
+const stream = new Blob([b]).stream().pipeThrough(new Ctor('gzip'));
+const reader = stream.getReader();
+const parts = [];
+let size = 0;
+while (true) {
+const { done, value } = await reader.read();
+if (done) break;
+if ((size += value.length) > 64000000) {
+void reader.cancel();
+throw Error('数据超过 64 MB');
+}
+parts.push(value);
+}
+return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+async function psDerive(pass, salt) {
+if (!crypto?.subtle) throw Error('当前环境缺少安全加密接口，请确认在 HTTPS 页面下使用');
+const k = await crypto.subtle.importKey('raw', psText(pass), 'PBKDF2', false, ['deriveBits']);
+return psEncode(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: psDecode(salt), iterations: 600000, hash: 'SHA-256' }, k, 256)));
+}
+async function psCrypt(conf, input, open = false, context = PS_FILE) {
+if (!crypto?.subtle) throw Error('当前环境缺少安全加密接口，请确认在 HTTPS 页面下使用');
+const key = await crypto.subtle.importKey('raw', psDecode(conf.key), 'AES-GCM', false, ['encrypt', 'decrypt']);
+const iv = open ? psDecode(input.iv) : crypto.getRandomValues(new Uint8Array(12));
+const alg = { name: 'AES-GCM', iv, additionalData: psText(context + '|' + conf.repo + '|' + conf.salt) };
+if (!open) {
+const bytes = psText(psJSON(input));
+if (bytes.length > 64000000) throw Error('数据超过 64 MB');
+const enc = await crypto.subtle.encrypt(alg, key, await psZip(bytes));
+return { v: 1, salt: conf.salt, iv: psEncode(iv), body: psEncode(new Uint8Array(enc)) };
+}
+if (input.v !== 1 || input.salt !== conf.salt) throw Error('仓库或密钥不匹配');
+let raw;
+try { raw = await crypto.subtle.decrypt(alg, key, psDecode(input.body)); }
+catch { throw Error('解密失败，请检查同步口令'); }
+return psClean(JSON.parse(psUtf(await psZip(raw, true))));
+}
+async function psHttp(conf, path, body, label = '', asBlob = false) {
+const stage = label || (body ? '上传备份' : (!path ? '核对仓库' : (path.startsWith('/commits') ? '读取历史' : '读取备份')));
+const timeout = body ? 300000 : 90000;
+const request = typeof GM_xmlhttpRequest === 'function'
+? GM_xmlhttpRequest
+: (typeof GM !== 'undefined' && typeof GM.xmlHttpRequest === 'function' ? GM.xmlHttpRequest.bind(GM) : null);
+if (!request) throw Error('连接失败 · 脚本管理器缺少跨域请求权限');
+if (!conf.pat || /[^!-~]/.test(conf.pat)) throw Error('请填写有效令牌，检查空格或换行');
+const once = (useStrictRedirect = true) => new Promise((resolve, reject) => {
+let done = false;
+let task;
+const settle = (err, value) => {
+if (done) return;
+done = true;
+clearTimeout(timer);
+if (err) reject(err);
+else resolve(value);
+};
+const fail = (why, retry = false) => settle(Object.assign(Error('连接失败 · ' + stage + ' · ' + why), { retry }));
+const timer = setTimeout(() => { fail('超时', true); try { task?.abort?.(); } catch {} }, timeout + 3000);
+const network = (e) => {
+const info = String(e?.error || e?.message || '');
+if (/not allowed|denied|not permitted|@connect/i.test(info)) return fail('请允许脚本访问 api.github.com');
+const code = info.match(/ERR_(?:CONNECTION_RESET|NAME_NOT_RESOLVED|CONNECTION_CLOSED|INTERNET_DISCONNECTED|BLOCKED_BY_CLIENT|CONNECTION_TIMED_OUT|PROXY_CONNECTION_FAILED)/i)?.[0];
+fail(code || '网络请求失败，请检查 api.github.com 访问', true);
+};
+const receive = (r) => {
+if (done) return;
+if (!r?.status) return network(r);
+if (r.status === 404 && !body && path.startsWith('/contents/') && !path.includes('?')) return settle(null, null);
+if (r.status === 400 || r.status === 413) {
+let msg = '';
+let isJson = false;
+try { const obj = JSON.parse(r.responseText); isJson = true; msg = String(obj?.message || ''); } catch {}
+const reqId = String(r.responseHeaders || '').match(/^x-github-request-id:\s*([A-F0-9:]{5,60})\s*$/im)?.[1];
+const isHtml = /^\s*<(?:html|!doctype)/i.test(String(r.responseText || ''));
+const why = (r.status === 413 || /too large|size limit/i.test(msg)) ? '请求体过大'
+: (/parsing json|invalid json|json object/i.test(msg) ? 'JSON 解析失败'
+: (/base64/i.test(msg) ? '编码异常'
+: (/header/i.test(msg) ? '请求头异常'
+: (/permission|credential|access denied/i.test(msg) ? '访问受限'
+: (isHtml ? '返回网页' : (isJson ? '请求被拒' : '无有效 JSON 响应'))))));
+const canRetry = !['请求头异常', '访问受限'].includes(why);
+return settle(Object.assign(Error('GitHub ' + r.status + ' · ' + stage + ' · ' + why + (reqId ? ' · ID ' + reqId : '')), { httpCode: r.status, canRetry }));
+}
+if (r.status < 200 || r.status > 299) {
+const hint = ({
+401: '令牌无效或过期',
+403: '请检查访问范围或限流',
+404: '请检查仓库名及令牌授权',
+409: '请重新合并',
+422: '请检查文件大小或重新合并',
+429: '访问过于频繁',
+})[r.status] || '服务异常';
+return settle(Object.assign(Error('GitHub ' + r.status + ' · ' + stage + ' · ' + hint), { retry: [502, 503, 504].includes(r.status) }));
+}
+try { settle(null, JSON.parse(r.responseText)); }
+catch { fail('响应格式异常'); }
+};
+try {
+const options = {
+method: body ? 'PUT' : 'GET',
+url: 'https://api.github.com/repos/' + conf.repo + path,
+anonymous: true,
+timeout,
+headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + conf.pat, 'Cache-Control': 'no-cache' },
+onerror: network,
+ontimeout: () => fail('超时', true),
+onabort: () => fail('请求已取消'),
+onload: receive,
+};
+if (useStrictRedirect) options.redirect = 'error';
+if (body) {
+options.headers['Content-Type'] = 'application/json';
+const json = JSON.stringify(body);
+options.data = asBlob ? new Blob([json], { type: 'application/json' }) : json;
+}
+task = request(options);
+task?.then?.((r) => { if (r?.status) receive(r); }, network);
+} catch (e) {
+if (useStrictRedirect) {
+clearTimeout(timer);
+done = true;
+once(false).then(resolve, reject);
+return;
+}
+network(e);
+}
+});
+for (let i = 0; i < 2; i++) {
+if (psBusy) psSay(stage + (i ? ' · 重试中…' : '…'), 'busy');
+try { return await once(true); }
+catch (e) {
+if (body || i || !e.retry) throw e;
+await new Promise((r) => setTimeout(r, 1500));
+}
+}
+}
+const psChunkSize = 160 * 1024;
+const psMinChunk = 48 * 1024;
+const psInline = 48 * 1024;
+const psSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(2) + ' MiB' : Math.ceil(n / 1024) + ' KiB');
+const psDigest = async (s) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', psText(s))), (b) => b.toString(16).padStart(2, '0')).join('');
+const psB64 = (s) => psEncode(psText(s));
+const psBlobCache = new Map();
+function psCache(c, id, text) {
+const key = c.repo + '|' + id;
+if (psBlobCache.size >= 36) psBlobCache.delete(psBlobCache.keys().next().value);
+psBlobCache.set(key, text);
+}
+async function psBlob(c, id) {
+if (!/^[0-9a-f]{40}$/.test(id)) throw Error('云端文件编号异常');
+const cached = psBlobCache.get(c.repo + '|' + id);
+if (cached) return cached;
+const b = await psHttp(c, '/git/blobs/' + id);
+if (b.sha !== id || b.size > 24000000 || !b.content) throw Error('云端文件读取不完整');
+const text = psUtf(psDecode(b.content));
+psCache(c, id, text);
+return text;
+}
+async function psRemote(conf, ref = '') {
+if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(conf.repo) || /\/\.{1,2}$/.test(conf.repo)) throw Error('请填写 用户名/仓库名');
+const meta = await psHttp(conf, '');
+if (meta.private !== true || meta.full_name.toLowerCase() !== conf.repo || meta.fork) throw Error('只支持独立私有仓库');
+const f = await psHttp(conf, '/contents/' + PS_FILE + (ref ? '?ref=' + encodeURIComponent(ref) : ''));
+if (!f) return { sha: '', packet: null };
+if (f.type !== 'file' || !/^\w{40}$/.test(f.sha) || f.size > 24000000) throw Error('云端文件格式或大小异常');
+const raw = f.content ? psUtf(psDecode(f.content)) : await psBlob(conf, f.sha);
+psCache(conf, f.sha, raw);
+return { sha: f.sha, packet: JSON.parse(raw) };
+}
+async function psPut(c, file, text, prev, label, adaptive = false) {
+const path = '/contents/' + file;
+const content = psB64(text);
+let binary = false;
+for (let attempt = 0; attempt < 2; attempt++) {
+try {
+const r = await psHttp(c, path, { message: 'Encrypted sync', content, ...(prev ? { sha: prev } : {}) }, label + (attempt ? ' · 重试' : ''), binary);
+return r.content?.sha;
+} catch (e) {
+if (!e.retry && !e.httpCode && !/^GitHub (409|422)/.test(e.message)) throw e;
+psSay('正在核对云端写入…', 'busy');
+const f = await psHttp(c, path);
+if (f && f.sha !== prev) {
+const saved = f.content ? psUtf(psDecode(f.content)) : await psBlob(c, f.sha);
+if (saved === text) return f.sha;
+throw Error('GitHub 409 · 其他设备已更新，请重新合并');
+}
+if ((f?.sha || '') !== (prev || '') || attempt) throw e;
+if (e.httpCode && e.canRetry) {
+if (adaptive && text.length > psMinChunk) { e.shrink = true; throw e; }
+if (e.httpCode !== 400) throw e;
+binary = true;
+} else if (!e.retry) {
+throw e;
+}
+await new Promise((r) => setTimeout(r, 1200));
+}
+}
+}
+function psDelta(a, b) {
+const ops = [];
+function walk(x, y, p) {
+if (x === y) return;
+if (x && y && typeof x === 'object' && typeof y === 'object' && !Array.isArray(x) && !Array.isArray(y) && p.length < 5) {
+for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+if (!psHasOwn(y, k)) ops.push([[...p, k]]);
+else if (!psHasOwn(x, k)) ops.push([[...p, k], y[k]]);
+else walk(x[k], y[k], [...p, k]);
+}
+} else if (!psEq(x, y)) {
+ops.push([p, y]);
+}
+}
+walk(a, b, []);
+return ops;
+}
+function psPatch(doc, ops) {
+for (const op of ops) {
+const path = op[0];
+if (!Array.isArray(path) || !path.length || path.length > 5 || path.some((k) => typeof k !== 'string' || ['__proto__', 'constructor', 'prototype'].includes(k))) {
+throw Error('云端文件路径异常');
+}
+let x = doc;
+for (const k of path.slice(0, -1)) {
+if (!psHasOwn(x, k) || !x[k] || typeof x[k] !== 'object' || Array.isArray(x[k])) throw Error('云端文件缺少基础记录');
+x = x[k];
+}
+if (op.length === 1) delete x[path.at(-1)];
+else x[path.at(-1)] = op[1];
+}
+return doc;
+}
+async function psReadSnapshot(c, r) {
+if (!r.packet) return psEmpty();
+if (r.packet.v === 1) return psCrypt(c, r.packet, true);
+if (r.packet.v !== 2) throw Error('云端文件需要更新版本');
+const index = await psCrypt(c, { ...r.packet, v: 1 }, true, 'index-v2');
+r.index = index;
+const doc = index.base ? await psCrypt(c, JSON.parse(await psBlob(c, index.base)), true) : psEmpty();
+const totalChunks = index.parts.reduce((n, p) => n + p.ids.length, 0);
+let count = 0;
+for (const part of index.parts) {
+let text = '';
+for (const id of part.ids) {
+psSay('下载分块 ' + (++count) + ' / ' + totalChunks, 'busy');
+text += await psBlob(c, id);
+if (text.length > 32000000) throw Error('云端文件过大');
+}
+if (await psDigest(text) !== part.hash) throw Error('云端文件分块校验失败');
+psPatch(doc, await psCrypt(c, JSON.parse(text), true, 'changes-v2'));
+}
+return psPatch(doc, index.tail);
+}
+async function psUpload(c, r, cloud, next, check) {
+if (psText(psJSON(next)).length > 64000000) throw Error('数据超过 64 MB');
+let index = r.index || { base: r.sha || '', parts: [], tail: [] };
+let ops = psDelta(cloud, next);
+if (!ops.length && r.packet) return '';
+if (index.parts.length >= 12) {
+const orig = index.base ? await psCrypt(c, JSON.parse(await psBlob(c, index.base)), true) : psEmpty();
+index = { base: index.base, parts: [], tail: [] };
+ops = psDelta(orig, next);
+}
+const tail = index.tail.concat(ops);
+let updated = { ...index, tail };
+let partBytes = 0;
+const seal = async (x) => JSON.stringify({ ...await psCrypt(c, x, false, 'index-v2'), v: 2 });
+let text = psText(psJSON(tail)).length < 200000 ? await seal(updated) : '';
+if (!text || text.length > psInline) {
+const key = c.repo + '|' + r.sha + '|' + c.salt + '|' + await psDigest(c.key + psJSON(tail));
+if (psPending?.key !== key) {
+psPending = { key, ids: [], data: JSON.stringify(await psCrypt(c, tail, false, 'changes-v2')) };
+}
+const pending = psPending;
+const raw = pending.data;
+if (raw.length > 31000000) throw Error('加密备份过大');
+const hash = await psDigest(raw);
+pending.offset ??= 0;
+pending.size ??= psChunkSize;
+while (pending.offset < raw.length) {
+check();
+const i = pending.ids.length;
+const offset = pending.offset;
+const piece = raw.slice(offset, offset + pending.size);
+const n = i + Math.ceil((raw.length - offset) / pending.size);
+const path = 'mufy-private/parts/' + hash + '-' + offset + '-' + piece.length + '.txt';
+const label = '上传分块 ' + (i + 1) + '/' + n + ' · 本块 ' + psSize(piece.length);
+let id;
+try {
+id = await psPut(c, path, piece, '', label, true);
+} catch (e) {
+if (!e.shrink) throw e;
+pending.size = psMinChunk;
+continue;
+}
+if (!/^[a-f0-9]{40}$/.test(id)) throw Error('云端文件缺少分块编号');
+psCache(c, id, piece);
+pending.ids.push(id);
+pending.offset += piece.length;
+partBytes += piece.length;
+}
+updated = { base: index.base, parts: [...index.parts, { ids: pending.ids, hash }], tail: [] };
+text = await seal(updated);
+}
+check();
+await psPut(c, PS_FILE, text, r.sha, '上传索引 · ' + psSize(text.length));
+psPending = null;
+return ' · 本次上传 ' + psSize(partBytes + text.length);
+}
+function psIsListKey(k = '') {
+const s = String(k || '');
+return s === 'cmh_global_mask_directives_v1'
+|| s === 'cmh_global_mask_shared_v1'
+|| s.endsWith('_mask_library_v1')
+|| s.endsWith('_roles_v1');
+}
+function psPack(v, k = '') {
+if (Array.isArray(v)) {
+const hasIds = v.length > 0 && v.every((x) => x && typeof x === 'object' && x.id != null);
+if (hasIds || (v.length === 0 && psIsListKey(k))) {
+return { type: 'list', items: Object.fromEntries(v.map((x) => [x.id, x])) };
+}
+return { type: 'single', items: { value: v } };
+}
+if (v && typeof v === 'object' && !Array.isArray(v)) return { type: 'map', items: v };
+return { type: 'single', items: { value: v } };
+}
+function psIsEmptyPack(p) {
+if (!p || typeof p !== 'object') return true;
+if (p.type === 'list' || p.type === 'map') return Object.keys(p.items || {}).length === 0;
+const v = p.items?.value;
+return v == null || v === '' || (Array.isArray(v) && v.length === 0);
+}
+function psCoercePackTo(p, targetType) {
+if (!p || typeof p !== 'object') return null;
+if (p.type === targetType) return p;
+if (p.type === 'list' && targetType === 'single' && Object.keys(p.items || {}).length === 0) {
+return { type: 'single', items: { value: [] } };
+}
+if (p.type === 'single' && targetType === 'list' && Array.isArray(p.items?.value) && p.items.value.length === 0) {
+return { type: 'list', items: {} };
+}
+if (psIsEmptyPack(p)) {
+return targetType === 'single' ? { type: 'single', items: { value: [] } } : { type: targetType, items: {} };
+}
+return null;
+}
+function psUnpack(p) {
+return p.type === 'list' ? Object.values(p.items) : (p.type === 'single' ? p.items.value : p.items);
+}
+async function psCollect() {
+const doc = { stores: {}, accounts: {}, ledgers: {}, conflicts: {} };
+const scopes = new Set([accountScope]);
+const ids = new Set([state.currentAccountInfo?.userId, costLedger.uid].filter(Boolean).map(String));
+for (const a of state.savedAccounts || []) {
+if (a.email) doc.accounts[psId(a)] = psAccount(a);
+if (a.userId) ids.add(String(a.userId));
+if (a.scope) scopes.add(a.scope);
+}
+for (const id of ids) scopes.add(computeScopeFromUid(id));
+const keys = [...psGlobal];
+if (typeof W !== 'undefined') {
+const lsKeys = ['cmh_chat_round_bubble_v1', ...[...scopes].filter((x) => /^u_[a-z0-9]+$/.test(x)).map((x) => 'cmh_' + x + '_cost_alert_enabled_v1')];
+for (const k of lsKeys) {
+try {
+const v = W.localStorage.getItem(k);
+if (v === '1' || v === '0') doc.stores[k] = psPack(v);
+} catch (_) {}
+}
+}
+for (const scope of scopes) {
+if (/^u_[a-z0-9]+$/.test(scope)) {
+for (const k of psScoped) keys.push('cmh_' + scope + '_' + k);
+}
+}
+await Promise.all(keys.map(async (k) => {
+let v = await storeGet(k, null);
+if (v == null) return;
+if (typeof v === 'string' && /^[\[{]/.test(v.trim())) v = JSON.parse(v);
+if (k.endsWith('_archives_v1')) {
+const fields = 'archiveId id characterId sessionId sourceSessionId remark name title createdAt updatedAt createdTime updatedTime total roundCount dialogsCount __resolvedTotal __resolvedSessionId'.split(' ');
+v = Object.fromEntries(
+Object.entries(v)
+.filter(([, arr]) => Array.isArray(arr))
+.map(([id, arr]) => [id, arr.map((a) => Object.fromEntries(fields.filter((f) => a[f] != null).map((f) => [f, a[f]])))])
+);
+}
+if (k.endsWith('_roles_v1')) {
+doc.stores[k] = psPack(v.roles || [], k);
+if (v.silentMessage) doc.stores[k + '#greet'] = psPack(v.silentMessage, k + '#greet');
+} else {
+doc.stores[k] = psPack(v, k);
+}
+}));
+for (const uid of ids) {
+const d = (await costLedgerDB('accounts', 'get', uid))?.data || {};
+const ops = await costLedgerDB('operations', 'getAll', uid, 'account');
+if (!d.ledger && !ops.length) continue;
+const rec = doc.ledgers[uid] = {};
+for (const k of psArrays) {
+rec[k] = Object.fromEntries((k === 'operations' ? ops : (d[k] || [])).map((x) => (psPairs.has(k) ? x : [x.id, x])));
+}
+rec.manualModels = d.manualModels || {};
+}
+return psClean(doc);
+}
+function psAlignCache(local, base, remote) {
+const accountTimes = ['infoUpdatedAt', 'lastUsedAt'];
+const cacheTimes = ['checkedAt', 'cachedAt', 'fetchedAt', 'savedAt'];
+function align(l, b, r, ignored) {
+if (!l || typeof l !== 'object' || Array.isArray(l)) return l;
+const strip = (x) => Object.fromEntries(Object.entries(x).filter(([k]) => !ignored.includes(k)));
+for (const ref of [r, b]) {
+if (ref && typeof ref === 'object' && !Array.isArray(ref) && psEq(strip(l), strip(ref))) return ref;
+}
+return l;
+}
+for (const [k, v] of Object.entries(local.accounts)) {
+local.accounts[k] = align(v, base.accounts?.[k], remote.accounts?.[k], accountTimes);
+}
+for (const [k, v] of Object.entries(local.stores)) {
+if (!/_(roles|chat_meta|role_stats|author_cache|follow)_v1$/.test(k)) continue;
+for (const [id, item] of Object.entries(v.items || {})) {
+v.items[id] = align(item, base.stores?.[k]?.items?.[id], remote.stores?.[k]?.items?.[id], cacheTimes);
+}
+}
+for (const [uid, d] of Object.entries(local.ledgers)) {
+for (const [id, a] of Object.entries(d.assignmentHistory || {})) {
+d.assignmentHistory[id] = align(a, base.ledgers?.[uid]?.assignmentHistory?.[id], remote.ledgers?.[uid]?.assignmentHistory?.[id], ['at']);
+}
+}
+}
+function psMerge(base, local, remote, restore = false) {
+const out = { stores: {}, ledgers: {}, accounts: {}, conflicts: { ...remote.conflicts } };
+const union = (a, b) => new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+function map(path, B = {}, L = {}, R = {}) {
+const m = Object.create(null);
+for (const k of union(R, L)) {
+const b = B[k], l = L[k], r = R[k];
+let v;
+if (psEq(l, r)) v = l;
+else if (restore) v = r ?? l;
+else if (psEq(l, b)) v = r;
+else if (psEq(r, b)) v = l;
+else if (l === undefined || r === undefined) v = l ?? r;
+else {
+v = r;
+if (path[0] === 'accounts') v = (l.infoUpdatedAt || 0) > (r.infoUpdatedAt || 0) ? l : r;
+else if (path.at(-1) === 'operations') v = l.end && !r.end ? l : r;
+else if ((path[0] === 'stores' && /mask|memory|remark|directive/.test(path[1])) || ['overrides', 'usageLabels', 'categories'].includes(path.at(-1))) {
+const id = JSON.stringify([...path, k]);
+const copies = out.conflicts[id] || [];
+if (!copies.some((x) => psEq(x.value, l))) copies.push({ at: Date.now(), value: l });
+out.conflicts[id] = copies;
+}
+}
+if (v !== undefined) m[k] = v;
+}
+return m;
+}
+out.accounts = { ...remote.accounts, ...local.accounts, ...map(['accounts'], base.accounts, local.accounts, remote.accounts) };
+for (const k of union(remote.stores, local.stores)) {
+const l = local.stores[k], r = remote.stores[k];
+if (!l || !r) { out.stores[k] = l || r; continue; }
+if (l.type !== r.type) {
+const preferredType = psIsListKey(k)
+? 'list'
+: (psIsEmptyPack(l) ? r.type : (psIsEmptyPack(r) ? l.type : (l.type === 'single' || r.type === 'single' ? 'single' : r.type)));
+const nl = psCoercePackTo(l, preferredType);
+const nr = psCoercePackTo(r, preferredType);
+if (!nl || !nr) {
+out.stores[k] = psIsEmptyPack(r) ? l : r;
+continue;
+}
+const nb = base.stores?.[k] ? psCoercePackTo(base.stores[k], preferredType) : null;
+out.stores[k] = { type: preferredType, items: map(['stores', k], nb?.items, nl.items, nr.items) };
+continue;
+}
+const baseItems = base.stores?.[k]?.type === l.type ? base.stores[k].items : undefined;
+out.stores[k] = { type: l.type, items: map(['stores', k], baseItems, l.items, r.items) };
+}
+for (const uid of union(remote.ledgers, local.ledgers)) {
+const l = local.ledgers[uid], r = remote.ledgers[uid];
+if (!l || !r) { out.ledgers[uid] = l || r; continue; }
+const d = out.ledgers[uid] = {};
+for (const k of [...psArrays, 'manualModels']) d[k] = map(['ledgers', uid, k], base.ledgers?.[uid]?.[k], l[k], r[k]);
+}
+return psClean(out);
+}
+async function psApply(before, after) {
+let refresh = false;
+const known = new Map(state.savedAccounts.map((a) => [psId(a), a]));
+for (const a of Object.values(after.accounts)) {
+if (!a.email) continue;
+const prior = known.get(psId(a)) || state.savedAccounts.find((x) => x.email.toLowerCase() === a.email.toLowerCase());
+if (prior) {
+if (prior.email.toLowerCase() !== a.email.toLowerCase() || (prior.userId && a.userId && prior.userId !== a.userId)) continue;
+Object.assign(prior, psAccount(a), { email: prior.email, userId: prior.userId || a.userId });
+} else if (state.savedAccounts.length < 50) {
+state.savedAccounts.push({
+...psAccount(a),
+id: W.crypto?.randomUUID?.() || ('acc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)),
+scope: computeScopeFromUid(a.userId),
+hasPwd: false,
+});
+}
+}
+if (!psEq(before.accounts, after.accounts)) await saveAccountVault();
+for (const [k, p] of Object.entries(after.stores)) {
+if (k === 'cmh_chat_round_bubble_v1' || /^cmh_u_[a-z0-9]+_cost_alert_enabled_v1$/.test(k)) {
+const val = psUnpack(p);
+if (typeof W !== 'undefined' && (val === '0' || val === '1') && !psEq(before.stores[k], p)) {
+try { W.localStorage.setItem(k, val); } catch (_) {}
+loadCostAlertPref();
+loadChatRoundBubblePref();
+}
+continue;
+}
+if (!psValidStore(k)) continue;
+if (psEq(before.stores[k], p) && (!k.endsWith('_roles_v1') || psEq(before.stores[k + '#greet'], after.stores[k + '#greet']))) continue;
+let val = psUnpack(p);
+if (k.endsWith('_roles_v1')) val = { roles: val, savedAt: Date.now(), silentMessage: after.stores[k + '#greet']?.items?.value || '' };
+if (val === undefined) continue;
+if (!await storeSet(k, val)) throw Error('本地写入失败');
+if (k.startsWith('cmh_' + accountScope + '_') || psGlobal.includes(k)) refresh = true;
+}
+for (const [uid, rec] of Object.entries(after.ledgers)) {
+if (psEq(before.ledgers[uid], rec)) continue;
+const data = { ...createEmptyLedgerData(), ...(await costLedgerDB('accounts', 'get', uid))?.data };
+for (const k of psArrays) {
+if (k === 'operations') {
+for (const op of Object.values(rec.operations || {})) {
+if (op.account === uid && op.id.startsWith(uid + ':') && !psEq(before.ledgers[uid]?.operations?.[op.id], op)) {
+await costLedgerDB('operations', 'put', op);
+}
+}
+} else if (psPairs.has(k)) {
+data[k] = Object.entries(rec[k] || {});
+} else {
+data[k] = mergeByKey(data[k] || [], Object.values(rec[k] || {}));
+}
+}
+data.manualModels = rec.manualModels || {};
+await costLedgerDB('accounts', 'put', { uid, data });
+if (costLedger.uid === uid) {
+costLedger.data = data;
+costLedger.ops = await costLedgerDB('operations', 'getAll', uid, 'account');
+if (costLedger.root) recomputeCostLedger(true);
+}
+}
+if (refresh) {
+await loadCachedDataForAccount();
+await loadMemoryZoneConfig();
+}
+if (uiReady && ['home', 'accounts'].includes(state.view)) renderAll();
+}
+const psEmpty = () => ({ stores: {}, accounts: {}, ledgers: {}, conflicts: {} });
+async function psRun(proposed = null, restoreRef = '', pick = null, manual = false) {
+const conf = proposed || await psConfig();
+if (!conf || !conf.repo) return false;
+if (!manual && !proposed && (!conf.auto || psView?.editing?.()) && !restoreRef && !pick) return false;
+if (psBusy) {
+if (manual || proposed) psSay('同步中…', 'busy');
+return false;
+}
+if (!proposed && (costLedger.busy || costLedger.batchSaving || saveTimer)) {
+psSchedule();
+psSay('本地操作结束后重试', 'warn');
+return false;
+}
+psBusy = true;
+try {
+psSay('正在核对云端仓库…', 'busy');
+const remote = await psRemote(conf);
+const starting = !!proposed?.pass;
+if (starting) {
+conf.salt = remote.packet?.salt || psEncode(crypto.getRandomValues(new Uint8Array(16)));
+conf.key = await psDerive(conf.pass, conf.salt);
+delete conf.pass;
+}
+if (!remote.packet && !starting && !conf.initial) throw Error('未找到云端文件，请重新连接');
+const cloud = await psReadSnapshot(conf, remote);
+if (proposed || (conf.initial && remote.packet)) {
+conf.initial = !remote.packet;
+await psRemember(conf);
+}
+if (costLedger.busy || costLedger.batchSaving || saveTimer) {
+psSchedule();
+psSay('本地操作结束后重试', 'warn');
+return false;
+}
+const baseRaw = JSON.parse(await gmVaultGet(PS_BASE, 'null'));
+const base = baseRaw && baseRaw.repo === conf.repo && baseRaw.packet.salt === conf.salt
+? await psCrypt(conf, baseRaw.packet, true, 'baseline')
+: psEmpty();
+const rev = psRev;
+const local = await psCollect();
+if (!psEq(base, psEmpty()) && Object.keys(base.accounts || {}).length && !Object.keys(local.accounts).length) {
+local.accounts = base.accounts;
+}
+psAlignCache(local, base, cloud);
+let next = psMerge(base, local, cloud);
+if (restoreRef) {
+const old = await psRemote(conf, restoreRef);
+const target = await psReadSnapshot(conf, old);
+const backup = await psCrypt(conf, next, false, 'recovery');
+if (!await gmVaultSet('cmh_ps_recovery_1', JSON.stringify(backup))) throw Error('恢复前备份失败');
+next = psMerge(psEmpty(), next, target, true);
+next.conflicts = { ...cloud.conflicts, ...next.conflicts };
+}
+if (pick) {
+if (Array.isArray(pick)) {
+const [key, index] = pick;
+const parts = JSON.parse(key);
+const choices = next.conflicts[key];
+const copy = choices?.[index];
+if (!copy) throw Error('副本已变化');
+const map = parts[0] === 'stores' ? next.stores[parts[1]].items : next.ledgers[parts[1]][parts[2]];
+const k = parts.at(-1);
+const prev = map[k];
+map[k] = copy.value;
+choices.splice(index, 1);
+if (prev !== undefined) choices.push({ at: Date.now(), value: prev });
+if (!choices.length) delete next.conflicts[key];
+} else if (pick.action === 'dismiss') {
+const choices = next.conflicts[pick.key];
+if (!choices || !choices[pick.index]) throw Error('副本已变化');
+choices.splice(pick.index, 1);
+if (!choices.length) delete next.conflicts[pick.key];
+} else if (pick.action === 'clearAll') {
+next.conflicts = {};
+}
+}
+if (rev !== psRev || saveTimer || costLedger.busy) throw Error('本地数据更新中，稍后重试');
+const check = () => {
+if (rev !== psRev || saveTimer || costLedger.busy || costLedger.batchSaving) throw Error('本地数据更新中，稍后重试');
+};
+const progress = await psUpload(conf, remote, cloud, next, check);
+if (rev !== psRev || saveTimer || costLedger.busy || costLedger.batchSaving) throw Error('本地数据更新中，稍后重试');
+if (conf.initial) {
+conf.initial = false;
+await psRemember(conf);
+}
+const pull = !psEq(local, next);
+psApplying = true;
+try { if (pull) await psApply(local, next); }
+finally { psApplying = false; }
+if (!baseRaw || baseRaw.repo !== conf.repo || baseRaw.packet.salt !== conf.salt || !psEq(base, next)) {
+const packet = await psCrypt(conf, next, false, 'baseline');
+if (!await gmVaultSet(PS_BASE, JSON.stringify({ repo: conf.repo, packet }))) throw Error('本地同步快照保存失败');
+}
+psLast = Date.now();
+const conflictCnt = Object.keys(next.conflicts).length;
+const tStr = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+psSay(`${progress || pull ? '已同步' : '数据已是最新'} ${tStr}${conflictCnt ? ` · 冲突 ${conflictCnt} 项` : ' · 无冲突'}${progress}`, conflictCnt ? 'warn' : 'ok');
+return true;
+} catch (e) {
+const msg = /^(GitHub |解密|仓库|只支持|数据超过|未找到云端|请填写|本地|加密|存储结构|云端文件|连接失败|无法保存|恢复前|副本已|当前浏览器|当前环境)/.test(e?.message || '')
+? e.message
+: '同步失败，请检查本机存储及浏览器兼容性';
+psSay(msg, 'err');
+return false;
+} finally {
+psBusy = false;
+}
+}
+function psFormatConflictPath(rawKey) {
+try {
+const parts = JSON.parse(rawKey);
+const mapName = {
+cmh_global_mask_directives_v1: '通用指令库',
+cmh_global_mask_shared_v1: '共享面具母本',
+cmh_global_memory_cfg_v1: '记忆区配置',
+};
+if (parts[0] === 'stores') {
+const k = String(parts[1] || '');
+if (mapName[k]) return mapName[k];
+if (k.endsWith('_mask_library_v1')) return '角色面具库';
+if (k.endsWith('_role_remarks_v1')) return '角色备注';
+if (k.endsWith('_author_remarks_v1')) return '作者备注';
+return k.replace(/^cmh_u_[a-z0-9]+_/, '').replace(/_v1$/, '');
+}
+if (parts[0] === 'ledgers') {
+const sub = { overrides: '账本归属', usageLabels: '账本操作标记', categories: '账本分类' }[parts[2]] || parts[2];
+return `口粮统计 · ${sub}`;
+}
+return parts.join(' / ');
+} catch (_) {
+return String(rawKey || '冲突项');
+}
+}
+async function psOpen() {
+if (psView) {
+psView.host.remove();
+psView = null;
+}
+const host = document.createElement('div');
+host.id = 'cmh-ps-portal-host';
+host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;';
+const root = host.attachShadow({ mode: 'closed' });
+psView = root;
+const conf = await psConfig();
+if (psView !== root) return;
+root.innerHTML = `<style>
+:host { all: initial; }
+* { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+[hidden] { display: none !important; }
+.ps-mask {
+position: fixed; inset: 0; padding: 14px;
+background: rgba(34, 48, 68, 0.36);
+backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+display: flex; align-items: center; justify-content: center;
+}
+.ps-card {
+width: min(410px, 100%); max-height: 86dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+border-radius: 22px; padding: 16px;
+background: linear-gradient(168deg, #EEF4FB 0%, #F8F6F2 58%, #FBF9F6 100%);
+border: 1.5px solid rgba(255, 255, 255, 0.96);
+box-shadow: 0 22px 52px rgba(48, 68, 96, 0.28), 0 2px 8px rgba(72, 92, 118, 0.08);
+color: #3E3431; display: flex; flex-direction: column; gap: 11px;
+}
+.ps-card > * { flex-shrink: 0; }
+.ps-head {
+display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.ps-title {
+display: inline-flex; align-items: center; gap: 7px;
+font-size: 14.5px; font-weight: 800; color: #365072; letter-spacing: 0.2px;
+}
+.ps-title svg { width: 17px; height: 17px; stroke: #5E83B3; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ps-close {
+width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(190, 208, 232, 0.85);
+background: rgba(255, 255, 255, 0.86); color: #5F7794; cursor: pointer;
+display: inline-flex; align-items: center; justify-content: center; transition: all .15s ease;
+}
+.ps-close:hover { background: #ffffff; color: #365072; transform: scale(1.04); }
+.ps-close svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; }
+.ps-stat {
+display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 14px;
+background: rgba(255, 255, 255, 0.86); border: 1px solid rgba(203, 218, 236, 0.86);
+font-size: 11.5px; line-height: 1.45; color: #4A5E76;
+}
+.ps-stat-dot {
+width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: #B0C0D4;
+}
+.ps-stat[data-tone="ok"] { background: rgba(235, 248, 241, 0.92); border-color: rgba(154, 212, 180, 0.85); color: #2D6B4B; }
+.ps-stat[data-tone="ok"] .ps-stat-dot { background: #48A170; box-shadow: 0 0 0 3px rgba(72, 161, 112, 0.18); }
+.ps-stat[data-tone="busy"] { background: rgba(236, 244, 254, 0.94); border-color: rgba(164, 198, 236, 0.9); color: #3E6699; }
+.ps-stat[data-tone="busy"] .ps-stat-dot { background: #5E8FC9; box-shadow: 0 0 0 3px rgba(94, 143, 201, 0.22); }
+.ps-stat[data-tone="warn"] { background: rgba(253, 245, 230, 0.94); border-color: rgba(232, 194, 134, 0.9); color: #8A5A1A; }
+.ps-stat[data-tone="warn"] .ps-stat-dot { background: #D4933B; box-shadow: 0 0 0 3px rgba(212, 147, 59, 0.20); }
+.ps-stat[data-tone="err"] { background: rgba(253, 239, 242, 0.95); border-color: rgba(232, 174, 186, 0.9); color: #B44458; }
+.ps-stat[data-tone="err"] .ps-stat-dot { background: #C85A6E; box-shadow: 0 0 0 3px rgba(200, 90, 110, 0.20); }
+.ps-stat-text { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.ps-repo-bar {
+display: flex; align-items: center; justify-content: space-between; gap: 8px;
+padding: 8px 11px; border-radius: 13px;
+background: rgba(255, 255, 255, 0.78); border: 1px solid rgba(203, 218, 236, 0.78);
+font-size: 11.5px; color: #4A5E76;
+}
+.ps-repo-name { font-weight: 750; color: #365072; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-form {
+display: flex; flex-direction: column; gap: 8px;
+padding: 11px; border-radius: 15px;
+background: rgba(255, 255, 255, 0.80); border: 1px solid rgba(203, 218, 236, 0.82);
+}
+.ps-field { display: flex; flex-direction: column; gap: 4px; }
+.ps-label { font-size: 11px; font-weight: 750; color: #546C89; display: flex; justify-content: space-between; align-items: center; }
+.ps-label small { font-weight: 500; color: #8A96A6; font-size: 10px; }
+.ps-inp-wrap { position: relative; display: flex; align-items: center; }
+.ps-inp {
+width: 100%; padding: 8px 10px; border-radius: 11px;
+border: 1px solid rgba(190, 208, 232, 0.92); background: #ffffff;
+color: #3E3431; font-size: 12.5px; outline: none; transition: border-color .15s ease, box-shadow .15s ease;
+}
+.ps-inp.has-eye { padding-right: 36px; }
+.ps-inp:focus { border-color: #7EA5D5; box-shadow: 0 0 0 3px rgba(126, 165, 213, 0.18); }
+.ps-inp::placeholder { color: #9BA7B6; font-size: 11.5px; }
+.ps-eye {
+position: absolute; right: 5px; width: 26px; height: 26px; border: none; border-radius: 8px;
+background: transparent; color: #7C92AD; cursor: pointer;
+display: inline-flex; align-items: center; justify-content: center;
+}
+.ps-eye:hover { background: rgba(126, 165, 213, 0.14); color: #4A71A3; }
+.ps-eye svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ps-sec-note {
+font-size: 10.5px; color: #6E8198; line-height: 1.5;
+background: rgba(237, 243, 250, 0.72); border-radius: 10px; padding: 6px 9px;
+}
+.ps-switch-row {
+display: flex; align-items: center; justify-content: space-between; gap: 8px;
+padding: 8px 11px; border-radius: 13px;
+background: rgba(255, 255, 255, 0.80); border: 1px solid rgba(203, 218, 236, 0.78);
+}
+.ps-switch-meta { display: flex; flex-direction: column; gap: 1px; }
+.ps-switch-meta b { font-size: 12px; color: #365072; }
+.ps-switch-meta span { font-size: 10.5px; color: #7C8CA0; }
+.ps-switch {
+position: relative; width: 38px; height: 22px; border-radius: 999px; border: none;
+background: #CBD6E4; cursor: pointer; flex: 0 0 38px; padding: 0; transition: background .18s ease;
+}
+.ps-switch.is-on { background: linear-gradient(135deg, #7EA5D5, #5C86BD); }
+.ps-switch-knob {
+position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+background: #ffffff; box-shadow: 0 1px 4px rgba(48, 68, 96, 0.25); transition: transform .18s ease;
+}
+.ps-switch.is-on .ps-switch-knob { transform: translateX(16px); }
+.ps-btn-row { display: flex; flex-wrap: wrap; gap: 7px; }
+.ps-btn {
+flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+padding: 8px 12px; border-radius: 12px; font-size: 12px; font-weight: 750;
+border: 1px solid rgba(190, 208, 232, 0.90); background: rgba(255, 255, 255, 0.92);
+color: #466891; cursor: pointer; transition: all .15s ease; white-space: nowrap;
+}
+.ps-btn:hover:not(:disabled) { background: #ffffff; border-color: #8BB0DC; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(96, 124, 158, 0.14); }
+.ps-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.ps-btn.primary {
+background: linear-gradient(135deg, #7DA4D4, #5982B8); border-color: transparent; color: #ffffff;
+box-shadow: 0 5px 14px rgba(89, 130, 184, 0.26);
+}
+.ps-btn.primary:hover:not(:disabled) { background: linear-gradient(135deg, #729BCE, #4F78B0); color: #ffffff; }
+.ps-btn.danger {
+background: rgba(253, 242, 244, 0.92); border-color: rgba(232, 180, 192, 0.85); color: #B84C60; flex: 0 0 auto;
+}
+.ps-btn.danger:hover:not(:disabled) { background: #FCE8EC; border-color: #DC8C9C; color: #A6394E; }
+.ps-btn.sm { padding: 5px 10px; font-size: 11px; border-radius: 10px; flex: 0 0 auto; }
+.ps-btn svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ps-guide {
+border-radius: 13px; background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(203, 218, 236, 0.78);
+overflow: hidden;
+}
+.ps-guide summary {
+list-style: none; cursor: pointer; padding: 8px 11px; font-size: 11.5px; font-weight: 750;
+color: #4A6E99; display: flex; align-items: center; justify-content: space-between; user-select: none;
+}
+.ps-guide summary::-webkit-details-marker { display: none; }
+.ps-guide summary::after { content: '▸'; font-size: 11px; color: #7C95B4; transition: transform .15s ease; }
+.ps-guide[open] summary::after { transform: rotate(90deg); }
+.ps-guide-body {
+padding: 0 11px 10px; font-size: 11px; line-height: 1.62; color: #546170;
+border-top: 1px dashed rgba(203, 218, 236, 0.78); padding-top: 8px;
+}
+.ps-guide-body ol { margin: 0; padding-left: 17px; display: flex; flex-direction: column; gap: 4px; }
+.ps-guide-body b { color: #365072; }
+.ps-drawer {
+display: flex; flex-direction: column; gap: 7px; padding: 10px; border-radius: 14px;
+background: rgba(255, 255, 255, 0.86); border: 1px solid rgba(196, 213, 234, 0.88);
+}
+.ps-drawer-head {
+display: flex; align-items: center; justify-content: space-between;
+font-size: 11.5px; font-weight: 800; color: #365072;
+}
+.ps-pick-list {
+max-height: 155px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
+}
+.ps-pick-item {
+text-align: left; width: 100%; padding: 7px 10px; border-radius: 10px;
+border: 1px solid rgba(208, 220, 236, 0.85); background: rgba(246, 249, 253, 0.85);
+color: #3E4D60; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.ps-pick-item:hover { background: #ffffff; border-color: #9BBCE2; }
+.ps-pick-item.is-active {
+background: linear-gradient(135deg, rgba(226, 238, 252, 0.96), rgba(240, 247, 255, 0.96));
+border-color: #6E98CC; color: #2D4D76; font-weight: 750;
+}
+.ps-pick-sub { font-size: 10px; color: #7C8CA0; flex: 0 0 auto; }
+.ps-preview {
+margin: 0; padding: 8px 10px; border-radius: 10px;
+background: #F4F7FB; border: 1px solid rgba(203, 218, 236, 0.78);
+font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+font-size: 10.5px; line-height: 1.45; color: #3C4A5B;
+white-space: pre-wrap; overflow-wrap: anywhere; max-height: 145px; overflow: auto;
+}
+.ps-empty { text-align: center; padding: 12px 6px; font-size: 11.5px; color: #8392A4; }
+</style>
+<div class="ps-mask" id="ps-mask">
+<div class="ps-card" role="dialog" aria-modal="true" aria-label="私人云同步">
+<div class="ps-head">
+<div class="ps-title">${ico('privateCloud')}<span>私人云同步</span></div>
+<button type="button" class="ps-close" id="ps-dismiss" title="关闭">${ico('close')}</button>
+</div>
+<div class="ps-stat" id="ps-stat-card" data-tone="${psTone}">
+<span class="ps-stat-dot" aria-hidden="true"></span>
+<span class="ps-stat-text" id="ps-stat-text"></span>
+</div>
+<div class="ps-repo-bar" id="ps-repo-bar" hidden>
+<span class="ps-repo-name" id="ps-repo-label"></span>
+<button type="button" class="ps-btn sm" id="ps-toggle-cfg">修改配置</button>
+</div>
+<div class="ps-form" id="ps-form-box">
+<div class="ps-field">
+<label class="ps-label" for="ps-repo"><span>GitHub 私有仓库</span><small>需本人独立 Private 仓库</small></label>
+<input class="ps-inp" id="ps-repo" placeholder="例如：username/my-mufy-sync" autocomplete="off" spellcheck="false">
+</div>
+<div class="ps-field">
+<label class="ps-label" for="ps-pat"><span>仓库访问令牌（Token）</span><small>仅存本机管理器</small></label>
+<div class="ps-inp-wrap">
+<input class="ps-inp has-eye" id="ps-pat" type="password" placeholder="粘贴仅限该仓库的 Fine-grained Token" autocomplete="new-password">
+<button type="button" class="ps-eye" data-eye="ps-pat" title="显示/隐藏令牌">${ico('eye')}</button>
+</div>
+</div>
+<div class="ps-field">
+<label class="ps-label" for="ps-pass"><span>端到端同步口令</span><small>至少 12 位 · 换设备需一致</small></label>
+<div class="ps-inp-wrap">
+<input class="ps-inp has-eye" id="ps-pass" type="password" placeholder="自设至少 12 位口令用于本地加密" autocomplete="new-password">
+<button type="button" class="ps-eye" data-eye="ps-pass" title="显示/隐藏口令">${ico('eye')}</button>
+</div>
+</div>
+<div class="ps-sec-note">
+隐私保护：全程本地分块压缩并 AES-GCM 加密后增量上传，自动剔除账号密码、登录令牌与聊天正文，仅同步面具/指令/记忆区设置/角色备注/口粮统计等配置。
+</div>
+</div>
+<div class="ps-switch-row">
+<div class="ps-switch-meta">
+<b>自动同步</b>
+<span>改动后增量静默合并，切回页面自动检查</span>
+</div>
+<button type="button" class="ps-switch" id="ps-auto-sw" role="switch" aria-checked="true" aria-label="自动同步">
+<span class="ps-switch-knob"></span>
+</button>
+</div>
+<div class="ps-btn-row" id="ps-save-row">
+<button type="button" class="ps-btn primary" id="ps-save">${ico('check')}<span id="ps-save-lbl">连接并合并</span></button>
+<button type="button" class="ps-btn" id="ps-cancel" hidden style="flex:0 0 auto;">取消</button>
+</div>
+<div class="ps-btn-row" id="ps-act-row" hidden>
+<button type="button" class="ps-btn primary" id="ps-now">${ico('refresh')}<span>立即同步</span></button>
+<button type="button" class="ps-btn danger" id="ps-off">断开本机</button>
+</div>
+<div class="ps-btn-row" id="ps-tools-row" hidden>
+<button type="button" class="ps-btn" id="ps-history">${ico('clock')}<span>历史备份</span></button>
+<button type="button" class="ps-btn" id="ps-copies">${ico('archive')}<span>冲突副本</span></button>
+</div>
+<div class="ps-drawer" id="ps-drawer" hidden></div>
+<details class="ps-guide" id="ps-guide">
+<summary>新手配置指引（3 步开通免费私有云同步）</summary>
+<div class="ps-guide-body">
+<ol>
+<li>登录 GitHub，点右上角 <b>+ → New repository</b> 新建仓库：填个英文名（如 <b>mufy-sync</b>），可见性务必选 <b>Private（私有）</b>，其余保持默认直接点 <b>Create repository</b>，记下「<b>用户名/仓库名</b>」。</li>
+<li>点右上角头像 → <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>：Repository access 选 <b>Only select repositories</b>（只勾刚建的私有库），下方 Permissions 里展开 Repository permissions，把 <b>Contents</b> 设为 <b>Read and write</b>，点底部生成并立刻复制令牌。</li>
+<li>在上方填入仓库名、令牌，再自设一个 <b>至少 12 位</b> 的同步口令点「连接并合并」即可（换设备填同一套信息就能同步，请妥善记牢口令，忘记无法解密）。</li>
+</ol>
+</div>
+</details>
+</div>
+</div>`;
+document.body.append(host);
+const q = (id) => root.querySelector('#' + id);
+const onKeyDown = (e) => {
+if (e.key === 'Escape') closeDialog();
+};
+const closeDialog = () => {
+W.removeEventListener('keydown', onKeyDown, true);
+host.remove();
+if (psView === root) psView = null;
+};
+const setAutoUi = (on) => {
+const sw = q('ps-auto-sw');
+if (!sw) return;
+sw.classList.toggle('is-on', Boolean(on));
+sw.setAttribute('aria-checked', on ? 'true' : 'false');
+};
+const isAutoOn = () => q('ps-auto-sw')?.classList.contains('is-on') ?? true;
+let current = conf;
+let editing = false;
+const display = (c, edit = false) => {
+current = c || null;
+editing = Boolean(edit);
+const connected = Boolean(current && current.repo);
+q('ps-repo').value = current?.repo || '';
+setAutoUi(current?.auto ?? true);
+q('ps-repo-bar').hidden = !connected;
+if (connected) {
+q('ps-repo-label').textContent = (current.initial ? '本机已配置 · ' : '已连接 · ') + current.repo;
+}
+q('ps-toggle-cfg').textContent = editing ? '取消修改' : '修改配置';
+q('ps-form-box').hidden = connected && !editing;
+q('ps-save-row').hidden = connected && !editing;
+q('ps-cancel').hidden = !connected;
+q('ps-save-lbl').textContent = connected ? '验证并保存' : '连接并合并';
+q('ps-pat').value = '';
+q('ps-pass').value = '';
+q('ps-pat').placeholder = connected ? '新令牌（留空沿用当前令牌）' : '粘贴仅限该仓库的 Fine-grained Token';
+q('ps-pass').placeholder = connected ? '新口令（留空沿用当前口令）' : '自设至少 12 位口令用于本地加密';
+q('ps-act-row').hidden = !connected || editing;
+q('ps-tools-row').hidden = !connected || editing;
+q('ps-drawer').hidden = true;
+};
+root.editing = () => editing;
+root.showConnection = (c) => display(c, false);
+display(conf, false);
+psSay(conf && ['未连接', '已断开', '已断开本机同步'].includes(psStatus) ? '配置已保存' : psStatus);
+q('ps-dismiss').onclick = closeDialog;
+q('ps-mask').onclick = (e) => { if (e.target === q('ps-mask')) closeDialog(); };
+W.addEventListener('keydown', onKeyDown, true);
+q('ps-guide')?.addEventListener('toggle', () => {
+if (q('ps-guide')?.open) {
+setTimeout(() => { try { q('ps-guide').scrollIntoView({ behavior: 'smooth', block: 'end' }); } catch (_) {} }, 40);
+}
+});
+root.querySelectorAll('[data-eye]').forEach((btn) => {
+btn.onclick = () => {
+const inp = q(btn.dataset.eye);
+if (!inp) return;
+const show = inp.type === 'password';
+inp.type = show ? 'text' : 'password';
+btn.innerHTML = ico(show ? 'eyeOff' : 'eye');
+};
+});
+q('ps-toggle-cfg').onclick = () => {
+if (psBusy) return;
+display(current, !editing);
+};
+q('ps-cancel').onclick = () => {
+if (psBusy) return;
+display(current, false);
+};
+q('ps-auto-sw').onclick = async () => {
+const nextOn = !isAutoOn();
+if (!current || editing) {
+setAutoUi(nextOn);
+return;
+}
+if (psBusy) return;
+setAutoUi(nextOn);
+try {
+await psRemember({ ...current, auto: nextOn });
+psSay(nextOn ? '自动同步已开启' : '自动同步已暂停', nextOn ? 'ok' : 'warn');
+if (nextOn) psSchedule(1000);
+} catch (_) {
+setAutoUi(current.auto);
+psSay('无法保存本机设置', 'err');
+}
+};
+q('ps-save').onclick = async () => {
+if (psBusy) return;
+const repo = q('ps-repo').value.trim().toLowerCase();
+const same = Boolean(current && current.repo === repo);
+const pat = q('ps-pat').value.trim() || (same ? current.pat : '');
+const pass = q('ps-pass').value;
+if (!repo) return psSay('请填写 GitHub 私有仓库（用户名/仓库名）', 'err');
+if (!pat || ((!same || pass) && pass.length < 12)) {
+return psSay('请填写令牌和至少 12 位的同步口令', 'err');
+}
+const proposal = {
+repo,
+pat,
+auto: isAutoOn(),
+...(pass ? { pass } : { key: current.key, salt: current.salt, initial: current.initial }),
+};
+await psRun(proposal);
+};
+q('ps-now').onclick = () => { void psRun(null, '', null, true); };
+q('ps-off').onclick = async () => {
+if (psBusy) return;
+if (!W.confirm('断开后，本机需重新输入令牌和同步口令（不会删除云端仓库文件，也不影响本机现有数据）。确定断开吗？')) return;
+psPending = null;
+psBlobCache.clear();
+for (const k of [PS_CONFIG, PS_BASE, 'cmh_ps_recovery_1']) await gmVaultDelete(k);
+if (await psConfig()) return psSay('无法清除本机设置', 'err');
+psConfiguredCached = false;
+psSay('已断开', 'idle');
+closeDialog();
+showToast('已断开本机私人云同步', 'ok');
+};
+async function openDrawer(isHistory) {
+const drawer = q('ps-drawer');
+drawer.hidden = false;
+drawer.innerHTML = `<div class="ps-drawer-head"><span>${isHistory ? '历史备份（最近 30 次）' : '冲突副本'}</span><button type="button" class="ps-btn sm" id="ps-dr-close">收起</button></div><div class="ps-empty">正在读取云端记录…</div>`;
+drawer.querySelector('#ps-dr-close').onclick = () => { drawer.hidden = true; };
+try {
+const c = await psConfig();
+if (!c) { drawer.hidden = true; return psSay('请先连接私有仓库', 'warn'); }
+const curRemote = await psRemote(c);
+const doc = await psReadSnapshot(c, curRemote);
+const items = isHistory
+? (await psHttp(c, '/commits?path=' + PS_FILE + '&per_page=30')).map((x) => ({
+label: new Date(x.commit.author.date).toLocaleString('zh-CN'),
+sub: String(x.sha || '').slice(0, 7),
+arg: x.sha,
+val: null,
+}))
+: Object.entries(doc.conflicts || {}).flatMap(([k, vs]) =>
+(Array.isArray(vs) ? vs : []).map((x, i) => ({
+label: psFormatConflictPath(k),
+sub: new Date(x.at).toLocaleString('zh-CN'),
+arg: [k, i],
+val: x.value,
+}))
+);
+if (!items.length) {
+drawer.innerHTML = `<div class="ps-drawer-head"><span>${isHistory ? '历史备份' : '冲突副本'}</span><button type="button" class="ps-btn sm" id="ps-dr-close">收起</button></div><div class="ps-empty">${isHistory ? '暂无云端提交历史' : '当前无冲突副本，多端数据已完全一致'}</div>`;
+drawer.querySelector('#ps-dr-close').onclick = () => { drawer.hidden = true; };
+return;
+}
+let activeIdx = 0;
+drawer.innerHTML = `
+<div class="ps-drawer-head">
+<span>${isHistory ? `历史备份（共 ${items.length} 个版本）` : `冲突副本（共 ${items.length} 项）`}</span>
+<div style="display:inline-flex;align-items:center;gap:5px;">
+${isHistory ? '' : '<button type="button" class="ps-btn sm danger" id="ps-dr-clear">清空全部</button>'}
+<button type="button" class="ps-btn sm" id="ps-dr-close">收起</button>
+</div>
+</div>
+<div class="ps-pick-list" id="ps-pick-list">
+${items.map((it, i) => `<button type="button" class="ps-pick-item ${i === 0 ? 'is-active' : ''}" data-ps-idx="${i}"><span>${escHtml(it.label)}</span><span class="ps-pick-sub">${escHtml(it.sub)}</span></button>`).join('')}
+</div>
+${isHistory ? '' : '<pre class="ps-preview" id="ps-dr-preview"></pre>'}
+<div class="ps-btn-row">
+<button type="button" class="ps-btn primary" id="ps-dr-apply">${isHistory ? '从此版本恢复并合并' : '采用此冲突副本'}</button>
+${isHistory ? '' : '<button type="button" class="ps-btn" id="ps-dr-dismiss" style="flex:0 0 auto;">忽略此项</button>'}
+</div>
+`;
+drawer.querySelector('#ps-dr-close').onclick = () => { drawer.hidden = true; };
+const previewEl = drawer.querySelector('#ps-dr-preview');
+const syncPreview = () => {
+if (previewEl) previewEl.textContent = JSON.stringify(items[activeIdx]?.val, null, 2);
+drawer.querySelectorAll('[data-ps-idx]').forEach((b) => {
+b.classList.toggle('is-active', Number(b.dataset.psIdx) === activeIdx);
+});
+};
+drawer.querySelectorAll('[data-ps-idx]').forEach((btn) => {
+btn.onclick = () => {
+activeIdx = Number(btn.dataset.psIdx) || 0;
+syncPreview();
+};
+});
+syncPreview();
+const setDrawerBusy = (on) => {
+drawer.querySelectorAll('button').forEach((b) => {
+if (b.id !== 'ps-dr-close') b.disabled = Boolean(on);
+});
+};
+drawer.querySelector('#ps-dr-apply').onclick = async () => {
+const picked = items[activeIdx];
+if (!picked || psBusy) return;
+if (!W.confirm('将替换同编号记录，保留其他新增项（恢复前会自动留存本地应急备份）。确认继续吗？')) return;
+setDrawerBusy(true);
+const ok = await psRun(null, isHistory ? picked.arg : '', isHistory ? null : picked.arg, true);
+if (ok) drawer.hidden = true;
+else setDrawerBusy(false);
+};
+const dismissBtn = drawer.querySelector('#ps-dr-dismiss');
+if (dismissBtn) {
+dismissBtn.onclick = async () => {
+const picked = items[activeIdx];
+if (!picked || psBusy) return;
+if (!W.confirm(`确认忽略「${picked.label}」的这条旧副本吗？
+（以当前生效数据为准，仅移除该冲突记录，不影响当前数据和历史备份）`)) return;
+setDrawerBusy(true);
+const [key, index] = picked.arg;
+const ok = await psRun(null, '', { action: 'dismiss', key, index }, true);
+if (ok) void openDrawer(false);
+else setDrawerBusy(false);
+};
+}
+const clearAllBtn = drawer.querySelector('#ps-dr-clear');
+if (clearAllBtn) {
+clearAllBtn.onclick = async () => {
+if (psBusy) return;
+if (!W.confirm(`确认清空全部 ${items.length} 项冲突副本吗？
+（以当前已生效的数据为准，清空后不会影响历史备份，状态灯将恢复绿灯）`)) return;
+setDrawerBusy(true);
+const ok = await psRun(null, '', { action: 'clearAll' }, true);
+if (ok) drawer.hidden = true;
+else setDrawerBusy(false);
+};
+}
+} catch (e) {
+drawer.innerHTML = `<div class="ps-drawer-head"><span>${isHistory ? '历史备份' : '冲突副本'}</span><button type="button" class="ps-btn sm" id="ps-dr-close">收起</button></div><div class="ps-empty" style="color:#B44458;">${escHtml(e?.message || '读取失败')}</div>`;
+drawer.querySelector('#ps-dr-close').onclick = () => { drawer.hidden = true; };
+}
+}
+q('ps-history').onclick = () => { void openDrawer(true); };
+q('ps-copies').onclick = () => { void openDrawer(false); };
+}
+function psBoot() {
+psReady = true;
+void psConfig().then((c) => {
+if (c && c.repo) {
+if (psStatus === '未连接') psSay('配置已保存', 'ok');
+if (c.auto) psSchedule(8000);
+} else {
+psSay('未连接', 'idle');
+}
+});
+W.addEventListener('online', () => { if (psConfiguredCached) psSchedule(1500); });
+document.addEventListener('visibilitychange', () => {
+if (psConfiguredCached && !document.hidden && Date.now() - psLast > 60000) psSchedule(3000);
+});
+setInterval(() => {
+if (psConfiguredCached && !document.hidden && !psBusy && Date.now() - psLast > 180000) void psRun();
+}, 180000);
 }
 if (document.readyState === 'loading') {
 document.addEventListener('DOMContentLoaded', mountUI, { once: true });
