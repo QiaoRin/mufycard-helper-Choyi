@@ -101,11 +101,11 @@ const SCRIPT_CHANGELOG = [
 version: '2.8.6',
 date: '2026-12-14',
 added: [
-'新增「私人云同步」，支持多端加密同步、冲突管理与历史回档',
+'新增「私人云同步」，支持多端加密同步、冲突对比与历史回档',
 '账号管理新增「口粮统计」与消费记录重说反查',
 ],
 fixed: [
-'优化聊天页顶部提示气泡排版与防重叠，修复多端同步兼容问题',
+'同步面具自动保留较新版并常驻 NEW 提醒，优化聊天页提示排版',
 ],
 },
 {
@@ -3598,6 +3598,7 @@ maskBusy: false,
 maskLastAutoKey: '',
 newMaskBadges: new Map(),
 newDirBadges: new Map(),
+psUnreadMaskIds: new Set(),
 memoryConfig: null,
 statusText: '准备就绪，请选择功能模块',
 statusTone: 'info',
@@ -3634,6 +3635,57 @@ listEl?.querySelectorAll('.cmh-new-badge').forEach((el) => el.remove());
 }
 }, durationMs + 200);
 }
+const PS_UNREAD_MASK_KEY = 'cmh_ps_unread_masks_v1';
+function loadPsUnreadMaskIds() {
+try {
+const raw = W.localStorage.getItem(PS_UNREAD_MASK_KEY);
+const arr = raw ? JSON.parse(raw) : [];
+state.psUnreadMaskIds = new Set(Array.isArray(arr) ? arr.map(String).filter(Boolean) : []);
+} catch (_) {
+state.psUnreadMaskIds = new Set();
+}
+}
+function savePsUnreadMaskIds() {
+try {
+const arr = [...state.psUnreadMaskIds].slice(-300);
+W.localStorage.setItem(PS_UNREAD_MASK_KEY, JSON.stringify(arr));
+} catch (_) {}
+}
+function markPsUnreadMaskIds(ids) {
+const list = Array.isArray(ids) ? ids.map(String).filter(Boolean) : [];
+if (!list.length) return;
+let changed = false;
+for (const id of list) {
+if (!state.psUnreadMaskIds.has(id)) {
+state.psUnreadMaskIds.add(id);
+changed = true;
+}
+}
+if (changed) savePsUnreadMaskIds();
+}
+function clearPsUnreadMaskId(id) {
+const key = String(id || '').trim();
+if (!key || !state.psUnreadMaskIds.has(key)) return false;
+state.psUnreadMaskIds.delete(key);
+savePsUnreadMaskIds();
+if (uiReady && (state.view === 'masks' || state.view === 'home')) renderMainList();
+return true;
+}
+function countActivePsUnreadMasks() {
+if (!state.psUnreadMaskIds || !state.psUnreadMaskIds.size) return 0;
+let n = 0;
+for (const m of state.maskLibrary || []) {
+if (m && state.psUnreadMaskIds.has(m.id)) n++;
+}
+for (const m of state.maskSharedLibrary || []) {
+if (m && state.psUnreadMaskIds.has(m.id)) n++;
+}
+for (const d of state.maskDirectives || []) {
+if (d && state.psUnreadMaskIds.has(d.id)) n++;
+}
+return n;
+}
+loadPsUnreadMaskIds();
 let newMaskBadgeCleanupTimer = 0;
 function markMasksAsNew(ids, durationMs = 6500) {
 const list = Array.isArray(ids) ? ids.map(String).filter(Boolean) : [];
@@ -17400,6 +17452,7 @@ state.maskLibrary = state.maskLibrary.filter((x) => x.id !== localMask.id);
 for (const [rid, mid] of Object.entries(state.maskBindings)) {
 if (mid === localMask.id) delete state.maskBindings[rid];
 }
+clearPsUnreadMaskId(localMask.id);
 await saveMaskDataNow();
 };
 mask.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => mask.remove(); });
@@ -18330,6 +18383,7 @@ if (typeof onClose === 'function') onClose();
 });
 }
 function openMaskDirectiveEditorModal(existingDir = null) {
+if (existingDir?.id) clearPsUnreadMaskId(existingDir.id);
 const portal = ensurePreviewPortal();
 portal.querySelector('.cmh-pvp-mask.mask-dir-edit-mask')?.remove();
 const isEdit = Boolean(existingDir);
@@ -18571,6 +18625,7 @@ renderMainList();
 }
 }
 function openMaskEditorModal(existingMask = null, defaultGroupKey = '', defaultRoleName = '') {
+if (existingMask?.id) clearPsUnreadMaskId(existingMask.id);
 const portal = ensurePreviewPortal();
 portal.querySelector('.cmh-pvp-mask.mask-edit-mask')?.remove();
 const isEdit = Boolean(existingMask);
@@ -19551,7 +19606,8 @@ const q = String(state.maskSearchQuery || '').trim().toLocaleLowerCase('zh-CN');
 const chatCtx = getCurrentChatContextForMasks();
 const assignRoleOpts = buildMaskRoleOptions(false);
 const nowDirBadgeMs = Date.now();
-const hasNewDir = state.maskDirectives.some((d) => (state.newDirBadges.get(d.id) || 0) > nowDirBadgeMs);
+const hasStickyNewDir = state.maskDirectives.some((d) => state.psUnreadMaskIds.has(d.id));
+const hasNewDir = hasStickyNewDir || state.maskDirectives.some((d) => (state.newDirBadges.get(d.id) || 0) > nowDirBadgeMs);
 const filteredDirs = state.maskDirectives.filter((d) => !q || `${d.name} ${d.content}`.toLocaleLowerCase('zh-CN').includes(q));
 const isDirsOpen = state.maskDirectivesOpen || Boolean(q && filteredDirs.length);
 const dirBodyHtml = isDirsOpen
@@ -19559,13 +19615,14 @@ const dirBodyHtml = isDirsOpen
 ? filteredDirs.map((d) => {
 const snippet = String(d.content || '').replace(/\s+/g, ' ').trim().slice(0, 78) || '（空）';
 const usedCount = state.maskLibrary.filter((m) => !isMaskPlainMode(m) && m.directiveId === d.id).length;
-const isNewDirBadge = (state.newDirBadges.get(d.id) || 0) > nowDirBadgeMs;
+const isStickyDir = state.psUnreadMaskIds.has(d.id);
+const isNewDirBadge = isStickyDir || (state.newDirBadges.get(d.id) || 0) > nowDirBadgeMs;
 return `
 <div class="cmh-mask-dir-item" data-mask-card="dir:${escHtml(d.id)}">
 <div class="cmh-mask-dir-top">
 <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
 <span class="cmh-mask-dir-name" title="${escHtml(d.name)}">${escHtml(d.name)}</span>
-${isNewDirBadge ? '<span class="cmh-new-badge" data-dir-new="1">NEW</span>' : ''}
+${isNewDirBadge ? (isStickyDir ? '<span class="cmh-new-badge is-sticky" data-dir-sticky-new="1" title="云端同步更新，点开编辑后消除">NEW</span>' : '<span class="cmh-new-badge" data-dir-new="1">NEW</span>') : ''}
 </div>
 <div style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">
 <span class="cmh-pill vis-public">约 ${estimateMaskTokens(d.content)} tok</span>
@@ -19590,7 +19647,7 @@ const directivesSectionHtml = `
 <span class="cmh-mask-chevron">${isDirsOpen ? '▾' : '▸'}</span>
 <span class="cmh-mask-grp-title">通用指令库</span>
 <button type="button" class="cmh-help-q" data-term-tip="directiveLib" title="查看「通用指令库」说明" aria-label="查看通用指令库说明">?</button>
-${hasNewDir ? '<span class="cmh-new-badge" data-dir-new="1">NEW</span>' : ''}
+${hasNewDir ? (hasStickyNewDir ? '<span class="cmh-new-badge is-sticky" data-dir-sticky-new="1" title="有云端同步的新指令待查看">NEW</span>' : '<span class="cmh-new-badge" data-dir-new="1">NEW</span>') : ''}
 <span class="cmh-pill vis-link">跨账号共享 · ${state.maskDirectives.length} 套</span>
 </div>
 <button type="button" class="cmh-fw-btn fav-act" id="msk-add-dir" title="新增一套可复用的通用指令">${ico('plus')}<span>新增指令</span></button>
@@ -19603,6 +19660,7 @@ if (!q) return true;
 const hay = `${m.remark} ${m.maskName} ${m.userDesc} ${m.memoryText} ${m.command}`.toLocaleLowerCase('zh-CN');
 return hay.includes(q);
 });
+const hasStickyNewShared = (state.maskSharedLibrary || []).some((m) => state.psUnreadMaskIds.has(m.id));
 const isSharedOpen = state.maskSharedOpen || Boolean(q && filteredShared.length);
 const sharedBodyHtml = isSharedOpen
 ? (filteredShared.length
@@ -19613,11 +19671,13 @@ const willAttachMem = false;
 const descSnip = String(m.userDesc || '').replace(/\s+/g, ' ').trim().slice(0, 74);
 const dirObj = m.directiveId ? state.maskDirectives.find((d) => d.id === m.directiveId) : null;
 const applyLabel = chatCtx.roleId ? '应用并绑定' : '应用到暂存处';
+const isStickyShared = state.psUnreadMaskIds.has(m.id);
 return `
 <div class="cmh-mask-card" data-mask-card="shared:${escHtml(m.id)}">
 <div class="cmh-mask-card-top">
 <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
 <span class="cmh-mask-card-title" title="${escHtml(title)}">${escHtml(title)}</span>
+${isStickyShared ? '<span class="cmh-new-badge is-sticky" data-mask-sticky-new="1" title="云端同步更新，点开编辑或应用后消除">NEW</span>' : ''}
 </div>
 <div style="display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;">
 ${dirObj ? `<span class="cmh-pill vis-public">${escHtml(dirObj.name)}</span>` : ''}
@@ -19643,6 +19703,7 @@ const sharedSectionHtml = `
 <span class="cmh-mask-chevron">${isSharedOpen ? '▾' : '▸'}</span>
 <span class="cmh-mask-grp-title">共享面具</span>
 <button type="button" class="cmh-help-q" data-term-tip="sharedMasks" title="查看「共享面具」说明" aria-label="查看共享面具说明">?</button>
+${hasStickyNewShared ? '<span class="cmh-new-badge is-sticky" data-mask-sticky-new="1" title="有云端同步的新母本待查看">NEW</span>' : ''}
 <span class="cmh-pill vis-link">跨账号母本 · ${(state.maskSharedLibrary || []).length} 个</span>
 </div>
 <button type="button" class="cmh-fw-btn fav-act" id="msk-add-shared" title="新建一份跨账号共享的面具母本">${ico('plus')}<span>新建母本</span></button>
@@ -19707,11 +19768,15 @@ const boundInThisGroup = Boolean(boundMaskObj && g.masks.some((m) => m.id === bo
 const boundElsewhereWhere = (boundMaskObj && !boundInThisGroup)
 ? (getMaskGroupKey(boundMaskObj) === MASK_GROUP_UNCLASSIFIED ? '暂存处' : '他组')
 : '';
-const hasNewInGroup = g.masks.some((m) => (state.newMaskBadges.get(m.id) || 0) > nowMaskBadgeMs);
+const hasStickyNewInGroup = g.masks.some((m) => state.psUnreadMaskIds.has(m.id));
+const hasNewInGroup = hasStickyNewInGroup || g.masks.some((m) => (state.newMaskBadges.get(m.id) || 0) > nowMaskBadgeMs);
 const sortedMasks = [...g.masks].sort((a, b) => {
 const aActive = (isRealRoleId(g.roleId) && boundMaskId === a.id) || (chatCtx.roleId && state.maskBindings[chatCtx.roleId] === a.id) ? 1 : 0;
 const bActive = (isRealRoleId(g.roleId) && boundMaskId === b.id) || (chatCtx.roleId && state.maskBindings[chatCtx.roleId] === b.id) ? 1 : 0;
 if (aActive !== bActive) return bActive - aActive;
+const aSticky = state.psUnreadMaskIds.has(a.id) ? 1 : 0;
+const bSticky = state.psUnreadMaskIds.has(b.id) ? 1 : 0;
+if (aSticky !== bSticky) return bSticky - aSticky;
 return Number(b.updatedAt || 0) - Number(a.updatedAt || 0);
 });
 const cardsHtml = isOpen
@@ -19777,13 +19842,14 @@ const middleControlHtml = g.isStaging
 </div>
 </div>
 `);
-const isNewMaskBadge = (state.newMaskBadges.get(m.id) || 0) > nowMaskBadgeMs;
+const isStickyMask = state.psUnreadMaskIds.has(m.id);
+const isNewMaskBadge = isStickyMask || (state.newMaskBadges.get(m.id) || 0) > nowMaskBadgeMs;
 return `
 <div class="cmh-mask-card ${isActiveMask ? 'is-bound' : ''}" data-mask-card="${escHtml(m.id)}">
 <div class="cmh-mask-card-top">
 <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
 <span class="cmh-mask-card-title" title="${escHtml(title)}">${escHtml(title)}</span>
-${isNewMaskBadge ? '<span class="cmh-new-badge" data-mask-new="1">NEW</span>' : ''}
+${isNewMaskBadge ? (isStickyMask ? '<span class="cmh-new-badge is-sticky" data-mask-sticky-new="1" title="云端同步更新，点开编辑或应用后自动消除">NEW</span>' : '<span class="cmh-new-badge" data-mask-new="1">NEW</span>') : ''}
 ${isBoundForChat ? `<span class="cmh-pill active" style="flex:0 0 auto;">正在使用</span>` : ''}
 </div>
 <div style="display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;">
@@ -19815,7 +19881,7 @@ return `
 <span class="cmh-mask-chevron">${isOpen ? '▾' : '▸'}</span>
 <span class="cmh-mask-grp-title" title="${escHtml(g.roleName)}">${escHtml(g.roleName)}</span>
 ${g.isStaging ? '<button type="button" class="cmh-help-q" data-term-tip="stagingArea" title="查看「面具暂存处」说明" aria-label="查看面具暂存处说明">?</button>' : ''}
-${hasNewInGroup ? '<span class="cmh-new-badge" data-mask-new="1">NEW</span>' : ''}
+${hasNewInGroup ? (hasStickyNewInGroup ? '<span class="cmh-new-badge is-sticky" data-mask-sticky-new="1" title="该分组内有云端同步的新面具待查看">NEW</span>' : '<span class="cmh-new-badge" data-mask-new="1">NEW</span>') : ''}
 ${g.isStaging ? '<span class="cmh-pill vis-link">预设·未分类</span>' : ''}
 ${g.isCurrentChat ? '<span class="cmh-pill active">当前对话</span>' : ''}
 ${boundInThisGroup ? '<span class="cmh-pill vis-public">已绑</span>' : (boundMaskObj ? `<span class="cmh-pill vis-link" title="当前绑定面具「${escHtml(getMaskDisplayTitle(boundMaskObj))}」位于${boundElsewhereWhere}">已绑·${boundElsewhereWhere}</span>` : '')}
@@ -19843,7 +19909,10 @@ openMaskEditorModal(null, '__shared__');
 listEl.querySelectorAll('[data-sm-apply]').forEach((btn) => {
 btn.onclick = () => {
 const sm = state.maskSharedLibrary.find((x) => x.id === btn.dataset.smApply);
-if (sm) void applySharedMaskMaster(sm);
+if (sm) {
+clearPsUnreadMaskId(sm.id);
+void applySharedMaskMaster(sm);
+}
 };
 });
 listEl.querySelectorAll('[data-sm-edit]').forEach((btn) => {
@@ -19857,6 +19926,7 @@ btn.onclick = async () => {
 const sm = state.maskSharedLibrary.find((x) => x.id === btn.dataset.smDel);
 if (!sm) return;
 if (!W.confirm(`确认删除共享母本「${getMaskDisplayTitle(sm)}」吗？\n（不会影响各账号已经应用过的本地面具）`)) return;
+clearPsUnreadMaskId(sm.id);
 state.maskSharedLibrary = state.maskSharedLibrary.filter((x) => x.id !== sm.id);
 await saveMaskDataNow();
 showToast(`已删除共享母本「${getMaskDisplayTitle(sm)}」`, 'ok');
@@ -19953,6 +20023,7 @@ const d = state.maskDirectives.find((x) => x.id === btn.dataset.mdirDel);
 if (!d) return;
 if (!W.confirm(`确认删除通用指令「${d.name}」吗？（已关联它的面具会改为不使用）`)) return;
 pinListAnchor('data-mask-grp', '__directives__', false);
+clearPsUnreadMaskId(d.id);
 state.maskDirectives = state.maskDirectives.filter((x) => x.id !== d.id);
 state.maskLibrary.forEach((m) => { if (m.directiveId === d.id) m.directiveId = ''; });
 await saveMaskDataNow();
@@ -20024,7 +20095,10 @@ renderMainList();
 listEl.querySelectorAll('[data-msk-apply]').forEach((btn) => {
 btn.onclick = () => {
 const m = state.maskLibrary.find((x) => x.id === btn.dataset.mskApply);
-if (m) void applyLocalMaskToCharacter(m, { isAuto: false });
+if (m) {
+clearPsUnreadMaskId(m.id);
+void applyLocalMaskToCharacter(m, { isAuto: false });
+}
 };
 });
 listEl.querySelectorAll('[data-msk-edit]').forEach((btn) => {
@@ -20114,6 +20188,7 @@ return;
 }
 if (!W.confirm(`确认从脚本本地删除面具「${getMaskDisplayTitle(m)}」吗？`)) return;
 pinListAnchor('data-mask-grp', getMaskGroupKey(m), false);
+clearPsUnreadMaskId(m.id);
 state.maskLibrary = state.maskLibrary.filter((x) => x.id !== m.id);
 for (const [rid, mid] of Object.entries(state.maskBindings)) {
 if (mid === m.id) delete state.maskBindings[rid];
@@ -21796,6 +21871,13 @@ padding: 0 4px; height: 14px; border-radius: 999px;
 background: #FDECEF; border: 1px solid rgba(226, 146, 164, 0.78);
 color: #C94D68; font-size: 7.5px; font-weight: 800; letter-spacing: 0.04em; line-height: 1;
 animation: cmh-new-badge-flash 6.2s ease-out forwards;
+}
+.cmh-new-badge.is-sticky {
+animation: none;
+opacity: 1;
+background: linear-gradient(135deg, #FFE4EA, #FDE8EE);
+border-color: rgba(218, 120, 144, 0.88);
+color: #C2415E;
 }
 .cmh-card:hover { background: var(--bg-card-hover); box-shadow: 0 6px 18px rgba(105, 130, 160, 0.12); }
 .cmh-card.checked {
@@ -29155,7 +29237,7 @@ listEl.innerHTML=`
 <button type="button" class="cmh-roles-hero-card" data-go="masks" title="面具管理、复制，支持完整和拼接双模式">
 <div class="cmh-roles-hero-top">
 <div class="cmh-roles-hero-ico">${ico('mask')}</div>
-<div class="cmh-roles-hero-title">人设面具</div>
+<div class="cmh-roles-hero-title" style="display:inline-flex;align-items:center;gap:5px;"><span>人设面具</span>${countActivePsUnreadMasks() ? '<span class="cmh-new-badge is-sticky" title="有云端同步更新的面具或指令待查看">NEW</span>' : ''}</div>
 <div class="cmh-menu-right">
 <span class="cmh-menu-badge">${state.maskLibrary.length?`${state.maskLibrary.length} 个`:'面具库'}</span>
 <span class="cmh-menu-arrow">›</span>
@@ -39970,13 +40052,13 @@ const raw = f.content ? psUtf(psDecode(f.content)) : await psBlob(conf, f.sha);
 psCache(conf, f.sha, raw);
 return { sha: f.sha, packet: JSON.parse(raw) };
 }
-async function psPut(c, file, text, prev, label, adaptive = false) {
+async function psPut(c, file, text, prev, label, adaptive = false, commitMsg = 'Encrypted sync') {
 const path = '/contents/' + file;
 const content = psB64(text);
 let binary = false;
 for (let attempt = 0; attempt < 2; attempt++) {
 try {
-const r = await psHttp(c, path, { message: 'Encrypted sync', content, ...(prev ? { sha: prev } : {}) }, label + (attempt ? ' · 重试' : ''), binary);
+const r = await psHttp(c, path, { message: commitMsg || 'Encrypted sync', content, ...(prev ? { sha: prev } : {}) }, label + (attempt ? ' · 重试' : ''), binary);
 return r.content?.sha;
 } catch (e) {
 if (!e.retry && !e.httpCode && !/^GitHub (409|422)/.test(e.message)) throw e;
@@ -40032,7 +40114,7 @@ else x[path.at(-1)] = op[1];
 }
 return doc;
 }
-async function psReadSnapshot(c, r) {
+async function psReadSnapshot(c, r, onProgress = null) {
 if (!r.packet) return psEmpty();
 if (r.packet.v === 1) return psCrypt(c, r.packet, true);
 if (r.packet.v !== 2) throw Error('云端文件需要更新版本');
@@ -40044,7 +40126,9 @@ let count = 0;
 for (const part of index.parts) {
 let text = '';
 for (const id of part.ids) {
-psSay('下载分块 ' + (++count) + ' / ' + totalChunks, 'busy');
+const step = ++count;
+if (typeof onProgress === 'function') onProgress(step, totalChunks);
+else if (psBusy) psSay('下载分块 ' + step + ' / ' + totalChunks, 'busy');
 text += await psBlob(c, id);
 if (text.length > 32000000) throw Error('云端文件过大');
 }
@@ -40104,8 +40188,30 @@ partBytes += piece.length;
 updated = { base: index.base, parts: [...index.parts, { ids: pending.ids, hash }], tail: [] };
 text = await seal(updated);
 }
+const psSummarizeOps = (opList) => {
+const cats = new Set();
+for (const op of opList || []) {
+const p = op[0] || [];
+if (p[0] === 'accounts') cats.add('账号资料');
+else if (p[0] === 'ledgers') cats.add('口粮统计');
+else if (p[0] === 'conflicts') cats.add('冲突清理');
+else if (p[0] === 'stores') {
+const k = String(p[1] || '');
+if (k.endsWith('_mask_library_v1')) cats.add('面具库');
+else if (k === 'cmh_global_mask_shared_v1') cats.add('共享母本');
+else if (k === 'cmh_global_mask_directives_v1') cats.add('通用指令');
+else if (k === 'cmh_global_memory_cfg_v1') cats.add('记忆区');
+else if (k.endsWith('_role_remarks_v1') || k.endsWith('_author_remarks_v1')) cats.add('备注');
+else if (k.endsWith('_roles_v1') || k.endsWith('_chat_meta_v1') || k.endsWith('_archives_v1')) cats.add('角色与存档');
+else if (k.endsWith('_follow_v1')) cats.add('追更');
+else cats.add('偏好设置');
+}
+}
+const arr = [...cats];
+return arr.length ? ('同步：' + arr.slice(0, 4).join('、') + (arr.length > 4 ? ' 等' : '')) : 'Encrypted sync';
+};
 check();
-await psPut(c, PS_FILE, text, r.sha, '上传索引 · ' + psSize(text.length));
+await psPut(c, PS_FILE, text, r.sha, '上传索引 · ' + psSize(text.length), false, psSummarizeOps(ops));
 psPending = null;
 return ' · 本次上传 ' + psSize(partBytes + text.length);
 }
@@ -40287,10 +40393,173 @@ if (!l || !r) { out.ledgers[uid] = l || r; continue; }
 const d = out.ledgers[uid] = {};
 for (const k of [...psArrays, 'manualModels']) d[k] = map(['ledgers', uid, k], base.ledgers?.[uid]?.[k], l[k], r[k]);
 }
+const dirRemap = Object.create(null);
+const dirPack = out.stores.cmh_global_mask_directives_v1;
+if (dirPack?.type === 'list' && dirPack.items) {
+const seenDir = new Map();
+for (const [id, item] of Object.entries(dirPack.items)) {
+if (!item || typeof item !== 'object') continue;
+const fp = `${String(item.name || '').trim()}\n${String(item.content || '').trim()}`;
+const prevId = seenDir.get(fp);
+if (!prevId) {
+seenDir.set(fp, id);
+} else {
+const prev = dirPack.items[prevId];
+if ((Number(item.updatedAt) || 0) > (Number(prev?.updatedAt) || 0)) {
+dirRemap[prevId] = id;
+delete dirPack.items[prevId];
+seenDir.set(fp, id);
+} else {
+dirRemap[id] = prevId;
+delete dirPack.items[id];
+}
+}
+}
+}
+const psIsRealRole = (rid) => {
+const s = String(rid || '').trim();
+return Boolean(s && s !== '__unclassified__' && s !== '__general__' && s !== '__shared__');
+};
+const psMaskCoreFp = (m) => [
+String(m.editMode || '').trim(),
+String(m.maskName || '').trim(),
+String(m.remark || '').trim(),
+String(m.gender || '').trim(),
+String(m.userDesc || '').trim(),
+String(m.memoryHeader || '').trim(),
+String(m.memoryText || '').trim(),
+String(m.directiveId || '').trim(),
+String(m.sepMode || '').trim(),
+String(m.favorite || '').trim(),
+String(m.command || '').trim(),
+String(m.memBlockNames || '').trim(),
+m.attachMemCmd ? '1' : '0',
+].join('\u001f');
+const psMaskSameIdentity = (a, b) => {
+const aRole = String(a.roleId || '').trim();
+const bRole = String(b.roleId || '').trim();
+if (psIsRealRole(aRole) && psIsRealRole(bRole) && aRole !== bRole) return { match: false, exact: false };
+if (psMaskCoreFp(a) === psMaskCoreFp(b)) return { match: true, exact: true };
+const aSrc = String(a.sourceMaskId || '').trim();
+const bSrc = String(b.sourceMaskId || '').trim();
+if (aSrc && bSrc && aSrc === bSrc) {
+const aRem = String(a.remark || a.maskName || '').trim().toLocaleLowerCase('zh-CN');
+const bRem = String(b.remark || b.maskName || '').trim().toLocaleLowerCase('zh-CN');
+const aName = String(a.maskName || '').trim().toLocaleLowerCase('zh-CN');
+const bName = String(b.maskName || '').trim().toLocaleLowerCase('zh-CN');
+if ((aRem && aRem === bRem) || (aName && aName === bName)) return { match: true, exact: false };
+}
+return { match: false, exact: false };
+};
+for (const [sk, pack] of Object.entries(out.stores)) {
+if (pack?.type !== 'list' || !pack.items) continue;
+if (!sk.endsWith('_mask_library_v1') && sk !== 'cmh_global_mask_shared_v1') continue;
+const bindKey = sk.endsWith('_mask_library_v1') ? sk.replace(/_mask_library_v1$/, '_mask_bindings_v1') : '';
+const bindItems = bindKey && out.stores[bindKey]?.type === 'map' ? out.stores[bindKey].items : null;
+const boundIds = new Set(bindItems ? Object.values(bindItems).map(String) : []);
+const maskRemap = Object.create(null);
+const keptIds = [];
+for (const [id, item] of Object.entries(pack.items)) {
+if (!item || typeof item !== 'object') continue;
+if (item.directiveId && dirRemap[item.directiveId]) item.directiveId = dirRemap[item.directiveId];
+let matchedIdx = -1;
+let matchedExact = false;
+for (let ki = 0; ki < keptIds.length; ki++) {
+const prev = pack.items[keptIds[ki]];
+if (!prev) continue;
+const res = psMaskSameIdentity(prev, item);
+if (res.match) {
+matchedIdx = ki;
+matchedExact = res.exact;
+break;
+}
+}
+if (matchedIdx === -1) {
+keptIds.push(id);
+continue;
+}
+const dupId = keptIds[matchedIdx];
+const prev = pack.items[dupId];
+const curTime = Number(item.updatedAt) || 0;
+const prevTime = Number(prev?.updatedAt) || 0;
+const curHasRole = psIsRealRole(item.roleId) ? 1 : 0;
+const prevHasRole = psIsRealRole(prev?.roleId) ? 1 : 0;
+const keepCur = curTime > prevTime
+|| (curTime === prevTime && curHasRole > prevHasRole)
+|| (curTime === prevTime && curHasRole === prevHasRole && boundIds.has(id) && !boundIds.has(dupId));
+const winnerId = keepCur ? id : dupId;
+const loserId = keepCur ? dupId : id;
+const winner = keepCur ? item : prev;
+const loser = keepCur ? prev : item;
+if (!psIsRealRole(winner.roleId) && psIsRealRole(loser.roleId)) {
+winner.roleId = loser.roleId;
+winner.roleName = loser.roleName || '';
+}
+if (!winner.sourceMaskId && loser.sourceMaskId) {
+winner.sourceMaskId = loser.sourceMaskId;
+}
+if (!matchedExact) {
+const cid = JSON.stringify(['stores', sk, winnerId]);
+const copies = out.conflicts[cid] || [];
+if (!copies.some((x) => psEq(x.value, loser))) copies.push({ at: Date.now(), value: loser });
+out.conflicts[cid] = copies;
+}
+maskRemap[loserId] = winnerId;
+delete pack.items[loserId];
+if (keepCur) keptIds[matchedIdx] = id;
+}
+if (bindItems && Object.keys(maskRemap).length) {
+for (const [rk, mid] of Object.entries(bindItems)) {
+let curMid = mid;
+for (let hops = 0; hops < 6 && maskRemap[curMid]; hops++) curMid = maskRemap[curMid];
+if (curMid !== mid) bindItems[rk] = curMid;
+}
+}
+}
 return psClean(out);
+}
+function psMaskComparableObj(item, isDir = false) {
+if (!item || typeof item !== 'object') return item;
+if (isDir) {
+return { name: String(item.name || '').trim(), content: String(item.content || '').trim() };
+}
+return {
+editMode: String(item.editMode || '').trim(),
+maskName: String(item.maskName || '').trim(),
+remark: String(item.remark || '').trim(),
+gender: String(item.gender || '').trim(),
+userDesc: String(item.userDesc || '').trim(),
+memoryHeader: String(item.memoryHeader || '').trim(),
+memoryText: String(item.memoryText || '').trim(),
+directiveId: String(item.directiveId || '').trim(),
+sepMode: String(item.sepMode || '').trim(),
+favorite: String(item.favorite || '').trim(),
+command: String(item.command || '').trim(),
+memBlockNames: String(item.memBlockNames || '').trim(),
+attachMemCmd: Boolean(item.attachMemCmd),
+};
 }
 async function psApply(before, after) {
 let refresh = false;
+const syncedUnreadIds = [];
+for (const [k, p] of Object.entries(after.stores)) {
+const isDir = k === 'cmh_global_mask_directives_v1';
+const isMask = k === 'cmh_global_mask_shared_v1' || k.endsWith('_mask_library_v1');
+if ((!isDir && !isMask) || p?.type !== 'list' || !p.items) continue;
+const beforeItems = before.stores?.[k]?.type === 'list' ? (before.stores[k].items || {}) : {};
+const beforeCompList = Object.values(beforeItems).map((b) => psMaskComparableObj(b, isDir));
+for (const [id, item] of Object.entries(p.items)) {
+if (!item || typeof item !== 'object') continue;
+const afterComp = psMaskComparableObj(item, isDir);
+const prev = beforeItems[id];
+if (prev) {
+if (!psEq(psMaskComparableObj(prev, isDir), afterComp)) syncedUnreadIds.push(id);
+} else {
+if (!beforeCompList.some((bc) => psEq(bc, afterComp))) syncedUnreadIds.push(id);
+}
+}
+}
+if (syncedUnreadIds.length) markPsUnreadMaskIds(syncedUnreadIds);
 const known = new Map(state.savedAccounts.map((a) => [psId(a), a]));
 for (const a of Object.values(after.accounts)) {
 if (!a.email) continue;
@@ -40354,7 +40623,8 @@ if (refresh) {
 await loadCachedDataForAccount();
 await loadMemoryZoneConfig();
 }
-if (uiReady && ['home', 'accounts'].includes(state.view)) renderAll();
+if (uiReady && ['home', 'accounts', 'masks'].includes(state.view)) renderAll();
+return syncedUnreadIds.length;
 }
 const psEmpty = () => ({ stores: {}, accounts: {}, ledgers: {}, conflicts: {} });
 async function psRun(proposed = null, restoreRef = '', pick = null, manual = false) {
@@ -40444,8 +40714,9 @@ conf.initial = false;
 await psRemember(conf);
 }
 const pull = !psEq(local, next);
+let newMaskCnt = 0;
 psApplying = true;
-try { if (pull) await psApply(local, next); }
+try { if (pull) newMaskCnt = (await psApply(local, next)) || 0; }
 finally { psApplying = false; }
 if (!baseRaw || baseRaw.repo !== conf.repo || baseRaw.packet.salt !== conf.salt || !psEq(base, next)) {
 const packet = await psCrypt(conf, next, false, 'baseline');
@@ -40454,7 +40725,11 @@ if (!await gmVaultSet(PS_BASE, JSON.stringify({ repo: conf.repo, packet }))) thr
 psLast = Date.now();
 const conflictCnt = Object.keys(next.conflicts).length;
 const tStr = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-psSay(`${progress || pull ? '已同步' : '数据已是最新'} ${tStr}${conflictCnt ? ` · 冲突 ${conflictCnt} 项` : ' · 无冲突'}${progress}`, conflictCnt ? 'warn' : 'ok');
+const newTip = newMaskCnt ? ` · ${newMaskCnt} 项面具/指令已标 NEW` : '';
+psSay(`${progress || pull ? '已同步' : '数据已是最新'} ${tStr}${newTip}${conflictCnt ? ` · 冲突 ${conflictCnt} 项` : ' · 无冲突'}${progress}`, conflictCnt ? 'warn' : 'ok');
+if (newMaskCnt > 0 && uiReady) {
+showToast(`云端已同步 ${newMaskCnt} 项新版面具/指令（已标 NEW，点开查看后消除）`, 'ok');
+}
 return true;
 } catch (e) {
 const msg = /^(GitHub |解密|仓库|只支持|数据超过|未找到云端|请填写|本地|加密|存储结构|云端文件|连接失败|无法保存|恢复前|副本已|当前浏览器|当前环境)/.test(e?.message || '')
@@ -40466,30 +40741,228 @@ return false;
 psBusy = false;
 }
 }
-function psFormatConflictPath(rawKey) {
+const psMemCfgLabels = {
+enabled: '总开关',
+defaultMode: '默认工作模式',
+defaultInjectCmd: '自动随发输出指令',
+enablePm: '永久记忆开关',
+displayMode: '记忆区显示方式',
+autoWrite: '自动写入记忆',
+popupSec: '提示弹窗停留时长',
+stmLimit: '短期归档触发轮数',
+ltmLimit: '长期归档触发轮数',
+part2Format: '回忆条目前缀格式',
+part2CustomTpl: '自定义回忆前缀模板',
+activePresetId: '当前选用规则模板',
+customPresets: '自定义规则模板列表',
+outputPrompt: '输出规则指令',
+stmArchivePrompt: '短期归档规则',
+ltmArchivePrompt: '长期归档规则',
+roleModes: '单角色模式覆盖',
+roleBlockNames: '单角色屏蔽词',
+roleBlockEnabled: '单角色屏蔽开关',
+fabPos: '浮窗按钮位置',
+};
+const psMaskPrefLabels = {
+autoRefreshAfterBind: '绑定后自动刷新',
+autoSwitchOnEnter: '进房自动切换面具',
+};
+function psLookupRoleName(rid) {
+const id = String(rid || '').trim();
+if (!id) return '';
+const remark = state.roleRemarkMap?.get?.(id);
+if (remark) return String(remark).trim();
+const hit = Array.isArray(state.roles) ? state.roles.find((r) => String(r.id) === id) : null;
+return hit?.name ? String(hit.name).trim() : '';
+}
+function psLookupMaskName(mid) {
+const id = String(mid || '').trim();
+if (!id) return '';
+const hit = Array.isArray(state.maskLibrary) ? state.maskLibrary.find((m) => String(m.id) === id) : null;
+if (hit?.maskName) return String(hit.maskName).trim();
+const sh = Array.isArray(state.maskSharedLibrary) ? state.maskSharedLibrary.find((m) => String(m.id) === id) : null;
+return sh?.maskName ? String(sh.maskName).trim() : '';
+}
+function psFormatFieldValue(fieldKey, v) {
+if (v === undefined || v === null || v === '') return '（空）';
+if (typeof v === 'boolean') return v ? '开启' : '关闭';
+if (fieldKey === 'defaultMode') return v === 'assistant' ? '记忆区' : (v === 'native' ? '归档工具' : String(v));
+if (fieldKey === 'displayMode') return v === 'fold' ? '折叠' : (v === 'hide' ? '隐藏' : String(v));
+if (fieldKey === 'part2Format') {
+return { star_full: '全角星号', star_half: '半角星号', bracket: '方括号', custom: '自定义' }[v] || String(v);
+}
+if (fieldKey === 'activePresetId') {
+return { default: '默认规则', compact: '精简场景规则' }[v] || String(v);
+}
+if (fieldKey === 'stmLimit' || fieldKey === 'ltmLimit') return `${v} 轮`;
+if (fieldKey === 'popupSec') return `${v} 秒`;
+if (fieldKey === 'editMode') return v === 'plain' ? '完整面具' : (v === 'assembled' ? '拼接面具' : String(v));
+if (fieldKey === 'sepMode') {
+return { newline: '换行', blankline: '空行', line: '分割线', none: '紧接' }[v] || String(v);
+}
+if (fieldKey === 'maskBinding') {
+const nm = psLookupMaskName(v);
+return nm ? `面具「${nm}」` : String(v);
+}
+if (fieldKey === 'characterId') {
+const rn = psLookupRoleName(v);
+return rn ? `「${rn}」` : String(v);
+}
+if (typeof v === 'string') return v.length > 96 ? v.slice(0, 96) + '…' : v;
+if (Array.isArray(v)) {
+if (!v.length) return '（空）';
+const joined = v.map((x) => (x && typeof x === 'object' ? (x.name || x.maskName || JSON.stringify(x)) : String(x))).join('、');
+return joined.length > 96 ? joined.slice(0, 96) + '…' : joined;
+}
+try {
+const entries = Object.entries(v);
+if (fieldKey === 'roleModes' || fieldKey === 'roleBlockNames' || fieldKey === 'roleBlockEnabled') {
+if (!entries.length) return '（无单独设置）';
+return entries.slice(0, 6).map(([rk, rv]) => {
+const rn = psLookupRoleName(rk) || rk.slice(0, 8);
+const fv = fieldKey === 'roleModes' ? psFormatFieldValue('defaultMode', rv) : psFormatFieldValue('', rv);
+return `${rn}: ${fv}`;
+}).join('；') + (entries.length > 6 ? ` 等 ${entries.length} 项` : '');
+}
+const s = JSON.stringify(v);
+return s.length > 96 ? s.slice(0, 96) + '…' : s;
+} catch (_) {
+return String(v);
+}
+}
+function psDescribeConflict(rawKey, curVal, copyVal) {
+let cat = 'other';
+let catLabel = '其他';
+let label = String(rawKey || '冲突项');
+let leafField = '';
+const refVal = (copyVal && typeof copyVal === 'object') ? copyVal : curVal;
 try {
 const parts = JSON.parse(rawKey);
-const mapName = {
-cmh_global_mask_directives_v1: '通用指令库',
-cmh_global_mask_shared_v1: '共享面具母本',
-cmh_global_memory_cfg_v1: '记忆区配置',
-};
+const leafKey = String(parts.at(-1) || '');
+const itemTitle = (() => {
+if (!refVal || typeof refVal !== 'object' || Array.isArray(refVal)) return '';
+const n = String(refVal.maskName || refVal.name || refVal.remark || refVal.roleName || '').trim();
+if (n) return `「${n.slice(0, 14)}」`;
+if (refVal.characterId) {
+const rn = psLookupRoleName(refVal.characterId);
+if (rn) return `「${rn.slice(0, 14)}」`;
+}
+return '';
+})();
 if (parts[0] === 'stores') {
-const k = String(parts[1] || '');
-if (mapName[k]) return mapName[k];
-if (k.endsWith('_mask_library_v1')) return '角色面具库';
-if (k.endsWith('_role_remarks_v1')) return '角色备注';
-if (k.endsWith('_author_remarks_v1')) return '作者备注';
-return k.replace(/^cmh_u_[a-z0-9]+_/, '').replace(/_v1$/, '');
+const storeKey = String(parts[1] || '');
+const stripped = storeKey.replace(/^cmh_u_[a-z0-9]+_/, '');
+if (storeKey === 'cmh_global_memory_cfg_v1') {
+cat = 'memory';
+catLabel = '记忆区';
+leafField = leafKey;
+const sub = psMemCfgLabels[leafKey] || leafKey;
+label = `记忆区 · ${sub}`;
+} else if (storeKey === 'cmh_global_mask_directives_v1') {
+cat = 'mask';
+catLabel = '面具与指令';
+label = itemTitle ? `通用指令 · ${itemTitle}` : '通用指令库';
+} else if (storeKey === 'cmh_global_mask_shared_v1') {
+cat = 'mask';
+catLabel = '面具与指令';
+label = itemTitle ? `共享母本 · ${itemTitle}` : '共享面具母本';
+} else if (storeKey === 'cmh_global_mask_seps_v1') {
+cat = 'mask';
+catLabel = '面具与指令';
+label = '面具 · 自定义分隔符';
+} else if (storeKey === 'cmh_global_mask_default_sep_v1') {
+cat = 'mask';
+catLabel = '面具与指令';
+leafField = 'sepMode';
+label = '面具 · 默认分隔方式';
+} else if (storeKey === 'cmh_global_mask_end_tags_v1') {
+cat = 'mask';
+catLabel = '面具与指令';
+label = '面具 · 记忆区结束标识';
+} else if (stripped === 'mask_library_v1') {
+cat = 'mask';
+catLabel = '面具与指令';
+label = itemTitle ? `角色面具 · ${itemTitle}` : '角色面具库';
+} else if (stripped === 'mask_bindings_v1') {
+cat = 'mask';
+catLabel = '面具与指令';
+leafField = 'maskBinding';
+const rn = psLookupRoleName(leafKey);
+label = rn ? `角色绑定面具 ·「${rn.slice(0, 14)}」` : '角色绑定面具';
+} else if (stripped === 'mask_prefs_v1') {
+cat = 'mask';
+catLabel = '面具与指令';
+leafField = leafKey;
+const sub = psMaskPrefLabels[leafKey] || leafKey;
+label = `面具设置 · ${sub}`;
+} else if (stripped === 'role_remarks_v1') {
+cat = 'remark';
+catLabel = '备注';
+const rn = psLookupRoleName(leafKey);
+label = rn ? `角色备注 ·「${rn.slice(0, 14)}」` : '角色备注';
+} else if (stripped === 'author_remarks_v1') {
+cat = 'remark';
+catLabel = '备注';
+const an = state.authorCache?.get?.(leafKey) || '';
+label = an ? `作者备注 ·「${String(an).slice(0, 14)}」` : '作者备注';
+} else {
+label = stripped.replace(/_v1$/, '');
 }
-if (parts[0] === 'ledgers') {
-const sub = { overrides: '账本归属', usageLabels: '账本操作标记', categories: '账本分类' }[parts[2]] || parts[2];
-return `口粮统计 · ${sub}`;
+} else if (parts[0] === 'ledgers') {
+cat = 'ledger';
+catLabel = '口粮统计';
+const sub = { overrides: '消费归属', usageLabels: '操作标记', categories: '账本分类' }[parts[2]] || parts[2];
+label = itemTitle ? `口粮 · ${itemTitle}${sub}` : `口粮 · ${sub}`;
 }
-return parts.join(' / ');
-} catch (_) {
-return String(rawKey || '冲突项');
+} catch (_) {}
+const fieldNames = {
+...psMemCfgLabels,
+...psMaskPrefLabels,
+maskName: '面具名称',
+remark: '备注',
+gender: '性别',
+userDesc: '人设描述',
+memoryHeader: '记忆区标题',
+memoryText: '记忆内容',
+command: '附加指令',
+favorite: '喜好',
+directiveId: '绑定指令ID',
+sepMode: '分隔方式',
+editMode: '编辑模式',
+roleName: '所属角色',
+name: '名称',
+content: '内容',
+characterId: '关联角色',
+sessionId: '会话ID',
+buckets: '账本分组',
+};
+const skipKeys = new Set(['id', 'updatedAt', 'lastSyncedHash', 'sourceMaskId', 'at']);
+let diff = '';
+const isPlainObj = (x) => Boolean(x && typeof x === 'object' && !Array.isArray(x));
+if (!isPlainObj(copyVal) || !isPlainObj(curVal)) {
+const titleLine = leafField && fieldNames[leafField] ? `【${fieldNames[leafField]}】\n` : '';
+diff = `${titleLine}  当前生效：${psFormatFieldValue(leafField, curVal)}\n  冲突副本：${psFormatFieldValue(leafField, copyVal)}`;
+} else if (leafField && ['roleModes', 'roleBlockNames', 'roleBlockEnabled'].includes(leafField)) {
+const keys = [...new Set([...Object.keys(curVal), ...Object.keys(copyVal)])];
+const lines = [];
+for (const rk of keys) {
+if (psEq(curVal[rk], copyVal[rk])) continue;
+const rn = psLookupRoleName(rk) || rk.slice(0, 8);
+const fk = leafField === 'roleModes' ? 'defaultMode' : '';
+lines.push(`【${rn}】\n  当前：${psFormatFieldValue(fk, curVal[rk])}\n  副本：${psFormatFieldValue(fk, copyVal[rk])}`);
 }
+diff = lines.length ? lines.join('\n\n') : '两份内容基本一致，可直接点「忽略此项」。';
+} else {
+const keys = [...new Set([...Object.keys(curVal), ...Object.keys(copyVal)])].filter((k) => !skipKeys.has(k));
+const diffs = [];
+for (const k of keys) {
+if (psEq(curVal[k], copyVal[k])) continue;
+const fLabel = fieldNames[k] || k;
+diffs.push(`【${fLabel}】\n  当前：${psFormatFieldValue(k, curVal[k])}\n  副本：${psFormatFieldValue(k, copyVal[k])}`);
+}
+diff = diffs.length ? diffs.join('\n\n') : '两份内容基本一致（仅更新时间或内部编号不同），可直接点「忽略此项」。';
+}
+return { cat, catLabel, label, diff };
 }
 async function psOpen() {
 if (psView) {
@@ -40644,6 +41117,40 @@ border-top: 1px dashed rgba(203, 218, 236, 0.78); padding-top: 8px;
 }
 .ps-guide-body ol { margin: 0; padding-left: 17px; display: flex; flex-direction: column; gap: 4px; }
 .ps-guide-body b { color: #365072; }
+.ps-scope {
+border-radius: 13px; background: rgba(255, 255, 255, 0.76); border: 1px solid rgba(203, 218, 236, 0.78);
+overflow: hidden;
+}
+.ps-scope summary {
+list-style: none; cursor: pointer; padding: 7.5px 11px; font-size: 11px; font-weight: 700;
+color: #46668F; display: flex; align-items: center; justify-content: space-between; gap: 6px; user-select: none;
+}
+.ps-scope summary::-webkit-details-marker { display: none; }
+.ps-scope-head-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.ps-scope-head-r { font-size: 10.5px; font-weight: 600; color: #7488A1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-scope summary::after { content: '▸'; font-size: 10.5px; color: #7C95B4; flex: 0 0 auto; transition: transform .15s ease; }
+.ps-scope[open] summary::after { transform: rotate(90deg); }
+.ps-scope-body {
+padding: 8px 11px 9px; border-top: 1px dashed rgba(203, 218, 236, 0.78);
+display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: #4F5E70;
+}
+.ps-scope-row { display: flex; align-items: baseline; gap: 6px; line-height: 1.48; }
+.ps-scope-tag {
+flex: 0 0 60px; font-size: 10.5px; font-weight: 800; color: #3B5B84;
+background: rgba(226, 237, 250, 0.75); border-radius: 7px; padding: 1px 6px; text-align: center;
+}
+.ps-scope-val { flex: 1 1 auto; min-width: 0; color: #4A5A6D; }
+.ps-scope-foot { font-size: 10px; color: #8594A6; padding-top: 2px; }
+.ps-cat-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.ps-cat-pill {
+border: 1px solid rgba(196, 213, 234, 0.88); background: rgba(246, 249, 253, 0.9);
+color: #546F92; font-size: 10.5px; font-weight: 700; padding: 3px 8px;
+border-radius: 999px; cursor: pointer; transition: all .14s ease; white-space: nowrap;
+}
+.ps-cat-pill:hover { background: #ffffff; border-color: #8EB2DF; }
+.ps-cat-pill.is-active {
+background: linear-gradient(135deg, #7DA4D4, #5982B8); border-color: transparent; color: #ffffff;
+}
 .ps-drawer {
 display: flex; flex-direction: column; gap: 7px; padding: 10px; border-radius: 14px;
 background: rgba(255, 255, 255, 0.86); border: 1px solid rgba(196, 213, 234, 0.88);
@@ -40689,6 +41196,13 @@ white-space: pre-wrap; overflow-wrap: anywhere; max-height: 145px; overflow: aut
 <span class="ps-repo-name" id="ps-repo-label"></span>
 <button type="button" class="ps-btn sm" id="ps-toggle-cfg">修改配置</button>
 </div>
+<details class="ps-scope" id="ps-scope-box" hidden>
+<summary>
+<span class="ps-scope-head-l"><span>同步内容明细</span></span>
+<span class="ps-scope-head-r" id="ps-scope-brief"></span>
+</summary>
+<div class="ps-scope-body" id="ps-scope-body"></div>
+</details>
 <div class="ps-form" id="ps-form-box">
 <div class="ps-field">
 <label class="ps-label" for="ps-repo"><span>GitHub 私有仓库</span><small>需本人独立 Private 仓库</small></label>
@@ -40786,12 +41300,57 @@ q('ps-pat').placeholder = connected ? '新令牌（留空沿用当前令牌）' 
 q('ps-pass').placeholder = connected ? '新口令（留空沿用当前口令）' : '自设至少 12 位口令用于本地加密';
 q('ps-act-row').hidden = !connected || editing;
 q('ps-tools-row').hidden = !connected || editing;
+const scopeBox = q('ps-scope-box');
+if (scopeBox) {
+scopeBox.hidden = !connected || editing;
+if (!scopeBox.hidden) {
+const mCnt = Array.isArray(state.maskLibrary) ? state.maskLibrary.length : 0;
+const sCnt = Array.isArray(state.maskSharedLibrary) ? state.maskSharedLibrary.length : 0;
+const dCnt = Array.isArray(state.maskDirectives) ? state.maskDirectives.length : 0;
+const bindCnt = state.maskBindings && typeof state.maskBindings === 'object' ? Object.keys(state.maskBindings).length : 0;
+const roleCnt = Array.isArray(state.roles) ? state.roles.length : 0;
+const roleRemCnt = state.roleRemarkMap?.size || 0;
+const authRemCnt = state.authorRemarkMap?.size || 0;
+const fwCnt = Array.isArray(state.followAuthors) ? state.followAuthors.filter((a) => a && !a.isManualLookup).length : 0;
+const accCnt = Array.isArray(state.savedAccounts) ? state.savedAccounts.length : 0;
+const mCfg = typeof getMemoryConfig === 'function' ? getMemoryConfig() : (state.memoryConfig || {});
+const memOn = mCfg?.enabled ? '已开启' : '未开启';
+const memMode = mCfg?.defaultMode === 'assistant' ? '记忆区' : '归档工具';
+const stmLim = Number(mCfg?.stmLimit) || 10;
+const ltmLim = Number(mCfg?.ltmLimit) || 10;
+const presetCnt = Array.isArray(mCfg?.customPresets) ? mCfg.customPresets.length : 0;
+const briefEl = q('ps-scope-brief');
+if (briefEl) briefEl.textContent = `面具 ${mCnt} · 记忆区 · 备注 ${roleRemCnt + authRemCnt} · 口粮`;
+const renderBody = (ledgerCntText) => {
+const bodyEl = q('ps-scope-body');
+if (!bodyEl) return;
+bodyEl.innerHTML = `
+<div class="ps-scope-row"><span class="ps-scope-tag">人设面具</span><span class="ps-scope-val">角色面具 ${mCnt} · 共享母本 ${sCnt} · 通用指令 ${dCnt} · 绑定 ${bindCnt}</span></div>
+<div class="ps-scope-row"><span class="ps-scope-tag">记忆区</span><span class="ps-scope-val">${memOn} · 默认${memMode} · 短期${stmLim}轮 / 长期${ltmLim}轮${presetCnt ? ` · 自定义规则 ${presetCnt}` : ''}</span></div>
+<div class="ps-scope-row"><span class="ps-scope-tag">角色备注</span><span class="ps-scope-val">角色缓存 ${roleCnt} · 角色备注 ${roleRemCnt} · 作者备注 ${authRemCnt} · 追更 ${fwCnt}</span></div>
+<div class="ps-scope-row"><span class="ps-scope-tag">账号口粮</span><span class="ps-scope-val">账号列表 ${accCnt}（不含密码） · 口粮账本 ${ledgerCntText}</span></div>
+<div class="ps-scope-foot">注：账号密码、登录令牌与聊天正文不会上传。</div>
+`;
+};
+renderBody(costLedger.uid ? '1 个' : '读取中…');
+if (typeof costLedgerDB === 'function') {
+costLedgerDB('accounts', 'getAll').then((rows) => {
+if (psView === root && Array.isArray(rows)) renderBody(`${rows.length} 个`);
+}).catch(() => {
+if (psView === root) renderBody(costLedger.uid ? '1 个' : '0 个');
+});
+}
+}
+}
 q('ps-drawer').hidden = true;
 };
 root.editing = () => editing;
 root.showConnection = (c) => display(c, false);
 display(conf, false);
-psSay(conf && ['未连接', '已断开', '已断开本机同步'].includes(psStatus) ? '配置已保存' : psStatus);
+const initSt = (!psBusy && psTone === 'busy')
+? '配置已保存'
+: (conf && ['未连接', '已断开', '已断开本机同步'].includes(psStatus) ? '配置已保存' : psStatus);
+psSay(initSt, (!psBusy && psTone === 'busy') ? 'ok' : '');
 q('ps-dismiss').onclick = closeDialog;
 q('ps-mask').onclick = (e) => { if (e.target === q('ps-mask')) closeDialog(); };
 W.addEventListener('keydown', onKeyDown, true);
@@ -40865,48 +41424,86 @@ psSay('已断开', 'idle');
 closeDialog();
 showToast('已断开本机私人云同步', 'ok');
 };
-async function openDrawer(isHistory) {
+async function openDrawer(isHistory, initialCat = 'all') {
 const drawer = q('ps-drawer');
 drawer.hidden = false;
-drawer.innerHTML = `<div class="ps-drawer-head"><span>${isHistory ? '历史备份（最近 30 次）' : '冲突副本'}</span><button type="button" class="ps-btn sm" id="ps-dr-close">收起</button></div><div class="ps-empty">正在读取云端记录…</div>`;
+drawer.innerHTML = `<div class="ps-drawer-head"><span>${isHistory ? '历史备份（最近 30 次）' : '冲突副本'}</span><button type="button" class="ps-btn sm" id="ps-dr-close">收起</button></div><div class="ps-empty" id="ps-dr-loading">正在读取云端记录…</div>`;
 drawer.querySelector('#ps-dr-close').onclick = () => { drawer.hidden = true; };
 try {
 const c = await psConfig();
 if (!c) { drawer.hidden = true; return psSay('请先连接私有仓库', 'warn'); }
 const curRemote = await psRemote(c);
-const doc = await psReadSnapshot(c, curRemote);
-const items = isHistory
-? (await psHttp(c, '/commits?path=' + PS_FILE + '&per_page=30')).map((x) => ({
+const doc = await psReadSnapshot(c, curRemote, (step, total) => {
+const ld = drawer.querySelector('#ps-dr-loading');
+if (ld) ld.textContent = `正在读取云端记录（${step} / ${total}）…`;
+});
+const getDocValByKey = (rawKey) => {
+try {
+const parts = JSON.parse(rawKey);
+if (parts[0] === 'stores') return doc.stores?.[parts[1]]?.items?.[parts.at(-1)];
+if (parts[0] === 'ledgers') return doc.ledgers?.[parts[1]]?.[parts[2]]?.[parts.at(-1)];
+} catch (_) {}
+return undefined;
+};
+const allItems = isHistory
+? (await psHttp(c, '/commits?path=' + PS_FILE + '&per_page=30')).map((x) => {
+const rawMsg = String(x.commit?.message || '').trim();
+const subText = (rawMsg && rawMsg !== 'Encrypted sync') ? rawMsg.slice(0, 22) : `快照 · ${String(x.sha || '').slice(0, 7)}`;
+return {
+cat: 'all',
+catLabel: '全部',
 label: new Date(x.commit.author.date).toLocaleString('zh-CN'),
-sub: String(x.sha || '').slice(0, 7),
+sub: subText,
 arg: x.sha,
-val: null,
-}))
+diff: '',
+};
+})
 : Object.entries(doc.conflicts || {}).flatMap(([k, vs]) =>
-(Array.isArray(vs) ? vs : []).map((x, i) => ({
-label: psFormatConflictPath(k),
+(Array.isArray(vs) ? vs : []).map((x, i) => {
+const curVal = getDocValByKey(k);
+const info = psDescribeConflict(k, curVal, x.value);
+return {
+cat: info.cat,
+catLabel: info.catLabel,
+label: info.label,
 sub: new Date(x.at).toLocaleString('zh-CN'),
 arg: [k, i],
-val: x.value,
-}))
+diff: info.diff,
+};
+})
 );
-if (!items.length) {
+if (!allItems.length) {
 drawer.innerHTML = `<div class="ps-drawer-head"><span>${isHistory ? '历史备份' : '冲突副本'}</span><button type="button" class="ps-btn sm" id="ps-dr-close">收起</button></div><div class="ps-empty">${isHistory ? '暂无云端提交历史' : '当前无冲突副本，多端数据已完全一致'}</div>`;
 drawer.querySelector('#ps-dr-close').onclick = () => { drawer.hidden = true; };
 return;
 }
+const catOrder = ['mask', 'memory', 'remark', 'ledger', 'other'];
+const catCounts = new Map();
+const catNames = new Map();
+if (!isHistory) {
+for (const it of allItems) {
+catCounts.set(it.cat, (catCounts.get(it.cat) || 0) + 1);
+catNames.set(it.cat, it.catLabel);
+}
+}
+let activeCat = (!isHistory && initialCat !== 'all' && catCounts.get(initialCat)) ? initialCat : 'all';
 let activeIdx = 0;
+const catPillsHtml = !isHistory && catCounts.size > 1
+? `<div class="ps-cat-row" id="ps-cat-row">
+<button type="button" class="ps-cat-pill" data-ps-cat="all">全部 (${allItems.length})</button>
+${catOrder.filter((k) => catCounts.has(k)).map((k) => `<button type="button" class="ps-cat-pill" data-ps-cat="${k}">${escHtml(catNames.get(k))} (${catCounts.get(k)})</button>`).join('')}
+</div>`
+: '';
 drawer.innerHTML = `
 <div class="ps-drawer-head">
-<span>${isHistory ? `历史备份（共 ${items.length} 个版本）` : `冲突副本（共 ${items.length} 项）`}</span>
+<span>${isHistory ? `历史备份（共 ${allItems.length} 个版本）` : `冲突副本（共 ${allItems.length} 项）`}</span>
 <div style="display:inline-flex;align-items:center;gap:5px;">
 ${isHistory ? '' : '<button type="button" class="ps-btn sm danger" id="ps-dr-clear">清空全部</button>'}
 <button type="button" class="ps-btn sm" id="ps-dr-close">收起</button>
 </div>
 </div>
-<div class="ps-pick-list" id="ps-pick-list">
-${items.map((it, i) => `<button type="button" class="ps-pick-item ${i === 0 ? 'is-active' : ''}" data-ps-idx="${i}"><span>${escHtml(it.label)}</span><span class="ps-pick-sub">${escHtml(it.sub)}</span></button>`).join('')}
-</div>
+${catPillsHtml}
+<div class="ps-pick-list" id="ps-pick-list"></div>
 ${isHistory ? '' : '<pre class="ps-preview" id="ps-dr-preview"></pre>'}
 <div class="ps-btn-row">
 <button type="button" class="ps-btn primary" id="ps-dr-apply">${isHistory ? '从此版本恢复并合并' : '采用此冲突副本'}</button>
@@ -40914,27 +41511,42 @@ ${isHistory ? '' : '<button type="button" class="ps-btn" id="ps-dr-dismiss" styl
 </div>
 `;
 drawer.querySelector('#ps-dr-close').onclick = () => { drawer.hidden = true; };
+const listBox = drawer.querySelector('#ps-pick-list');
 const previewEl = drawer.querySelector('#ps-dr-preview');
-const syncPreview = () => {
-if (previewEl) previewEl.textContent = JSON.stringify(items[activeIdx]?.val, null, 2);
-drawer.querySelectorAll('[data-ps-idx]').forEach((b) => {
-b.classList.toggle('is-active', Number(b.dataset.psIdx) === activeIdx);
+const getVisibleItems = () => (isHistory || activeCat === 'all' ? allItems : allItems.filter((it) => it.cat === activeCat));
+const renderPickList = () => {
+const vis = getVisibleItems();
+if (activeIdx >= vis.length) activeIdx = 0;
+drawer.querySelectorAll('[data-ps-cat]').forEach((b) => {
+b.classList.toggle('is-active', b.dataset.psCat === activeCat);
 });
-};
-drawer.querySelectorAll('[data-ps-idx]').forEach((btn) => {
+listBox.innerHTML = vis.map((it, i) => `<button type="button" class="ps-pick-item ${i === activeIdx ? 'is-active' : ''}" data-ps-idx="${i}"><span>${escHtml(it.label)}</span><span class="ps-pick-sub">${escHtml(it.sub)}</span></button>`).join('');
+listBox.querySelectorAll('[data-ps-idx]').forEach((btn) => {
 btn.onclick = () => {
 activeIdx = Number(btn.dataset.psIdx) || 0;
-syncPreview();
+listBox.querySelectorAll('[data-ps-idx]').forEach((b) => {
+b.classList.toggle('is-active', Number(b.dataset.psIdx) === activeIdx);
+});
+if (previewEl) previewEl.textContent = vis[activeIdx]?.diff || '';
 };
 });
-syncPreview();
+if (previewEl) previewEl.textContent = vis[activeIdx]?.diff || '';
+};
+drawer.querySelectorAll('[data-ps-cat]').forEach((btn) => {
+btn.onclick = () => {
+activeCat = btn.dataset.psCat || 'all';
+activeIdx = 0;
+renderPickList();
+};
+});
+renderPickList();
 const setDrawerBusy = (on) => {
 drawer.querySelectorAll('button').forEach((b) => {
 if (b.id !== 'ps-dr-close') b.disabled = Boolean(on);
 });
 };
 drawer.querySelector('#ps-dr-apply').onclick = async () => {
-const picked = items[activeIdx];
+const picked = getVisibleItems()[activeIdx];
 if (!picked || psBusy) return;
 if (!W.confirm('将替换同编号记录，保留其他新增项（恢复前会自动留存本地应急备份）。确认继续吗？')) return;
 setDrawerBusy(true);
@@ -40945,14 +41557,13 @@ else setDrawerBusy(false);
 const dismissBtn = drawer.querySelector('#ps-dr-dismiss');
 if (dismissBtn) {
 dismissBtn.onclick = async () => {
-const picked = items[activeIdx];
+const picked = getVisibleItems()[activeIdx];
 if (!picked || psBusy) return;
-if (!W.confirm(`确认忽略「${picked.label}」的这条旧副本吗？
-（以当前生效数据为准，仅移除该冲突记录，不影响当前数据和历史备份）`)) return;
+if (!W.confirm(`确认忽略「${picked.label}」的这条旧副本吗？\n（以当前生效数据为准，仅移除该冲突记录，不影响当前数据和历史备份）`)) return;
 setDrawerBusy(true);
 const [key, index] = picked.arg;
 const ok = await psRun(null, '', { action: 'dismiss', key, index }, true);
-if (ok) void openDrawer(false);
+if (ok) void openDrawer(false, activeCat);
 else setDrawerBusy(false);
 };
 }
@@ -40960,8 +41571,7 @@ const clearAllBtn = drawer.querySelector('#ps-dr-clear');
 if (clearAllBtn) {
 clearAllBtn.onclick = async () => {
 if (psBusy) return;
-if (!W.confirm(`确认清空全部 ${items.length} 项冲突副本吗？
-（以当前已生效的数据为准，清空后不会影响历史备份，状态灯将恢复绿灯）`)) return;
+if (!W.confirm(`确认清空全部 ${allItems.length} 项冲突副本吗？\n（以当前已生效的数据为准，清空后不会影响历史备份，状态灯将恢复绿灯）`)) return;
 setDrawerBusy(true);
 const ok = await psRun(null, '', { action: 'clearAll' }, true);
 if (ok) drawer.hidden = true;
