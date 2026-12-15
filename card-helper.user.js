@@ -92,6 +92,7 @@ moonBadge: '<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="c
 miniStar: '<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',
 miniMoon: '<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',
 lock: '<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+broom: '<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M19.5 4.5l-7 7"/><path d="M10 10l4 4"/><path d="M10 10c-2.6 1.5-4.7 4.3-5.8 7.8l4.2 1.2 1.2-2.2 1.4 2.8 4 .4c1-2.8.5-5.6-1-7.8"/></svg>',
 };
 const ico = (name) => SVG_ICONS[name] || '';
 const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
@@ -3663,11 +3664,58 @@ changed = true;
 }
 if (changed) savePsUnreadMaskIds();
 }
-function clearPsUnreadMaskId(id) {
-const key = String(id || '').trim();
-if (!key || !state.psUnreadMaskIds.has(key)) return false;
-state.psUnreadMaskIds.delete(key);
+function syncMaskReadAllBtn() {
+if (!uiReady || state.view !== 'masks' || !controlsEl) return;
+const btn = controlsEl.querySelector('#msk-read-all-btn');
+const cnt = countActivePsUnreadMasks();
+if (cnt <= 0) {
+if (btn) btn.remove();
+return;
+}
+if (btn) {
+btn.title = `清空全部 ${cnt} 个未读 NEW 标记`;
+return;
+}
+const row = controlsEl.querySelector('.cmh-search-row');
+if (!row) return;
+const nextBtn = document.createElement('button');
+nextBtn.type = 'button';
+nextBtn.className = 'cmh-btn rose-soft';
+nextBtn.id = 'msk-read-all-btn';
+nextBtn.style.cssText = 'flex:0 0 auto;padding:6px 10px;font-size:11px;';
+nextBtn.title = `清空全部 ${cnt} 个未读 NEW 标记`;
+nextBtn.innerHTML = `${ico('broom')}<span>一键已读</span>`;
+nextBtn.onclick = () => {
+if (clearAllPsUnreadMasks()) showToast('已清空全部 NEW 标记', 'ok');
+};
+row.appendChild(nextBtn);
+}
+function clearPsUnreadMaskIds(ids, rerender = true) {
+const list = Array.isArray(ids) ? ids.map((x) => String(x || '').trim()).filter(Boolean) : [];
+if (!list.length) return false;
+let changed = false;
+for (const key of list) {
+if (state.psUnreadMaskIds.delete(key)) changed = true;
+if (state.newMaskBadges.delete(key)) changed = true;
+if (state.newDirBadges.delete(key)) changed = true;
+}
+if (!changed) return false;
 savePsUnreadMaskIds();
+syncMaskReadAllBtn();
+if (rerender && uiReady && (state.view === 'masks' || state.view === 'home')) renderMainList();
+return true;
+}
+function clearPsUnreadMaskId(id) {
+return clearPsUnreadMaskIds([id], true);
+}
+function clearAllPsUnreadMasks() {
+const hadAny = state.psUnreadMaskIds.size > 0 || state.newMaskBadges.size > 0 || state.newDirBadges.size > 0;
+if (!hadAny) return false;
+state.psUnreadMaskIds.clear();
+state.newMaskBadges.clear();
+state.newDirBadges.clear();
+savePsUnreadMaskIds();
+syncMaskReadAllBtn();
 if (uiReady && (state.view === 'masks' || state.view === 'home')) renderMainList();
 return true;
 }
@@ -19622,7 +19670,7 @@ return `
 <div class="cmh-mask-dir-top">
 <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
 <span class="cmh-mask-dir-name" title="${escHtml(d.name)}">${escHtml(d.name)}</span>
-${isNewDirBadge ? (isStickyDir ? '<span class="cmh-new-badge is-sticky" data-dir-sticky-new="1" title="云端同步更新，点开编辑后消除">NEW</span>' : '<span class="cmh-new-badge" data-dir-new="1">NEW</span>') : ''}
+${isNewDirBadge ? (isStickyDir ? `<span class="cmh-new-badge is-sticky" data-clear-sticky-id="${escHtml(d.id)}" data-dir-sticky-new="1" title="点击消除 NEW 标记">NEW</span>` : '<span class="cmh-new-badge" data-dir-new="1">NEW</span>') : ''}
 </div>
 <div style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">
 <span class="cmh-pill vis-public">约 ${estimateMaskTokens(d.content)} tok</span>
@@ -19677,7 +19725,7 @@ return `
 <div class="cmh-mask-card-top">
 <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
 <span class="cmh-mask-card-title" title="${escHtml(title)}">${escHtml(title)}</span>
-${isStickyShared ? '<span class="cmh-new-badge is-sticky" data-mask-sticky-new="1" title="云端同步更新，点开编辑或应用后消除">NEW</span>' : ''}
+${isStickyShared ? `<span class="cmh-new-badge is-sticky" data-clear-sticky-id="${escHtml(m.id)}" data-mask-sticky-new="1" title="点击消除 NEW 标记">NEW</span>` : ''}
 </div>
 <div style="display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;">
 ${dirObj ? `<span class="cmh-pill vis-public">${escHtml(dirObj.name)}</span>` : ''}
@@ -19765,8 +19813,21 @@ const isOpen = state.maskExpandedGroups.has(g.key) || Boolean(q);
 const boundMaskId = isRealRoleId(g.roleId) ? state.maskBindings[g.roleId] : '';
 const boundMaskObj = boundMaskId ? (state.maskLibrary.find((m) => m.id === boundMaskId) || null) : null;
 const boundInThisGroup = Boolean(boundMaskObj && g.masks.some((m) => m.id === boundMaskObj.id));
-const boundElsewhereWhere = (boundMaskObj && !boundInThisGroup)
-? (getMaskGroupKey(boundMaskObj) === MASK_GROUP_UNCLASSIFIED ? '暂存处' : '他组')
+const boundGrpKey = (boundMaskObj && !boundInThisGroup) ? getMaskGroupKey(boundMaskObj) : '';
+const boundElsewhereWhere = boundGrpKey
+? (boundGrpKey === MASK_GROUP_UNCLASSIFIED ? '暂存处' : '他组')
+: '';
+let boundElsewhereLocName = '';
+if (boundGrpKey) {
+if (isRealRoleId(boundGrpKey)) {
+const brHit = state.roles.find((r) => r.id === boundGrpKey);
+boundElsewhereLocName = brHit ? getRoleDisplayName(brHit) : (boundMaskObj.roleName || `角色 ${boundGrpKey.slice(0, 8)}`);
+} else {
+boundElsewhereLocName = '面具暂存处';
+}
+}
+const boundElsewhereBannerHtml = (isOpen && boundMaskObj && !boundInThisGroup)
+? `<div class="cmh-mask-elsewhere-bar"><span>当前绑定了「<b>${escHtml(getMaskDisplayTitle(boundMaskObj))}</b>」（位于「${escHtml(boundElsewhereLocName)}」）</span><button type="button" class="cmh-jump-link secondary" data-msk-unbind="${escHtml(boundMaskObj.id)}" data-msk-unbind-role="${escHtml(g.roleId)}" style="flex:0 0 auto;padding:2px 8px;font-size:10.5px;">解绑</button></div>`
 : '';
 const hasStickyNewInGroup = g.masks.some((m) => state.psUnreadMaskIds.has(m.id));
 const hasNewInGroup = hasStickyNewInGroup || g.masks.some((m) => (state.newMaskBadges.get(m.id) || 0) > nowMaskBadgeMs);
@@ -19849,7 +19910,7 @@ return `
 <div class="cmh-mask-card-top">
 <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
 <span class="cmh-mask-card-title" title="${escHtml(title)}">${escHtml(title)}</span>
-${isNewMaskBadge ? (isStickyMask ? '<span class="cmh-new-badge is-sticky" data-mask-sticky-new="1" title="云端同步更新，点开编辑或应用后自动消除">NEW</span>' : '<span class="cmh-new-badge" data-mask-new="1">NEW</span>') : ''}
+${isNewMaskBadge ? (isStickyMask ? `<span class="cmh-new-badge is-sticky" data-clear-sticky-id="${escHtml(m.id)}" data-mask-sticky-new="1" title="点击消除 NEW 标记">NEW</span>` : '<span class="cmh-new-badge" data-mask-new="1">NEW</span>') : ''}
 ${isBoundForChat ? `<span class="cmh-pill active" style="flex:0 0 auto;">正在使用</span>` : ''}
 </div>
 <div style="display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;">
@@ -19891,7 +19952,7 @@ ${boundInThisGroup ? '<span class="cmh-pill vis-public">已绑</span>' : (boundM
 <button type="button" class="cmh-fw-btn" data-msk-new-for="${escHtml(g.key)}" data-msk-new-name="${escHtml(g.isStaging ? '' : g.roleName)}" title="在此分组新建面具">${ico('plus')}<span>新建</span></button>
 </div>
 </div>
-${isOpen ? `<div class="cmh-mask-grp-body">${cardsHtml}</div>` : ''}
+${isOpen ? `<div class="cmh-mask-grp-body">${boundElsewhereBannerHtml}${cardsHtml}</div>` : ''}
 </div>
 `;
 }).join('')
@@ -19933,19 +19994,33 @@ showToast(`已删除共享母本「${getMaskDisplayTitle(sm)}」`, 'ok');
 renderMainList();
 };
 });
+listEl.querySelectorAll('[data-clear-sticky-id]').forEach((badge) => {
+badge.onclick = (e) => {
+e.stopPropagation();
+clearPsUnreadMaskId(badge.dataset.clearStickyId);
+};
+});
 listEl.querySelectorAll('[data-mask-grp-toggle]').forEach((head) => {
 head.onclick = (e) => {
 if (e.target.closest('button')) return;
 const key = head.dataset.maskGrpToggle;
 pinListAnchor('data-mask-grp', key, false);
 if (key === '__directives__') {
-state.maskDirectivesOpen = !state.maskDirectivesOpen;
+const opening = !state.maskDirectivesOpen;
+state.maskDirectivesOpen = opening;
+if (opening) clearPsUnreadMaskIds((state.maskDirectives || []).map((d) => d.id), false);
 } else if (key === '__shared__') {
-state.maskSharedOpen = !state.maskSharedOpen;
+const opening = !state.maskSharedOpen;
+state.maskSharedOpen = opening;
+if (opening) clearPsUnreadMaskIds((state.maskSharedLibrary || []).map((m) => m.id), false);
 } else {
 const wasOpen = state.maskExpandedGroups.has(key);
 state.maskExpandedGroups.clear();
-if (!wasOpen) state.maskExpandedGroups.add(key);
+if (!wasOpen) {
+state.maskExpandedGroups.add(key);
+const grpMaskIds = (state.maskLibrary || []).filter((m) => getMaskGroupKey(m) === key).map((m) => m.id);
+clearPsUnreadMaskIds(grpMaskIds, false);
+}
 }
 renderMainList();
 };
@@ -21377,6 +21452,23 @@ box-shadow: 0 3px 10px rgba(139, 176, 220, 0.28);
 .cmh-btn.warn:hover:not(:disabled) { background: var(--caramel-grad); color: #fff; border-color: transparent; filter: brightness(1.03); }
 .cmh-btn.danger { background: var(--rose-grad); color: #fff; border-color: transparent; box-shadow: 0 3px 10px rgba(212, 120, 136, 0.28); }
 .cmh-btn.danger:hover:not(:disabled) { background: var(--rose-grad); color: #fff; border-color: transparent; filter: brightness(1.03); }
+.cmh-btn.rose-soft {
+background: linear-gradient(135deg, #FFF1F4, #FDE4EA); color: #C24562;
+border: 1px solid rgba(226, 152, 170, 0.78);
+box-shadow: 0 2px 8px rgba(212, 120, 136, 0.14);
+}
+.cmh-btn.rose-soft:hover:not(:disabled) {
+background: linear-gradient(135deg, #FFE8EE, #FCD9E2); color: #B03553;
+border-color: rgba(214, 126, 148, 0.92);
+box-shadow: 0 4px 12px rgba(212, 120, 136, 0.22);
+}
+.cmh-mask-elsewhere-bar {
+display: flex; align-items: center; justify-content: space-between; gap: 8px;
+padding: 6px 9px; border-radius: 10px; font-size: 11px; line-height: 1.45;
+background: rgba(242, 246, 253, 0.92); border: 1px dashed rgba(162, 188, 224, 0.85);
+color: #46668F;
+}
+.cmh-mask-elsewhere-bar b { color: #2F4F79; }
 .cmh-btn.flex1 { flex: 1; min-width: 0; }
 .cmh-btn.active-toggle {
 background: var(--salt-blue); border-color: transparent; color: #ffffff;
@@ -21875,6 +21967,8 @@ animation: cmh-new-badge-flash 6.2s ease-out forwards;
 .cmh-new-badge.is-sticky {
 animation: none;
 opacity: 1;
+pointer-events: auto;
+cursor: pointer;
 background: linear-gradient(135deg, #FFE4EA, #FDE8EE);
 border-color: rgba(218, 120, 144, 0.88);
 color: #C2415E;
@@ -22232,6 +22326,8 @@ pointer-events: none; opacity: 0;
 }
 #cmh-toast.show {
 opacity: 1;
+pointer-events: auto;
+cursor: pointer;
 transform: translateX(-50%) translateY(0) scale(1);
 transition: opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1), transform 0.62s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -22869,21 +22965,35 @@ animation: none !important;
 `;
 let host, shadow, fab, scrollDock, roundBubbleEl, panel, headerTitleBoxEl, updateBannerEl, listEl, controlsEl, statusWrapEl, statusEl, progressFillEl, bgHintEl, toastEl;
 let toastTimer = 0;
+let toastRafId = 0;
+let toastSeq = 0;
 let statusFadeTimer = 0;
 const TOAST_RING_SVG = `<svg class="cmh-toast-ring" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.4"/><circle class="cmh-toast-ring-arc" cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="31.42" stroke-dashoffset="0" transform="rotate(-90 7 7)"/></svg>`;
+function dismissToast() {
+toastSeq++;
+cancelAnimationFrame(toastRafId);
+clearTimeout(toastTimer);
+toastEl?.classList.remove('show', 'sheen');
+}
 function showToast(msg, tone = 'ok') {
 if (!toastEl) return;
+const seq = ++toastSeq;
+cancelAnimationFrame(toastRafId);
 clearTimeout(toastTimer);
 const stay = 3000;
 const toneCls = tone === 'err' ? 'err' : tone === 'warn' ? 'warn' : '';
 toastEl.className = toneCls;
 toastEl.style.setProperty('--cmh-toast-dur', `${stay}ms`);
 toastEl.innerHTML = `<span class="cmh-toast-inner">${TOAST_RING_SVG}<span class="cmh-toast-text">${escHtml(String(msg || ''))}</span></span>`;
+toastEl.onclick = () => dismissToast();
 void toastEl.offsetWidth;
-requestAnimationFrame(() => {
-if (toastEl) toastEl.className = `show sheen ${toneCls}`.trim();
+toastRafId = requestAnimationFrame(() => {
+if (seq !== toastSeq || !toastEl) return;
+toastEl.className = `show sheen ${toneCls}`.trim();
+toastTimer = setTimeout(() => {
+if (seq === toastSeq) toastEl?.classList.remove('show', 'sheen');
+}, stay + 100);
 });
-toastTimer = setTimeout(() => { toastEl?.classList.remove('show', 'sheen'); }, stay);
 }
 function hasActiveBackgroundTask() {
 return Boolean(
@@ -28455,8 +28565,12 @@ controlsEl.innerHTML = `
 </div>
 <div class="cmh-search-row">
 <input type="text" class="cmh-input" id="msk-search-input" autocomplete="off" placeholder="搜角色名、面具备注、名称或设定关键词..." value="${escHtml(state.maskSearchQuery)}">
+${countActivePsUnreadMasks() > 0 ? `<button type="button" class="cmh-btn rose-soft" id="msk-read-all-btn" style="flex:0 0 auto;padding:6px 10px;font-size:11px;" title="清空全部 ${countActivePsUnreadMasks()} 个未读 NEW 标记">${ico('broom')}<span>一键已读</span></button>` : ''}
 </div>
 `;
+controlsEl.querySelector('#msk-read-all-btn')?.addEventListener('click', () => {
+if (clearAllPsUnreadMasks()) showToast('已清空全部 NEW 标记', 'ok');
+});
 controlsEl.querySelector('#msk-sync-btn').onclick = () => void syncSiteMasksToLocal(false);
 controlsEl.querySelector('#msk-new-btn').onclick = () => openMaskEditorModal(null);
 const swRefresh = controlsEl.querySelector('#msk-sw-refresh');
@@ -40491,10 +40605,6 @@ const winnerId = keepCur ? id : dupId;
 const loserId = keepCur ? dupId : id;
 const winner = keepCur ? item : prev;
 const loser = keepCur ? prev : item;
-if (!psIsRealRole(winner.roleId) && psIsRealRole(loser.roleId)) {
-winner.roleId = loser.roleId;
-winner.roleName = loser.roleName || '';
-}
 if (!winner.sourceMaskId && loser.sourceMaskId) {
 winner.sourceMaskId = loser.sourceMaskId;
 }
@@ -40728,7 +40838,8 @@ const tStr = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '
 const newTip = newMaskCnt ? ` · ${newMaskCnt} 项面具/指令已标 NEW` : '';
 psSay(`${progress || pull ? '已同步' : '数据已是最新'} ${tStr}${newTip}${conflictCnt ? ` · 冲突 ${conflictCnt} 项` : ' · 无冲突'}${progress}`, conflictCnt ? 'warn' : 'ok');
 if (newMaskCnt > 0 && uiReady) {
-showToast(`云端已同步 ${newMaskCnt} 项新版面具/指令（已标 NEW，点开查看后消除）`, 'ok');
+syncMaskReadAllBtn();
+showToast(`云端已同步 ${newMaskCnt} 项新版面具/指令（已标 NEW，展开分组或点一键已读消除）`, 'ok');
 }
 return true;
 } catch (e) {
