@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.8.6
+// @version      2.8.7
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、私人云加密同步、口粮统计与重说反查、当前页按作者一键收藏、收藏未聊复查与静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,14 +31,14 @@ const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 const ORIGIN = 'https://chat.mufy.ai';
 const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
 const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-const HOOK_FLAG = '__cmhNetworkHookedV286';
+const HOOK_FLAG = '__cmhNetworkHookedV287';
 const _ORIG_SIG_CODES = [67, 104, 111, 121, 105, 32, 40, 101, 101, 41];
 const _ORIG_NS_CODES = [101, 101, 45, 99, 104, 111, 121, 105, 45, 109, 117, 102, 121];
 const getOrigAuthorFingerprint = () => String.fromCharCode(..._ORIG_SIG_CODES);
 const getOrigBuildTag = () => `${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;
 const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
 ? String(GM_info.script.version)
-: '2.8.6';
+: '2.8.7';
 const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
 const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -99,54 +99,53 @@ const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
 const DIAG_LOG_MAX = 80;
 const SCRIPT_CHANGELOG = [
 {
+version: '2.8.7',
+date: '2026-12-16',
+added: [
+'面板更名为「Mufy小助手ᗜ×ᗜ」，人设面具新增「一键已读」与跨组绑定说明',
+],
+fixed: [
+'修复应用面具偶发误报未登录、底部提示气泡残留及同步暂存处归位问题',
+],
+},
+{
 version: '2.8.6',
 date: '2026-12-14',
 added: [
-'新增「私人云同步」，支持多端加密同步、冲突对比与历史回档',
-'账号管理新增「口粮统计」与消费记录重说反查',
+'新增「私人云同步」与账号「口粮统计」',
 ],
 fixed: [
-'同步面具自动保留较新版并常驻 NEW 提醒，优化聊天页提示排版',
+'同步面具保留新版并常驻 NEW 提醒',
 ],
 },
 {
 version: '2.8.5',
 date: '2026-12-13',
 added: [
-'写入面具弹窗支持锁定当前面具，新增即时发送绿色提示',
+'写入面具支持锁定当前面具，新增即时发送提示',
 ],
 fixed: [
-'修复切换对话与归档工具面具识别问题',
+'修复切换对话与归档面具识别问题',
 ],
 },
 {
 version: '2.8.4',
 date: '2026-12-13',
 added: [
-'批量整理跨账号打招呼自动跳过已聊角色，面具导入兼容外部格式',
+'批量整理跳过已聊角色，面具导入兼容外部格式',
 ],
 fixed: [
-'修复跨账号与面具同步偶发登录过期报错',
+'修复跨账号与面具同步登录报错',
 ],
 },
 {
 version: '2.8.3',
 date: '2026-12-12',
 added: [
-'主面板与聊天浮窗模式开关实时同步',
+'主面板与聊天浮窗开关实时同步',
 ],
 fixed: [
-'修复美化卡弹窗文字发白与偶发误报未登录',
-],
-},
-{
-version: '2.8.2',
-date: '2026-12-12',
-added: [
-'打招呼模型支持备用顺位，新增「批量整理」',
-],
-fixed: [
-'优化模型排序与批量整理交互',
+'修复弹窗文字发白与偶发误报未登录',
 ],
 },
 ];
@@ -190,7 +189,7 @@ const ua = String(navigator.userAgent || '');
 const isIOS = /iPhone|iPad|iPod/i.test(ua);
 const isSafari = /Safari/i.test(ua) && !/Chrome|CriOS|Edg|FxiOS/i.test(ua);
 const envLines = [
-`=== 角色卡小助手ᗜ×ᗜ 诊断报告 ===`,
+`=== Mufy小助手ᗜ×ᗜ 诊断报告 ===`,
 `版本: v${SCRIPT_VERSION}`,
 `构建标识: ${getOrigBuildTag()}`,
 `时间: ${new Date().toLocaleString('zh-CN')}`,
@@ -217,14 +216,14 @@ addDiagLog('info', `脚本启动 v${SCRIPT_VERSION}`, `path=${location.pathname}
 try {
 W.addEventListener('error', (ev) => {
 const msg = String(ev?.message || '');
-if (/cmh|card-helper|角色卡/i.test(msg + ' ' + String(ev?.filename || ''))) {
+if (/cmh|card-helper|角色卡|Mufy小助手/i.test(msg + ' ' + String(ev?.filename || ''))) {
 addDiagLog('error', `未捕获异常: ${msg}`, `${ev?.filename || ''}:${ev?.lineno || ''}`);
 }
 });
 W.addEventListener('unhandledrejection', (ev) => {
 const r = String(ev?.reason?.message || ev?.reason || '');
 const st = String(ev?.reason?.stack || '');
-if (r && /cmh|card-helper|角色卡/i.test(`${r} ${st}`)) {
+if (r && /cmh|card-helper|角色卡|Mufy小助手/i.test(`${r} ${st}`)) {
 addDiagLog('warn', `脚本异常: ${r.slice(0, 180)}`);
 }
 });
@@ -363,9 +362,11 @@ if (typeof memoryZoneRuntime !== 'undefined' && memoryZoneRuntime && typeof memo
 memoryZoneRuntime.onAccountScopeChanged();
 }
 }
-function adoptToken(candidate) {
+function adoptToken(candidate, forceTrust = false) {
 const normalized = normalizeBearer(candidate);
-if (!normalized || !isTokenUsable(normalized) || isTokenRejected(normalized)) return false;
+if (!normalized) return false;
+if (!forceTrust && (!isTokenUsable(normalized) || isTokenRejected(normalized))) return false;
+if (forceTrust) unmarkTokenRejected(normalized);
 authToken = normalized;
 const nextScope = computeAccountScope(normalized);
 if (nextScope !== accountScope) {
@@ -390,7 +391,10 @@ return authToken;
 }
 }
 } catch (_) {}
-if (authToken && isTokenUsable(authToken)) return authToken;
+if (authToken && isTokenUsable(authToken) && !isTokenRejected(authToken)) return authToken;
+if (authToken && (!isTokenUsable(authToken) || isTokenRejected(authToken))) {
+authToken = '';
+}
 const storages = [];
 try { if (W.localStorage) storages.push(W.localStorage); } catch (_) {}
 try { if (W.sessionStorage) storages.push(W.sessionStorage); } catch (_) {}
@@ -2125,15 +2129,20 @@ if (activeSingleLockRefreshPromise) return activeSingleLockRefreshPromise;
 activeSingleLockRefreshPromise = (async () => {
 try {
 if (typeof requestSessionRefreshToken !== 'function') return '';
-const freshTok = await requestSessionRefreshToken('', 'include');
+let freshTok = await requestSessionRefreshToken('', 'include');
+if (!freshTok) {
+let rawStored = '';
+try { rawStored = (W.localStorage && W.localStorage.getItem('mufy-token')) || ''; } catch (_) {}
+if (rawStored) {
+freshTok = await requestSessionRefreshToken(rawStored, 'include');
+}
+}
 if (freshTok) {
 if (typeof writeTokenToSiteStorage === 'function') {
 try { writeTokenToSiteStorage(freshTok); } catch (_) {}
 }
-const bearer = normalizeBearer(freshTok);
-if (bearer) unmarkTokenRejected(bearer);
-adoptToken(freshTok);
-return authToken || bearer || '';
+adoptToken(freshTok, true);
+return authToken || normalizeBearer(freshTok) || '';
 }
 } catch (_) {}
 return '';
@@ -2141,6 +2150,39 @@ return '';
 activeSingleLockRefreshPromise = null;
 });
 return activeSingleLockRefreshPromise;
+}
+async function ensureAuthToken(allowActiveRefresh = true) {
+scanStoredAuth();
+if (authToken && isTokenUsable(authToken) && !isTokenRejected(authToken)) {
+return true;
+}
+if (allowActiveRefresh) {
+const freshTok = await refreshCurrentAccountTokenSafely();
+if (freshTok) return true;
+}
+if (typeof rawAccountApiCall === 'function') {
+try {
+const probe = await rawAccountApiCall('/api/users/current', {
+method: 'GET',
+token: '',
+credentials: 'include',
+});
+if (probe.ok && !isAuthExpiredResponse(probe) && probe.json?.data && (probe.json.data.userId || probe.json.data.id || probe.json.data.email)) {
+if (authToken && (!isTokenUsable(authToken) || isTokenRejected(authToken))) {
+authToken = '';
+}
+if (probe.headerTok) adoptToken(probe.headerTok, true);
+const uid = String(probe.json.data.userId || probe.json.data.id || probe.json.data.email || '').trim();
+if (uid && accountScope === 'default') {
+const nextScope = computeScopeFromUid(uid);
+if (nextScope !== accountScope) accountScope = nextScope;
+}
+return true;
+}
+} catch (_) {}
+}
+scanStoredAuth();
+return Boolean(authToken && isTokenUsable(authToken) && !isTokenRejected(authToken));
 }
 function isPayloadAuthExpired(status, json, rawText = '') {
 if (status === 401) return true;
@@ -2659,8 +2701,7 @@ return state.gemPreference;
 async function switchUserGemPreference(nextPref) {
 const val = Number(nextPref) === 0 ? 0 : 1;
 if (state.gemPrefSaving) return false;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return false;
 }
@@ -4511,8 +4552,8 @@ await Promise.all(Array.from({ length: Math.min(maxConcurrency, total) }, () => 
 }
 async function startRoleScan(mode = 'full') {
 if (state.scanning) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
+if (state.scanning) return;
 showToast('未检测到登录凭证，请先确认已登录 Mufy 并点开任意角色页', 'err');
 setStatus('未检测到登录凭证，请刷新页面或点开任意角色后重试', 'err');
 return;
@@ -4906,8 +4947,7 @@ return Boolean(known && (known.hasChatHistory || realSessionId(known.lastSession
 }
 async function runPageSilentGreetBatch() {
 if (state.pageGreetRunning || state.pageBusy) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -6078,8 +6118,7 @@ return true;
 }
 async function recheckFavUnchatted() {
 if (state.recheckingUnchatted || state.silentRunning) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -6246,8 +6285,7 @@ renderAll();
 }
 async function recheckInvalidCards() {
 if (state.recheckingInvalid || state.scanning || state.quickArchiveBusy) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -6330,8 +6368,7 @@ renderAll();
 }
 async function quickArchiveByStatus(mode) {
 if (state.quickArchiveBusy || state.scanning) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -6420,8 +6457,7 @@ if (!silent) showToast(`读取收藏夹失败：${err?.message || err}`, 'err');
 }
 async function promptAndCreateFolderQuick(defaultName = '') {
 if (state.orgBusy) return '';
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return '';
 }
@@ -6465,8 +6501,7 @@ ensureFollow = false,
 onDone = null,
 } = {}) {
 if (state.orgBusy || state.orphanScanning) return '';
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return '';
 }
@@ -6561,8 +6596,7 @@ renderAll();
 }
 async function scanAuthorsForOrganize() {
 if (state.orgBusy) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -6918,8 +6952,7 @@ return filled;
 }
 async function syncFollowedAuthorsList(silent = false) {
 if (state.followListLoading) return false;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(!silent))) {
 if (!silent) showToast('未检测到登录凭证，请先确认已登录', 'err');
 return false;
 }
@@ -6974,8 +7007,7 @@ async function refreshFollowAuthorCards(author, options = {}) {
 const uid = String(author?.userId || '').trim();
 if (!uid) return { ok: false, count: 0, newIds: [] };
 if (state.followRefreshingIds.has(uid)) return { ok: false, count: 0, newIds: [] };
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(!options.silent))) {
 if (!options.silent) showToast('未检测到登录凭证，请先确认已登录', 'err');
 return { ok: false, count: 0, newIds: [] };
 }
@@ -7092,8 +7124,7 @@ if (!list.length) {
 if (!silentEmpty) showToast('没有可刷新的作者', 'warn');
 return;
 }
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(!silentEmpty))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -7205,8 +7236,7 @@ return removed.length > 0;
 }
 async function followAuthorFromFollowView(author, btnEl = null) {
 if (!author || !author.userId) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -7234,8 +7264,7 @@ if (!uid || uid.length < 6) {
 showToast('请输入作者昵称、数字 ID、长 UID 或主页链接', 'warn');
 return;
 }
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -7462,8 +7491,7 @@ if (!raw) {
 openCreatorSearchModal('');
 return;
 }
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -7640,8 +7668,7 @@ scheduleSaveCache();
 }
 async function sendSingleFollowCardGreet(card, btnEl = null) {
 if (!card || !card.id || state.followGreetRunning) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -7903,8 +7930,7 @@ renderAll();
 }
 async function loadFolderManagerData() {
 if (state.folderMgrLoading) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -8098,8 +8124,7 @@ syncBackgroundRunningUI();
 }
 async function scanOrphanRoles() {
 if (state.orphanScanning || state.orgBusy) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -8352,8 +8377,7 @@ rebuildBatchRolesFromSelectedFolders();
 renderMainList();
 return;
 }
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -8415,8 +8439,7 @@ async function loadBatchRolesByAuthorUid(uid, prefillMeta = null) {
 if (state.batchLoading || state.batchRunning) return;
 const cleanUid = String(uid || '').trim();
 if (!cleanUid) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -8473,8 +8496,7 @@ if (!raw) {
 openCreatorSearchModal('', (hit) => loadBatchRolesByAuthorUid(hit.userId, hit));
 return;
 }
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -8498,8 +8520,7 @@ openCreatorSearchModal(raw, (hit) => loadBatchRolesByAuthorUid(hit.userId, hit))
 }
 async function loadBatchRolesFromLinks() {
 if (state.batchLoading || state.batchRunning) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -8604,8 +8625,7 @@ return Number(p.exp) * 1000 > Date.now() + 60000;
 }
 async function createBatchAccountSession(opt, batchCtx = null) {
 if (opt.isCurrent) {
-scanStoredAuth();
-if (!authToken) throw new Error('当前账号未检测到登录凭证');
+if (!(await ensureAuthToken(true))) throw new Error('当前账号未检测到登录凭证');
 return {
 key: '__current__',
 label: opt.shortLabel || '当前号',
@@ -9853,8 +9873,7 @@ syncBackgroundRunningUI();
 }
 async function scanChatOrganizerMeta(onlyUnchecked = false, customTargets = null, customLabel = '') {
 if (state.chatScanning || state.chatGreetRunning) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -10227,8 +10246,7 @@ return statsObj;
 async function computeRoleCrossArchiveStats(role) {
 const id = String(role.id);
 if (state.roleStatsLoadingIds.has(id) || state.statsBatchScanning) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -10297,8 +10315,7 @@ renderAll();
 }
 async function scanAllRoleArchives(onlyUnchecked = false, customTargets = null, scopeLabel = '全部') {
 if (state.archiveScanning || state.statsBatchScanning || state.archiveExportJob) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -10400,8 +10417,7 @@ renderAll();
 }
 async function scanAllRolesStatsBatch(onlyUnchecked = true, customTargets = null, scopeLabel = '全部') {
 if (state.statsBatchScanning || state.archiveScanning || state.archiveExportJob) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -10686,8 +10702,7 @@ if (state.archiveExportJob) {
 showToast('当前已有存档正在导出，请稍候或先停止', 'warn');
 return;
 }
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -11099,13 +11114,12 @@ tr:nth-child(even) td{background:#f8fbff;}
 </body></html>`;
 const blob = new Blob(['\uFEFF', html], { type: 'application/vnd.ms-excel;charset=utf-8' });
 const dateStr = new Date().toISOString().slice(0, 10);
-downloadBlobFile(`角色卡小助手ᗜ×ᗜ_全部角色_${dateStr}.xls`, blob);
+downloadBlobFile(`Mufy小助手ᗜ×ᗜ_全部角色_${dateStr}.xls`, blob);
 showToast(`已导出 ${rows.length} 条全部角色卡（Excel）`, 'ok');
 }
 async function exportByFoldersExcel(onStep) {
 if (state.exportBusy) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -11195,7 +11209,7 @@ td{padding:6px 10px;border:1px solid #dbeafe;vertical-align:middle;}
 </body></html>`;
 const blob = new Blob(['\uFEFF', html], { type: 'application/vnd.ms-excel;charset=utf-8' });
 const dateStr = new Date().toISOString().slice(0, 10);
-downloadBlobFile(`角色卡小助手ᗜ×ᗜ_按收藏夹导出_${dateStr}.xls`, blob);
+downloadBlobFile(`Mufy小助手ᗜ×ᗜ_按收藏夹导出_${dateStr}.xls`, blob);
 setStatus(`按收藏夹导出完成：共 ${folderGroups.length} 个分类，${totalRows} 条记录`, 'ok');
 showToast(`已导出 ${folderGroups.length} 个收藏夹分类（${totalRows} 条）`, 'ok');
 } catch (err) {
@@ -11455,7 +11469,7 @@ data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xml
 ];
 const docxBlob = buildStoredZipBlob(zipFiles, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 const dateStr = new Date().toISOString().slice(0, 10);
-downloadBlobFile(`角色卡小助手ᗜ×ᗜ_分享链接目录_${dateStr}.docx`, docxBlob);
+downloadBlobFile(`Mufy小助手ᗜ×ᗜ_分享链接目录_${dateStr}.docx`, docxBlob);
 const msg = `已导出 Word 文档：有效 ${validRoles.length} 张（含分享链接 ${shareCodeHitCount} 条），失效/删除 ${expiredRoles.length + deletedRoles.length} 张`;
 setStatus(msg, 'ok');
 showToast(msg, 'ok');
@@ -11471,8 +11485,7 @@ async function exportMinimalWordDocx(mode = 'all', onStep = null) {
 if (state.exportBusy) return;
 const byFolder = mode === 'folders';
 if (byFolder) {
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -11656,7 +11669,7 @@ addRoleLine(`· ${getRoleDisplayName(r)}`, '', 340);
 }
 }
 appendInvalidSection(invalidList, 140, 340);
-filename = `角色卡小助手ᗜ×ᗜ_极简清单_按收藏夹_${dateStr}.docx`;
+filename = `Mufy小助手ᗜ×ᗜ_极简清单_按收藏夹_${dateStr}.docx`;
 summaryMsg = `已导出极简清单（按收藏夹）：${folderGroups.length} 个分组，有效 ${uniqueValidIds.size} 张，已失效 ${invalidList.length} 张`;
 } else {
 if (onStep) onStep('正在生成极简 Word 清单...');
@@ -11672,7 +11685,7 @@ addRoleLine(`· ${getRoleDisplayName(r)}`, '', 200);
 }
 }
 appendInvalidSection(invalidRoles, 100, 280);
-filename = `角色卡小助手ᗜ×ᗜ_极简清单_全部_${dateStr}.docx`;
+filename = `Mufy小助手ᗜ×ᗜ_极简清单_全部_${dateStr}.docx`;
 summaryMsg = `已导出极简清单（全部）：有效 ${validRoles.length} 张，已失效 ${invalidRoles.length} 张`;
 }
 const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -14918,7 +14931,7 @@ const mid = String(maskId || '').trim();
 if (!mid) return { ok: false, slot: null };
 const norm = (s) => String(s ?? '').replace(/\r\n/g, '\n').trim();
 try {
-const freshList = await fetchAllSiteMasks([mid]);
+const freshList = await fetchAllSiteMasks([mid], { allowActiveRefresh: true });
 const hit = freshList.find((sm) => String(sm.maskId) === mid) || null;
 if (!hit) return { ok: false, slot: null };
 const got = norm(hit[fieldKey]);
@@ -15474,8 +15487,7 @@ if (!attached.length) {
 if (!silent) showToast(getMemoryConfig().enabled ? '当前没有需要同步记忆规则的面具' : '请先在首页或上方开启「常驻记忆区」总开关', 'warn');
 return { updated: 0, unchanged: 0, localOnly: 0, overflow: [], failed: 0 };
 }
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(!silent))) {
 if (!silent) showToast('未检测到登录凭证，请先确认已登录', 'err');
 return { updated: 0, unchanged: 0, localOnly: attached.length, overflow: [], failed: 0 };
 }
@@ -15485,7 +15497,7 @@ let localOnly = 0;
 let failed = 0;
 const overflow = [];
 try {
-const siteMasks = await fetchAllSiteMasks();
+const siteMasks = await fetchAllSiteMasks([], { allowActiveRefresh: !silent });
 const normStr = (s) => String(s || '').replace(/\r\n/g, '\n').trim();
 for (const m of attached) {
 let slot = m.sourceMaskId ? siteMasks.find((sm) => sm.maskId === m.sourceMaskId) : null;
@@ -16957,7 +16969,7 @@ try { await bindSessionMaskApi(targetSessionId, siteSlot.maskId); } catch (_) {}
 }
 state.maskBindings[targetRoleId] = localMask.id;
 }
-await fetchAllSiteMasks().catch(() => {});
+await fetchAllSiteMasks([], { allowActiveRefresh: true }).catch(() => {});
 maskDataLoaded = true;
 await saveMaskDataNow();
 if (isTargetCurrentChat && targetRoleId) {
@@ -16982,7 +16994,7 @@ try { await bindSessionMaskApi(targetSessionId, siteSlot.maskId); } catch (_) {}
 }
 state.maskBindings[targetRoleId] = localMask.id;
 }
-await fetchAllSiteMasks().catch(() => {});
+await fetchAllSiteMasks([], { allowActiveRefresh: true }).catch(() => {});
 maskDataLoaded = true;
 await saveMaskDataNow();
 if (isTargetCurrentChat && targetRoleId) {
@@ -17101,10 +17113,9 @@ return true;
 }
 async function syncUpdatedLocalMaskToSiteIfPresent(localMask, prevSyncedHash = '') {
 if (!localMask || !localMask.sourceMaskId) return { synced: false, reason: 'not-linked' };
-scanStoredAuth();
-if (!authToken) return { synced: false, reason: 'no-auth' };
+if (!(await ensureAuthToken(true))) return { synced: false, reason: 'no-auth' };
 try {
-const siteMasks = await fetchAllSiteMasks();
+const siteMasks = await fetchAllSiteMasks([], { allowActiveRefresh: true });
 const slot = siteMasks.find((sm) => sm.maskId === localMask.sourceMaskId);
 if (!slot) return { synced: false, reason: 'slot-missing' };
 const currentSlotHash = computeMaskPayloadHash(slot);
@@ -17130,8 +17141,9 @@ return { synced: false, reason: 'error', message: String(err?.message || err) };
 }
 async function syncSiteMasksToLocal(silent = false) {
 if (state.maskBusy) return;
-scanStoredAuth();
-if (!authToken) {
+const hasAuth = await ensureAuthToken(!silent);
+if (state.maskBusy) return;
+if (!hasAuth) {
 if (!silent) showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -17141,7 +17153,7 @@ syncBackgroundRunningUI();
 if (state.view === 'masks') renderControls();
 try {
 setStatus(wasRefreshMode ? '正在刷新比对网页面具库...' : '正在从平台读取当前面具库...');
-const siteMasks = await fetchAllSiteMasks();
+const siteMasks = await fetchAllSiteMasks([], { allowActiveRefresh: !silent });
 let added = 0;
 let updated = 0;
 let linked = 0;
@@ -17536,8 +17548,9 @@ showPortalToast(`删除平台面具失败：${err?.message || err}`, 3200, false
 }
 async function applyLocalMaskToCharacter(localMask, options = {}) {
 if (!localMask || state.maskBusy) return false;
-scanStoredAuth();
-if (!authToken) {
+const hasAuth = await ensureAuthToken(!options.isAuto);
+if (state.maskBusy) return false;
+if (!hasAuth) {
 if (!options.silent) showToast('未检测到登录凭证，请先确认已登录', 'err');
 return false;
 }
@@ -17567,7 +17580,7 @@ syncBackgroundRunningUI();
 if (state.view === 'masks') renderControls();
 try {
 if (!isAuto) setStatus(`正在核对平台面具库并应用「${maskTitle}」...`);
-const siteMasks = await fetchAllSiteMasks();
+const siteMasks = await fetchAllSiteMasks([], { allowActiveRefresh: !isAuto });
 let activeSiteMask = siteMasks.find((sm) => computeMaskPayloadHash(sm) === targetHash || computeMaskLooseHash(sm) === targetLoose) || null;
 let actionLabel = '直接切换';
 let conflictSlot = null;
@@ -17632,7 +17645,7 @@ let createdOk = false;
 if (canTryCreate) {
 try {
 const created = await createSiteMaskApi(payload);
-const refreshed = await fetchAllSiteMasks();
+const refreshed = await fetchAllSiteMasks([], { allowActiveRefresh: !isAuto });
 activeSiteMask = (created?.maskId && refreshed.find((x) => x.maskId === created.maskId))
 || refreshed.find((x) => computeMaskPayloadHash(x) === targetHash || computeMaskLooseHash(x) === targetLoose)
 || created;
@@ -17697,7 +17710,7 @@ state.maskExpandedGroups.add(targetRoleId);
 autoMovedTip = `（已自动归入「${targetRoleName}」）`;
 }
 }
-await fetchAllSiteMasks().catch(() => {});
+await fetchAllSiteMasks([], { allowActiveRefresh: !isAuto }).catch(() => {});
 await saveMaskDataNow();
 const blockAdoptedTip = autoAdoptedBlock ? `（已自动启用原卡禁用：${autoAdoptedBlock}）` : '';
 const doneMsg = targetRoleId
@@ -17819,7 +17832,7 @@ bindings: state.maskBindings,
 };
 const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
 const dateStr = new Date().toISOString().slice(0, 10);
-downloadBlobFile(`角色卡小助手_人设面具备份_${dateStr}.json`, blob);
+downloadBlobFile(`Mufy小助手_人设面具备份_${dateStr}.json`, blob);
 acknowledgeBackupDot();
 const tip = `已导出 JSON 备份：${state.maskDirectives.length} 套通用指令、${state.maskSharedLibrary.length} 个共享母本、${state.maskLibrary.length} 个面具`;
 setStatus(tip, 'ok');
@@ -17968,7 +17981,7 @@ data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xml
 const docxBlob = buildStoredZipBlob(zipFiles, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 const dateStr = new Date().toISOString().slice(0, 10);
 const suffix = isAssembled ? '拼接指令版' : '仅设定版';
-downloadBlobFile(`角色卡小助手_人设面具_${suffix}_${dateStr}.docx`, docxBlob);
+downloadBlobFile(`Mufy小助手_人设面具_${suffix}_${dateStr}.docx`, docxBlob);
 const tip = `已导出 Word（${modeLabel}）：共 ${state.maskLibrary.length} 个面具`;
 setStatus(tip, 'ok');
 showToast(tip, 'ok');
@@ -23114,8 +23127,8 @@ wasBgRunning = running;
 if (fab) {
 fab.classList.toggle('is-bg-running', running);
 fab.title = running
-? '角色卡小助手ᗜ×ᗜ（任务后台运行中，点击展开查看）'
-: '角色卡小助手ᗜ×ᗜ（点击展开，可拖动吸附边缘）';
+? 'Mufy小助手ᗜ×ᗜ（任务后台运行中，点击展开查看）'
+: 'Mufy小助手ᗜ×ᗜ（点击展开，可拖动吸附边缘）';
 if (justFinished) triggerFabDoneSparkle();
 }
 if (running) {
@@ -24103,7 +24116,7 @@ mask.querySelector('#log-download')?.addEventListener('click', () => {
 const text = buildDiagReportText(false);
 const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
 const dateStr = new Date().toISOString().slice(0, 10);
-downloadBlobFile(`角色卡小助手_日志_${dateStr}.txt`, blob);
+downloadBlobFile(`Mufy小助手_日志_${dateStr}.txt`, blob);
 showToast('已导出日志', 'ok');
 });
 };
@@ -26329,8 +26342,7 @@ void exportSessionOrArchiveTxt(role, archive, archiveIdx, 'clean');
 }
 async function openArchivePreviewModal(role, archive = null, archiveIdx = 0) {
 if (!role || !role.id) return;
-scanStoredAuth();
-if (!authToken) {
+if (!(await ensureAuthToken(true))) {
 showToast('未检测到登录凭证，请先确认已登录', 'err');
 return;
 }
@@ -28448,7 +28460,7 @@ void checkAndShowChatRoundBubble(false);
 function renderHeader() {
 if (!headerTitleBoxEl) return;
 const viewTitles = {
-home: '角色卡小助手ᗜ×ᗜ',
+home: 'Mufy小助手ᗜ×ᗜ',
 roles: '角色总览×一键SayHi',
 page: '当前页收藏',
 organize: '收藏整理',
@@ -28469,7 +28481,7 @@ updateGuideBackupDot(false);
 if (isHome) {
 headerTitleBoxEl.innerHTML = `
 <span class="cmh-title-star" aria-hidden="true">${ico('starBadge')}</span>
-<span class="cmh-title">角色卡小助手ᗜ×ᗜ</span>
+<span class="cmh-title">Mufy小助手ᗜ×ᗜ</span>
 <button type="button" class="cmh-ver-btn ${state.updateAvailable ? 'has-new' : ''}" id="cmh-ver-check" title="${state.updateAvailable ? (state.updateNote || `发现新版本 v${escHtml(state.latestVersion)}，点击更新`) : '点击检查更新'}">
 ${state.updateAvailable ? `v${escHtml(SCRIPT_VERSION)} ${state.updateLevel === 'recommended' ? '推荐更新' : '有新版'}` : `v${escHtml(SCRIPT_VERSION)}`}
 </button>
@@ -28496,7 +28508,7 @@ sigTapTimer = setTimeout(() => { sigTapCount = 0; }, 1800);
 } else {
 headerTitleBoxEl.innerHTML = `
 <button type="button" class="cmh-back-btn" id="cmh-btn-back">${ico('back')}<span>${state.view === 'ledger' ? '账号管理' : '主页'}</span></button>
-<span class="cmh-title">${escHtml(viewTitles[state.view] || '角色卡小助手ᗜ×ᗜ')}</span>
+<span class="cmh-title">${escHtml(viewTitles[state.view] || 'Mufy小助手ᗜ×ᗜ')}</span>
 `;
 headerTitleBoxEl.querySelector('#cmh-btn-back').onclick = () => navigateTo(state.view === 'ledger' ? 'accounts' : 'home');
 }
@@ -29440,7 +29452,7 @@ ${ico('refresh')}<span>${state.updateChecking?'检查中...':(state.updateAvaila
 </div>
 </div>
 <div class="cmh-author-credit">
-<div>角色卡小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · 反馈 <button type="button" class="cmh-credit-mail" id="cmh-copy-feedback-mail" style="font-size:8.5px;" title="点击复制反馈邮箱">choyi62ll@gmail.com</button></div>
+<div>Mufy小助手ᗜ×ᗜ · 作者 <b>Choyi</b> · 反馈 <button type="button" class="cmh-credit-mail" id="cmh-copy-feedback-mail" style="font-size:8.5px;" title="点击复制反馈邮箱">choyi62ll@gmail.com</button></div>
 <div><b>禁止二传二改，仅限交流学习使用</b></div>
 </div>
 </div>
@@ -32094,7 +32106,7 @@ styleEl.textContent = STYLE_CSS;
 shadow.appendChild(styleEl);
 fab = document.createElement('div');
 fab.id = 'cmh-fab';
-fab.title = '角色卡小助手ᗜ×ᗜ（可拖动，靠边自动吸附）';
+fab.title = 'Mufy小助手ᗜ×ᗜ（可拖动，靠边自动吸附）';
 fab.innerHTML = `<span class="cmh-fab-icon"><span class="cmh-fab-thread"><span class="cmh-fab-diamond is-top"></span><span class="cmh-fab-diamond is-mid"></span><span class="cmh-fab-diamond is-bot"></span></span></span>`;
 shadow.appendChild(fab);
 scrollDock = document.createElement('div');
@@ -36150,7 +36162,7 @@ confirmBtn.disabled = true;
 confirmBtn.textContent = '写入并核验中...';
 try {
 if (picked.kind === 'site' && picked.siteMask) {
-const freshList = await fetchAllSiteMasks([picked.siteMask.maskId]);
+const freshList = await fetchAllSiteMasks([picked.siteMask.maskId], { allowActiveRefresh: true });
 const liveSlot = freshList.find((sm) => String(sm.maskId) === String(picked.siteMask.maskId)) || picked.siteMask;
 const nextDesc = appendMemoryToPlainMaskDesc({
 userDesc: liveSlot.description || '',
@@ -36191,9 +36203,9 @@ maskDataLoaded = true;
 await saveMaskDataNow();
 let siteMsg = '已写入本地面具';
 let siteSynced = false;
-if (!target.sourceMaskId && authToken) {
+if (!target.sourceMaskId && (await ensureAuthToken(true))) {
 try {
-const siteMasks = await fetchAllSiteMasks();
+const siteMasks = await fetchAllSiteMasks([], { allowActiveRefresh: true });
 const matched = siteMasks.find((sm) => computeMaskPayloadHash(sm) === prevSyncedHash);
 if (matched) {
 target.sourceMaskId = matched.maskId;
