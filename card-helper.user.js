@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.8.7
+// @version      2.8.8
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、私人云加密同步、口粮统计与重说反查、当前页按作者一键收藏、收藏未聊复查与静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -31,14 +31,14 @@ const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 const ORIGIN = 'https://chat.mufy.ai';
 const MUMU_MODEL = { name: 'MUMU-1.5', modelId: 25, modelTemplateId: 67 };
 const EMPTY_UUID = '00000000-0000-0000-0000-000000000000';
-const HOOK_FLAG = '__cmhNetworkHookedV287';
+const HOOK_FLAG = '__cmhNetworkHookedV288';
 const _ORIG_SIG_CODES = [67, 104, 111, 121, 105, 32, 40, 101, 101, 41];
 const _ORIG_NS_CODES = [101, 101, 45, 99, 104, 111, 121, 105, 45, 109, 117, 102, 121];
 const getOrigAuthorFingerprint = () => String.fromCharCode(..._ORIG_SIG_CODES);
 const getOrigBuildTag = () => `${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;
 const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.version)
 ? String(GM_info.script.version)
-: '2.8.7';
+: '2.8.8';
 const CLOUD_UPDATE_URL = 'https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';
 const UPDATE_CHECK_KEY = 'cmh_cloud_update_check_v1';
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -99,13 +99,23 @@ const DIAG_LOG_KEY = 'cmh_diag_logs_v1';
 const DIAG_LOG_MAX = 80;
 const SCRIPT_CHANGELOG = [
 {
+version: '2.8.8',
+date: '2026-12-17',
+added: [
+'小月亮新增 AI 回复转圈流光动效，翻页小工具闲置自动淡化',
+],
+fixed: [
+'修复记忆区折叠栏错位重复、归档混入占位提示及阅读模式按钮发白',
+],
+},
+{
 version: '2.8.7',
 date: '2026-12-16',
 added: [
-'面板更名为「Mufy小助手ᗜ×ᗜ」，人设面具新增「一键已读」与跨组绑定说明',
+'面板更名为「Mufy小助手ᗜ×ᗜ」，面具新增「一键已读」与绑定说明',
 ],
 fixed: [
-'修复应用面具偶发误报未登录、底部提示气泡残留及同步暂存处归位问题',
+'修复应用面具偶发误报未登录与底部提示残留',
 ],
 },
 {
@@ -122,10 +132,10 @@ fixed: [
 version: '2.8.5',
 date: '2026-12-13',
 added: [
-'写入面具支持锁定当前面具，新增即时发送提示',
+'写入面具锁定当前面具，新增即时发送提示',
 ],
 fixed: [
-'修复切换对话与归档面具识别问题',
+'修复切换对话面具识别问题',
 ],
 },
 {
@@ -136,16 +146,6 @@ added: [
 ],
 fixed: [
 '修复跨账号与面具同步登录报错',
-],
-},
-{
-version: '2.8.3',
-date: '2026-12-12',
-added: [
-'主面板与聊天浮窗开关实时同步',
-],
-fixed: [
-'修复弹窗文字发白与偶发误报未登录',
 ],
 },
 ];
@@ -2032,6 +2032,9 @@ if (pageBridgeStatus !== 'active' && reqMethod === 'POST') {
 try {
 const cu = new URL(String(reqUrl || ''), location.href);
 if (cu.origin === location.origin && /\/api\/(?:v\d+\/)?(?:chat\/(?:completions?|continue|send|stream|regenerate|retry)|completions?(?:\/|$)|dialogs?\/(?:send|create|chat|stream|regenerate|retry))(?:\/|$)/i.test(cu.pathname)) {
+if (memoryZoneRuntime && typeof memoryZoneRuntime.onChatStarted === 'function') {
+memoryZoneRuntime.onChatStarted(reqUrl, false, null);
+}
 p.then((res) => {
 if (pageBridgeStatus === 'active' || !res || !res.ok || typeof res.clone !== 'function') return;
 const cl = res.clone();
@@ -22473,7 +22476,7 @@ color: #2F3C4D;
 background: rgba(240, 243, 247, 0.9); border: 1px dashed rgba(190, 204, 220, 0.85);
 color: #766E6B; font-size: 11.5px; text-align: center;
 }
-/* 常驻半透明磨砂翻页小工具 */
+/* 常驻半透明磨砂翻页小工具（闲置时缓缓变淡，悬停/轻触/连翻时立刻清晰） */
 #cmh-scroll-dock {
 position: fixed; z-index: 2147483644;
 right: 22px; bottom: 92px;
@@ -22485,11 +22488,17 @@ backdrop-filter: blur(22px) saturate(165%);
 border: 1.5px solid rgba(255, 255, 255, 0.90);
 box-shadow: 0 10px 26px rgba(96, 122, 152, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 user-select: none; touch-action: none;
-opacity: 0.86;
-transition: opacity .18s ease, box-shadow .18s ease;
+opacity: 0.90;
+transition: opacity 0.7s ease, box-shadow 0.25s ease;
 }
-#cmh-scroll-dock:hover {
+#cmh-scroll-dock.is-idle {
+opacity: 0.24;
+box-shadow: 0 4px 12px rgba(96, 122, 152, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+#cmh-scroll-dock:hover,
+#cmh-scroll-dock.is-awake {
 opacity: 1;
+transition: opacity 0.18s ease, box-shadow 0.2s ease;
 box-shadow: 0 12px 30px rgba(96, 122, 152, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.98);
 }
 #cmh-scroll-dock[hidden] { display: none !important; }
@@ -25062,6 +25071,27 @@ background: #F4B96A; border: 1.5px solid rgba(255, 255, 255, 0.92);
 box-shadow: 0 0 8px rgba(244, 185, 106, 0.85);
 display: none; pointer-events: none;
 }
+#cmh-pv-portal .cmh-mem-stream-ring {
+transform-origin: 20px 20px;
+opacity: 0;
+transition: opacity 0.28s ease;
+}
+#cmh-pv-portal .cmh-mem-fab.is-streaming .cmh-mem-stream-ring {
+opacity: 1;
+animation: cmh-mem-orbit-spin 1.35s linear infinite;
+}
+#cmh-pv-portal .cmh-mem-fab.is-streaming .cmh-mem-orbit {
+animation-duration: 2.8s;
+}
+#cmh-pv-portal .cmh-mem-fab.is-streaming .cmh-mem-orbit circle:first-child {
+stroke: rgba(232, 244, 255, 0.84);
+}
+#cmh-pv-portal .cmh-mem-fab.is-streaming .cmh-mem-fab-aura {
+background: radial-gradient(circle, rgba(226, 240, 255, 0.42) 0%, rgba(164, 202, 246, 0.18) 54%, transparent 78%);
+}
+#cmh-pv-portal .cmh-mem-fab.is-streaming .cmh-mem-fab-svg {
+filter: drop-shadow(0 0 11px rgba(212, 234, 255, 0.92));
+}
 #cmh-pv-portal .cmh-mem-fab.has-pending .cmh-mem-fab-dot { display: block; }
 #cmh-pv-portal .cmh-mem-fab.is-busy .cmh-mem-orbit { animation-duration: 3.5s; }
 /* ── 10s（可调）快捷记忆气泡 + 星盘倒计时 ── */
@@ -25553,6 +25583,7 @@ transform: translate(-50%, -50%); width: calc(100vw - 20px); max-height: 82dvh;
 #cmh-pv-portal .cmh-mem-fab-aura,
 #cmh-pv-portal .cmh-mem-fab-svg,
 #cmh-pv-portal .cmh-mem-orbit,
+#cmh-pv-portal .cmh-mem-stream-ring,
 #cmh-pv-portal .cmh-mem-spark,
 #cmh-pv-portal .cmh-mem-title-moon .cmh-star-emblem,
 #cmh-pv-portal .cmh-star-emblem .cmh-sc-outer,
@@ -25566,14 +25597,23 @@ const LIGHT_PORTAL_GUARD_CSS = `
 #cmh-pv-portal .cmh-pvp-dialog { color: #4C4340 !important; }
 #cmh-pv-portal .cmh-pvp-head { color: #3E3431 !important; }
 #cmh-pv-portal .cmh-pvp-close { color: #D24D61 !important; background: rgba(255, 255, 255, 0.90) !important; }
+#cmh-pv-portal .cmh-pvp-close:hover { background: #FDECEF !important; color: #B83549 !important; }
 #cmh-pv-portal .cmh-pvp-btn { color: #4C4340 !important; background: rgba(255, 255, 255, 0.94) !important; }
-#cmh-pv-portal .cmh-pvp-btn.primary, #cmh-pv-portal .cmh-pvp-btn.danger { color: #ffffff !important; }
+#cmh-pv-portal .cmh-pvp-btn.primary { background: linear-gradient(135deg, #95B7DF, #7EA5D5) !important; color: #ffffff !important; border-color: transparent !important; }
+#cmh-pv-portal .cmh-pvp-btn.danger { background: linear-gradient(135deg, #E5929F, #D47888) !important; color: #ffffff !important; border-color: transparent !important; }
 #cmh-pv-portal .cmh-pvp-pill { color: #5479A8 !important; background: #EDF3FA !important; }
+#cmh-pv-portal .cmh-pvp-pill:hover:not(:disabled) { background: #84A9D6 !important; color: #ffffff !important; border-color: transparent !important; }
 #cmh-pv-portal .cmh-pvp-pill.secondary { color: #766E6B !important; background: #FAF8F6 !important; }
-#cmh-pv-portal .cmh-pvp-pill.active { color: #ffffff !important; }
+#cmh-pv-portal .cmh-pvp-pill.secondary:hover:not(:disabled) { background: #EDF3FA !important; color: #557CAB !important; }
+#cmh-pv-portal .cmh-pvp-pill.active { background: linear-gradient(135deg, #95B7DF, #7EA5D5) !important; color: #ffffff !important; border-color: transparent !important; }
 #cmh-pv-portal .cmh-pvp-pill.danger { color: #B85265 !important; background: #FDF2F4 !important; }
+#cmh-pv-portal .cmh-pvp-pill.danger:hover:not(:disabled) { background: #D47888 !important; color: #ffffff !important; border-color: transparent !important; }
+#cmh-pv-portal .cmh-pvp-page-btn { color: #5479A8 !important; background: #EDF3FA !important; }
 #cmh-pv-portal .cmh-pvp-input, #cmh-pv-portal .cmh-pvp-textarea { color: #3E3431 !important; background: rgba(255, 255, 255, 0.96) !important; }
 #cmh-pv-portal .cmh-pvp-bubble { color: #3E3431 !important; }
+#cmh-pv-portal .cmh-pvp-msg.user .cmh-pvp-bubble { color: #2F4F76 !important; }
+#cmh-pv-portal .cmh-pvp-fold-sum { color: #4A71A3 !important; }
+#cmh-pv-portal .cmh-pvp-fold-body { color: #4C4340 !important; }
 `;
 function ensureLightPreviewPortal() {
 if (!document.getElementById('cmh-pv-portal-style')) {
@@ -32013,6 +32053,31 @@ el.scrollTop = targetTop;
 }
 return el;
 }
+let scrollDockIdleTimer = 0;
+let scrollDockHovered = false;
+let scrollDockDragging = false;
+function scheduleScrollDockFade(delayMs = 2600) {
+clearTimeout(scrollDockIdleTimer);
+scrollDockIdleTimer = 0;
+if (!scrollDock || scrollDock.hidden) return;
+if (scrollDockHovered || scrollDockDragging || state.scrollAutoClimbing) {
+scrollDock.classList.remove('is-idle');
+return;
+}
+scrollDockIdleTimer = setTimeout(() => {
+scrollDockIdleTimer = 0;
+if (!scrollDock || scrollDock.hidden) return;
+if (scrollDockHovered || scrollDockDragging || state.scrollAutoClimbing) return;
+scrollDock.classList.remove('is-awake');
+scrollDock.classList.add('is-idle');
+}, delayMs);
+}
+function wakeScrollDock(keepAwake = false, fadeAfterMs = 2600) {
+if (!scrollDock || scrollDock.hidden) return;
+scrollDock.classList.remove('is-idle');
+if (keepAwake) scrollDock.classList.add('is-awake');
+scheduleScrollDockFade(fadeAfterMs);
+}
 function updateScrollDockBtnState() {
 if (!scrollDock) return;
 const climbBtn = scrollDock.querySelector('#cmh-sd-climb');
@@ -32024,6 +32089,12 @@ climbBtn.innerHTML = state.scrollAutoClimbing
 climbBtn.title = state.scrollAutoClimbing
 ? '点击停止连续上翻加载'
 : '连续自动上翻至最顶，自动触发网页加载更早的历史对话';
+}
+if (state.scrollAutoClimbing) {
+wakeScrollDock(true);
+} else {
+scrollDock.classList.remove('is-awake');
+scheduleScrollDockFade(2600);
 }
 }
 function stopAutoClimbUp() {
@@ -32080,8 +32151,15 @@ updateScrollDockBtnState();
 }
 function setScrollDockVisible(visible, persist = true) {
 state.scrollDockVisible = Boolean(visible);
-if (!state.scrollDockVisible) stopAutoClimbUp();
-if (scrollDock) scrollDock.hidden = !state.scrollDockVisible;
+if (!state.scrollDockVisible) {
+stopAutoClimbUp();
+clearTimeout(scrollDockIdleTimer);
+scrollDockIdleTimer = 0;
+}
+if (scrollDock) {
+scrollDock.hidden = !state.scrollDockVisible;
+if (state.scrollDockVisible) wakeScrollDock(false, 2600);
+}
 if (persist) {
 try { W.localStorage.setItem(SCROLL_DOCK_VIS_KEY, state.scrollDockVisible ? '1' : '0'); } catch (_) {}
 showToast(state.scrollDockVisible ? '已开启常驻翻页小工具（可拖动摆放）' : '已收起翻页小工具', 'ok');
@@ -32135,11 +32213,28 @@ scrollDock.style.right = 'auto';
 scrollDock.style.bottom = 'auto';
 }
 } catch (_) {}
+scrollDock.addEventListener('pointerenter', (e) => {
+if (e.pointerType !== 'touch') {
+scrollDockHovered = true;
+wakeScrollDock(true);
+}
+});
+scrollDock.addEventListener('pointerleave', () => {
+scrollDockHovered = false;
+scrollDock.classList.remove('is-awake');
+scheduleScrollDockFade(2000);
+});
+scrollDock.addEventListener('pointerdown', () => {
+wakeScrollDock(true, 2800);
+});
+if (!scrollDock.hidden) scheduleScrollDockFade(2600);
 const dragHandle = scrollDock.querySelector('#cmh-sd-drag');
 let sdDrag = false, sdSx = 0, sdSy = 0, sdInitL = 0, sdInitT = 0;
 dragHandle.addEventListener('pointerdown', (e) => {
 e.preventDefault();
 sdDrag = true;
+scrollDockDragging = true;
+wakeScrollDock(true);
 sdSx = e.clientX; sdSy = e.clientY;
 const r = scrollDock.getBoundingClientRect();
 sdInitL = r.left; sdInitT = r.top;
@@ -32157,6 +32252,9 @@ scrollDock.style.bottom = 'auto';
 const finishSdDrag = () => {
 if (!sdDrag) return;
 sdDrag = false;
+scrollDockDragging = false;
+scrollDock.classList.remove('is-awake');
+scheduleScrollDockFade(2600);
 try {
 const r = scrollDock.getBoundingClientRect();
 W.localStorage.setItem(SCROLL_DOCK_POS_KEY, JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top) }));
@@ -32164,14 +32262,19 @@ W.localStorage.setItem(SCROLL_DOCK_POS_KEY, JSON.stringify({ left: Math.round(r.
 };
 dragHandle.addEventListener('pointerup', finishSdDrag);
 dragHandle.addEventListener('pointercancel', finishSdDrag);
-scrollDock.querySelector('#cmh-sd-climb').onclick = () => void toggleAutoClimbUp();
+scrollDock.querySelector('#cmh-sd-climb').onclick = () => {
+wakeScrollDock(false, 2600);
+void toggleAutoClimbUp();
+};
 scrollDock.querySelector('#cmh-sd-top').onclick = () => {
 stopAutoClimbUp();
 scrollPageToEdge('top', true);
+wakeScrollDock(false, 2600);
 };
 scrollDock.querySelector('#cmh-sd-bottom').onclick = () => {
 stopAutoClimbUp();
 scrollPageToEdge('bottom', true);
+wakeScrollDock(false, 2600);
 };
 scrollDock.querySelector('#cmh-sd-close').onclick = () => setScrollDockVisible(false);
 })();
@@ -35198,8 +35301,19 @@ pushLedgerWarning('登录信息变化，已停止反查，避免混入其他账�
 }
 });
 try { installCostLedgerOpHook(); } catch {}
+function isMemoryPlaceholderItem(raw) {
+const s = String(raw || '')
+.trim()
+.replace(/^(?:[*•-]\s*)?(?:\[\s*回忆\s*\d+\s*\]|\[\s*\d+\s*\]|【\s*(?:回忆)?\s*\d+\s*】|\d+\s*[.．、:：)）])\s*[：:]?\s*/g, '')
+.replace(/^[\[\]【】()（）\s]+|[\[\]【】()（）\s]+$/g, '')
+.replace(/[。.!！,，;；\s]+$/g, '')
+.trim();
+return /^(?:当前记忆已填入面具|该记忆已填入面具|记忆已填入面具|已填入面具|记忆已归档|当前记忆已归档|长期记忆已填入面具|永久记忆已填入面具)$/.test(s);
+}
 function formatMemoryEntriesForPart2(plainItems, existingMemoryText, cfg) {
-const cleanItems = (plainItems || []).map((s) => String(s || '').trim()).filter(Boolean);
+const cleanItems = (plainItems || [])
+.map((s) => String(s || '').trim())
+.filter((s) => Boolean(s) && !isMemoryPlaceholderItem(s));
 if (!cleanItems.length) return '';
 let maxIdx = 0;
 const existing = String(existingMemoryText || '').replace(/\r\n/g, '\n');
@@ -35805,6 +35919,11 @@ showToast(`已保存「${savedPresetLbl}」（即时发送将直接发此规则�
 });
 }
 function openMemoryWriteToMaskModal(moduleKey, plainItems, onCommitted) {
+plainItems = (plainItems || []).map((s) => String(s || '').trim()).filter((s) => Boolean(s) && !isMemoryPlaceholderItem(s));
+if (!plainItems.length) {
+showPortalToast('当前没有可写入面具的有效记忆条目', 1800, false);
+return;
+}
 const portal = ensurePreviewPortal();
 portal.querySelector('.cmh-pvp-mask.mem-write-mask')?.remove();
 const cfg = getMemoryConfig();
@@ -36264,9 +36383,9 @@ const HIDDEN_TEST_RE = /(?:【记忆区】[\s\S]*?【\/记忆区】|<记忆区\s
 const DIRECTIVE_ANY_RE = /[＄$]\s*【(?:重要指令：|记忆区输出指令】)/;
 const DIRECTIVE_STRIP_RE = /\n?(?:[＄$]\s*【记忆区输出指令】[\s\S]*?[＄$]\s*【记忆区输出指令结束】|[＄$]\s*【重要指令：(?:短期|长期)记忆归档】[\s\S]*?[＄$]\s*【(?:短期|长期)记忆归档指令结束】)/g;
 const MASK_SYNCED_MARKER = '[当前记忆已填入面具]';
-const MASK_SYNCED_RE = /^\[当前记忆已填入面具\]$/;
-const MASK_SYNCED_PM_RE = /(?:^|\n)【永久记忆】\n\[当前记忆已填入面具\](?:\n|$)/;
-const MASK_SYNCED_LTM_RE = /(?:^|\n)【长期记忆】\n\[当前记忆已填入面具\](?:\n|$)/;
+const MASK_SYNCED_RE = /^[\[【]?\s*(?:当前记忆已填入面具|该记忆已填入面具|记忆已填入面具|记忆已归档|当前记忆已归档)\s*[\]】]?$/;
+const MASK_SYNCED_PM_RE = /(?:^|\n)【永久记忆】\n\[?当前记忆已填入面具\]?(?:\n|$)/;
+const MASK_SYNCED_LTM_RE = /(?:^|\n)【长期记忆】\n\[?当前记忆已填入面具\]?(?:\n|$)/;
 const RAW_ATTRIBUTES = ['data-raw-message', 'data-message-content'];
 const TITLES = { cm: '当前记忆', stm: '短期记忆', ltm: '长期记忆', pm: '永久记忆' };
 const PAGE_STYLE_ID = 'cmh-mem-page-style';
@@ -36829,10 +36948,11 @@ text = next;
 }
 text = text.replace(/^(?:【?(?:短期|长期|永久)?(?:记忆)?归档(?:总结)?】?\s*[：:]\s*)/, '').trim();
 text = text.replace(/^[：:]+\s*/, '').trim();
+if (!text || MASK_SYNCED_RE.test(text) || isMemoryPlaceholderItem(text) || isDirectiveOrMetaLine(text)) return '';
 if (text.length >= 2 && text.startsWith('[') && text.endsWith(']') && !text.slice(1, -1).includes(']')) {
 text = text.slice(1, -1).trim();
 }
-if (!text || MASK_SYNCED_RE.test(text) || isDirectiveOrMetaLine(text)) return '';
+if (!text || MASK_SYNCED_RE.test(text) || isMemoryPlaceholderItem(text) || isDirectiveOrMetaLine(text)) return '';
 if (EMPTY_VALUE_RE.test(text) || ONLY_SYMBOLS_OR_INDEX_RE.test(text)) return '';
 return text;
 }
@@ -37101,24 +37221,84 @@ el.removeAttribute('data-cmh-mem-raw');
 document.querySelectorAll('[data-cmh-mem-hidden-break="1"]').forEach((el) => el.removeAttribute('data-cmh-mem-hidden-break'));
 document.querySelectorAll('[data-cmh-mem-hidden-empty="1"]').forEach((el) => el.removeAttribute('data-cmh-mem-hidden-empty'));
 }
-function upsertInlineFoldAfter(anchorEl, rawBlockText) {
-if (!anchorEl || !anchorEl.parentNode) return;
-const ex = extractMemory(rawBlockText);
-const displayBody = ex
-? ex.body.trim()
-: rawBlockText.replace(/^(?:【记忆区】|<记忆区\s*>)|(?:【\/记忆区】|<\/记忆区\s*>)$/g, '').trim();
-const nextSib = anchorEl.nextElementSibling;
-if (nextSib && nextSib.getAttribute('data-cmh-mem-fold') === '1') {
-const bodyDiv = nextSib.querySelector('.cmh-mem-inline-fold-body');
-if (bodyDiv && bodyDiv.textContent !== displayBody) bodyDiv.textContent = displayBody;
+function isUnsafeFoldContainer(el, row) {
+if (!el || el.nodeType !== 1 || el === row) return false;
+const tag = el.tagName;
+if (/^(P|SPAN|A|STRONG|EM|B|I|U|S|CODE|SMALL|LABEL|FONT|MARK|UL|OL|LI|TABLE|THEAD|TBODY|TR|TD|TH|BLOCKQUOTE|PRE|DETAILS|SUMMARY|H[1-6])$/.test(tag)) {
+return true;
+}
+const st = String(el.getAttribute('style') || '');
+if (st && /(?:border|background|box-shadow|linear-gradient|radial-gradient)/i.test(st)) {
+if (!el.querySelector(CONFIG.menu) && !el.querySelector(CONFIG.edit) && !el.querySelector(CONFIG.user)) {
+return true;
+}
+}
+return false;
+}
+function findSafeFoldAnchorInRow(row) {
+if (!row) return null;
+const hiddenNodes = [...row.querySelectorAll('[data-cmh-mem-hidden="1"]')].filter((el) => {
+if (withinUI(el)) return false;
+const raw = el.getAttribute('data-cmh-mem-raw') || el.textContent || '';
+return !DIRECTIVE_ANY_RE.test(raw);
+});
+let anchor = hiddenNodes.length ? hiddenNodes[hiddenNodes.length - 1] : null;
+if (anchor) {
+while (anchor && anchor.parentElement && anchor.parentElement !== row && isUnsafeFoldContainer(anchor.parentElement, row)) {
+anchor = anchor.parentElement;
+}
+if (anchor && anchor.parentElement && anchor !== row) {
+return { parent: anchor.parentElement, refNode: anchor.nextSibling };
+}
+}
+const actionHost = row.querySelector(CONFIG.box) || row.querySelector(CONFIG.menu);
+if (actionHost && actionHost.parentElement) {
+let topAction = actionHost;
+while (topAction.parentElement && topAction.parentElement !== row) {
+topAction = topAction.parentElement;
+}
+if (topAction.parentElement === row) {
+return { parent: row, refNode: topAction };
+}
+}
+return { parent: row, refNode: null };
+}
+function syncSingleFoldInRow(row, foldMode, extractedBlock = null) {
+if (!row || withinUI(row)) return;
+const existingFolds = [...row.querySelectorAll('[data-cmh-mem-fold="1"]')];
+if (!foldMode || isUserRow(row)) {
+existingFolds.forEach((el) => el.remove());
 return;
 }
-const det = document.createElement('details');
-det.className = 'cmh-mem-inline-fold';
-det.setAttribute('data-cmh-mem-fold', '1');
-det.innerHTML = `<summary>记忆区 · 点击展开</summary><div class="cmh-mem-inline-fold-body"></div>`;
-det.querySelector('.cmh-mem-inline-fold-body').textContent = displayBody;
-anchorEl.parentNode.insertBefore(det, anchorEl.nextSibling);
+const ex = extractedBlock || getBlock(row, true);
+if (!ex || !ex.body || !ex.body.trim()) {
+existingFolds.forEach((el) => el.remove());
+return;
+}
+const displayBody = ex.body.trim();
+const target = findSafeFoldAnchorInRow(row);
+if (!target || !target.parent) {
+existingFolds.forEach((el) => el.remove());
+return;
+}
+let keeper = existingFolds.find((el) => el.parentNode === target.parent && (el === target.refNode || el.previousSibling === (target.refNode ? target.refNode.previousSibling : target.parent.lastChild))) || existingFolds[0] || null;
+for (const f of existingFolds) {
+if (f !== keeper) f.remove();
+}
+if (!keeper) {
+keeper = document.createElement('details');
+keeper.className = 'cmh-mem-inline-fold';
+keeper.setAttribute('data-cmh-mem-fold', '1');
+keeper.innerHTML = `<summary>记忆区 · 点击展开</summary><div class="cmh-mem-inline-fold-body"></div>`;
+}
+const bodyDiv = keeper.querySelector('.cmh-mem-inline-fold-body');
+if (bodyDiv && bodyDiv.textContent !== displayBody) bodyDiv.textContent = displayBody;
+const alreadyInPlace = keeper.parentNode === target.parent && keeper.nextSibling === target.refNode;
+if (!alreadyInPlace && keeper !== target.refNode) {
+try {
+target.parent.insertBefore(keeper, target.refNode);
+} catch (_) {}
+}
 }
 function collapseTrailingBreaksBefore(node) {
 let cur = node ? node.previousSibling : null;
@@ -37135,7 +37315,7 @@ continue;
 break;
 }
 }
-function wrapMatchesInTextNode(node, regex, foldMode) {
+function wrapMatchesInTextNode(node, regex) {
 const val = String(node.nodeValue || '');
 regex.lastIndex = 0;
 let match;
@@ -37149,21 +37329,11 @@ if (match.index > lastIdx) {
 frag.appendChild(document.createTextNode(val.slice(lastIdx, match.index)));
 }
 const matchedText = match[0];
-const isDirective = DIRECTIVE_ANY_RE.test(matchedText);
 const span = document.createElement('span');
 markMemElHidden(span, matchedText);
 span.setAttribute('data-cmh-mem-wrapped', '1');
 span.textContent = matchedText;
 frag.appendChild(span);
-if (foldMode && !isDirective) {
-const det = document.createElement('details');
-det.className = 'cmh-mem-inline-fold';
-det.setAttribute('data-cmh-mem-fold', '1');
-const ex = extractMemory(matchedText);
-det.innerHTML = `<summary>记忆区 · 点击展开</summary><div class="cmh-mem-inline-fold-body"></div>`;
-det.querySelector('.cmh-mem-inline-fold-body').textContent = ex ? ex.body.trim() : matchedText.trim();
-frag.appendChild(det);
-}
 lastIdx = match.index + matchedText.length;
 }
 if (changed) {
@@ -37333,41 +37503,22 @@ cur = nxt;
 }
 const rawText = visibleText(span).trim();
 span.setAttribute('data-cmh-mem-raw', rawText);
-if (foldMode && !isDir) {
-upsertInlineFoldAfter(span, rawText);
-} else {
-collapseTrailingBreaksBefore(span);
-}
+if (!foldMode || isDir) collapseTrailingBreaksBefore(span);
 return true;
 }
-function applyHideOrFoldInRow(row) {
+function applyHideOrFoldInRow(row, extractedBlock = null) {
 if (!row || withinUI(row)) return;
 if (row.querySelector && row.querySelector(CONFIG.editor)) return;
 const cfg = getMemoryConfig();
 const foldMode = cfg.displayMode === 'fold' && !isUserRow(row);
 row.querySelectorAll('[data-cmh-mem-wrapped="1"]').forEach((sp) => {
-const rawText = sp.getAttribute('data-cmh-mem-raw') || sp.textContent || '';
-const isDir = DIRECTIVE_ANY_RE.test(rawText);
 markMemElHidden(sp);
-if (foldMode && !isDir) {
-upsertInlineFoldAfter(sp, rawText);
-} else {
-const sib = sp.nextElementSibling;
-if (sib && sib.getAttribute('data-cmh-mem-fold') === '1') sib.remove();
-}
 });
 row.querySelectorAll('记忆区').forEach((el) => {
 if (withinUI(el)) return;
 const rawText = '【记忆区】\n' + visibleText(el).replace(/^<记忆区>\s*|\s*<\/记忆区>$/g, '').trim() + '\n【/记忆区】';
-el.setAttribute('data-cmh-mem-hidden', '1');
-el.setAttribute('data-cmh-mem-raw', rawText);
-if (foldMode) {
-upsertInlineFoldAfter(el, rawText);
-} else {
-const sib = el.nextElementSibling;
-if (sib && sib.getAttribute('data-cmh-mem-fold') === '1') sib.remove();
-collapseTrailingBreaksBefore(el);
-}
+markMemElHidden(el, rawText);
+if (!foldMode) collapseTrailingBreaksBefore(el);
 });
 const containers = [...row.querySelectorAll('div, section, article')].reverse();
 for (const box of containers) {
@@ -37429,27 +37580,18 @@ const m = v.match(END_TAG_ANY_RE);
 if (m) {
 const cut = m.index + m[0].length;
 const sp = document.createElement('span');
-sp.setAttribute('data-cmh-mem-hidden', '1');
+markMemElHidden(sp, combined);
 sp.setAttribute('data-cmh-mem-wrapped', '1');
-sp.setAttribute('data-cmh-mem-raw', combined);
 sp.textContent = v.slice(0, cut);
 const frag = document.createDocumentFragment();
 frag.appendChild(sp);
 if (cut < v.length) frag.appendChild(document.createTextNode(v.slice(cut)));
 tNode.parentNode.replaceChild(frag, tNode);
-if (foldMode && !isDir) upsertInlineFoldAfter(sp, combined);
 break;
 }
 }
-} else {
-const lastEl = midSlice.length ? midSlice[midSlice.length - 1] : firstEl;
-if (foldMode && !isDir) {
-upsertInlineFoldAfter(lastEl, combined);
-} else {
-const sib = lastEl.nextElementSibling;
-if (sib && sib.getAttribute('data-cmh-mem-fold') === '1') sib.remove();
-if (!startHasPrefixStory) collapseTrailingBreaksBefore(firstEl);
-}
+} else if (!foldMode && !startHasPrefixStory) {
+collapseTrailingBreaksBefore(firstEl);
 }
 startIdx = -1;
 startHasPrefixStory = false;
@@ -37475,18 +37617,10 @@ if (/【\s*(?:当前|短期|长期|永久)记忆\s*】/.test(combined)) {
 if (startHasPrefixStory) {
 wrapFromStartTagToEndOfLeaf(firstEl);
 } else {
-firstEl.setAttribute('data-cmh-mem-hidden', '1');
-firstEl.setAttribute('data-cmh-mem-raw', combined);
+markMemElHidden(firstEl, combined);
 }
-restSlice.forEach((x) => x.setAttribute('data-cmh-mem-hidden', '1'));
-const lastEl = restSlice[restSlice.length - 1];
-if (foldMode) {
-upsertInlineFoldAfter(lastEl, combined);
-} else {
-const sib = lastEl.nextElementSibling;
-if (sib && sib.getAttribute('data-cmh-mem-fold') === '1') sib.remove();
-if (!startHasPrefixStory) collapseTrailingBreaksBefore(firstEl);
-}
+restSlice.forEach((x) => markMemElHidden(x));
+if (!foldMode && !startHasPrefixStory) collapseTrailingBreaksBefore(firstEl);
 }
 }
 }
@@ -37495,15 +37629,8 @@ row.querySelectorAll('p, div, pre, blockquote, span').forEach((el) => {
 if (!isSafeLeafBlock(el, row)) return;
 const elTxt = visibleText(el).trim();
 if (!elTxt || !WHOLE_HIDDEN_BLOCK_RE.test(elTxt)) return;
-const isDir = DIRECTIVE_ANY_RE.test(elTxt);
 markMemElHidden(el, elTxt);
-if (foldMode && !isDir) {
-upsertInlineFoldAfter(el, elTxt);
-} else {
-const sib = el.nextElementSibling;
-if (sib && sib.getAttribute('data-cmh-mem-fold') === '1') sib.remove();
-collapseTrailingBreaksBefore(el);
-}
+if (!foldMode) collapseTrailingBreaksBefore(el);
 });
 row.querySelectorAll('p, div, pre, blockquote').forEach((el) => {
 if (!isSafeLeafBlock(el, row)) return;
@@ -37516,13 +37643,7 @@ if (hasFollowingMemorySibling(el, row)) return;
 const elTxt = visibleText(el).trim();
 if (!elTxt || !WHOLE_UNCLOSED_MEM_RE.test(elTxt) || /ᗜ×ᗜ\s*$/.test(elTxt)) return;
 markMemElHidden(el, elTxt);
-if (foldMode) {
-upsertInlineFoldAfter(el, elTxt);
-} else {
-const sib = el.nextElementSibling;
-if (sib && sib.getAttribute('data-cmh-mem-fold') === '1') sib.remove();
-collapseTrailingBreaksBefore(el);
-}
+if (!foldMode) collapseTrailingBreaksBefore(el);
 });
 const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null);
 const textNodes = [];
@@ -37533,18 +37654,20 @@ if (tn.parentElement.closest('[data-cmh-mem-hidden="1"], [data-cmh-mem-fold="1"]
 if (HIDDEN_TEST_RE.test(tn.nodeValue || '')) textNodes.push(tn);
 }
 for (const node of textNodes) {
-if (!wrapMatchesInTextNode(node, HIDDEN_BLOCK_RE, foldMode)) {
+if (!wrapMatchesInTextNode(node, HIDDEN_BLOCK_RE)) {
 const hostP = node.parentElement && node.parentElement.closest('p, div, pre, blockquote');
 if (!hostP || !hasFollowingMemorySibling(hostP, row)) {
-wrapMatchesInTextNode(node, HIDDEN_UNCLOSED_RE, foldMode);
+wrapMatchesInTextNode(node, HIDDEN_UNCLOSED_RE);
 }
 }
 }
+syncSingleFoldInRow(row, foldMode, extractedBlock);
 }
 function rowCheapSig(row, displayMode) {
 const tc = row.textContent || '';
-const hasMark = row.querySelector('[data-cmh-mem-hidden="1"], [data-cmh-mem-fold="1"]') ? 1 : 0;
-return `${tc.length}:${row.childElementCount}:${displayMode}:${hasMark}:${tc.slice(-24)}`;
+const hasHidden = row.querySelector('[data-cmh-mem-hidden="1"]') ? 1 : 0;
+const foldCnt = row.querySelectorAll('[data-cmh-mem-fold="1"]').length;
+return `${tc.length}:${row.childElementCount}:${displayMode}:${hasHidden}:${foldCnt}:${tc.slice(-24)}`;
 }
 function collectDOMRecords(chat, precomputedRows = null) {
 const rows = precomputedRows || getMessageRows(chat);
@@ -37574,16 +37697,18 @@ const sig = rowCheapSig(row, displayMode);
 const cached = rowScanCache.get(row);
 const rowTxt = row.textContent || '';
 const hasMemTokens = /【记忆区】|<记忆区|【记忆池】|【\/记忆区】|<\/记忆区|[＄$]\s*【(?:重要指令：|记忆区输出指令】)/.test(rowTxt);
-const missingFormatMark = hasMemTokens && !row.querySelector('[data-cmh-mem-hidden="1"], [data-cmh-mem-fold="1"]');
+const foldCntNow = row.querySelectorAll('[data-cmh-mem-fold="1"]').length;
+const badFoldState = (displayMode === 'fold' && cached?.block && foldCntNow !== 1) || (displayMode !== 'fold' && foldCntNow > 0);
+const missingFormatMark = (hasMemTokens && !row.querySelector('[data-cmh-mem-hidden="1"]')) || badFoldState;
 let block = null;
 if (cached && cached.sig === sig && !missingFormatMark && !(isLastRow && isChatStreaming)) {
 block = cached.block;
 } else {
 const allowUnclosed = !(isLastRow && isChatStreaming);
 block = getBlock(row, allowUnclosed);
-if (block || hasMemTokens) {
+if (block || hasMemTokens || foldCntNow > 0) {
 if (allowUnclosed || /【\/记忆区】|<\/记忆区\s*>|【\/记忆池】/.test(rowTxt)) {
-applyHideOrFoldInRow(row);
+applyHideOrFoldInRow(row, block);
 }
 }
 rowScanCache.set(row, { sig: rowCheapSig(row, displayMode), block });
@@ -38374,6 +38499,7 @@ const pendingArchive = !toolMode && (counts.stm >= STM_LIMIT || (pmOn && counts.
 if (fabEl) {
 fabEl.classList.toggle('has-pending', pendingArchive);
 fabEl.classList.toggle('is-busy', busy || blockSyncBusy);
+fabEl.classList.toggle('is-streaming', isChatStreaming);
 fabEl.title = toolMode
 ? '归档工具（不注入记忆指令）点击展开，按住可拖动'
 : (pmOn
@@ -38634,12 +38760,12 @@ if (!t || !WHOLE_HIDDEN_BLOCK_RE.test(t)) return;
 const inUser = Boolean(el.closest(CONFIG.user));
 const isDir = DIRECTIVE_ANY_RE.test(t);
 markMemElHidden(el, t);
-if (foldModeSweep && !inUser && !isDir) {
-upsertInlineFoldAfter(el, t);
-} else {
-const sib = el.nextElementSibling;
-if (sib && sib.getAttribute('data-cmh-mem-fold') === '1') sib.remove();
+if (!foldModeSweep || inUser || isDir) {
 collapseTrailingBreaksBefore(el);
+}
+const ownerRow = rowsNow.find((r) => r && r.contains(el));
+if (ownerRow) {
+syncSingleFoldInRow(ownerRow, foldModeSweep && !inUser && !isDir);
 }
 });
 }
@@ -39091,10 +39217,14 @@ if (String(ta.value || '').trim()) lastChatActivityAt = Date.now();
 injectArchiveIntoUserInput(ta);
 }
 };
+function syncFabStreamingState() {
+if (fabEl) fabEl.classList.toggle('is-streaming', Boolean(isChatStreaming));
+}
 function onChatStarted(_url = '', injected = false, meta = null) {
 if (!active) return;
 lastChatActivityAt = Date.now();
 isChatStreaming = true;
+syncFabStreamingState();
 lastRoundHadInjectedDirective = Boolean(injected || meta?.ephemeralInjected || meta?.archiveInjected);
 clearTimeout(userCleanRetryTimer);
 userCleanRetryTimer = 0;
@@ -39105,6 +39235,7 @@ renderUI();
 clearTimeout(streamSafetyTimer);
 streamSafetyTimer = setTimeout(() => {
 isChatStreaming = false;
+syncFabStreamingState();
 scheduleScan(260);
 }, 90000);
 }
@@ -39114,6 +39245,7 @@ lastChatActivityAt = Date.now();
 clearTimeout(streamSafetyTimer);
 streamSafetyTimer = 0;
 isChatStreaming = false;
+syncFabStreamingState();
 const settledSid = realSessionId(meta?.sessionId);
 if (activeChat && (!activeChat.isConnected || (!activeChat.querySelector(CONFIG.user) && !activeChat.querySelector(CONFIG.menu)))) {
 activeChat = null;
@@ -39177,8 +39309,17 @@ fabEl.innerHTML = `
 <stop offset="0%" stop-color="#FFFFFF"/>
 <stop offset="100%" stop-color="#CFE0F5"/>
 </linearGradient>
+<linearGradient id="cmhStreamArc" x1="0%" y1="0%" x2="100%" y2="100%">
+<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+<stop offset="55%" stop-color="#A8CEF8" stop-opacity="0.78"/>
+<stop offset="100%" stop-color="#A8CEF8" stop-opacity="0"/>
+</linearGradient>
 </defs>
 <circle cx="20" cy="20" r="18" fill="url(#cmhMemGlow)"/>
+<g class="cmh-mem-stream-ring">
+<circle cx="20" cy="20" r="15.8" fill="none" stroke="url(#cmhStreamArc)" stroke-width="1.55" stroke-dasharray="32 68" stroke-linecap="round"/>
+<circle cx="20" cy="4.2" r="1.35" fill="#FFFFFF"/>
+</g>
 <g class="cmh-mem-orbit">
 <circle cx="20" cy="20" r="14.2" fill="none" stroke="rgba(214,230,250,0.46)" stroke-width="0.8" stroke-dasharray="1.4 3.1" stroke-linecap="round"/>
 <circle cx="20" cy="5.8" r="0.9" fill="#FFFFFF" opacity="0.88"/>
