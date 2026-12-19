@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.9.1
+// @version      2.9.2
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、私人云加密同步、口粮统计与重说反查、当前页按作者一键收藏、收藏未聊复查与静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -24,9 +24,9 @@
 // @noframes
 // ==/UserScript==
 // 作者：Choyi | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV291';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV292';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.9.1';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+:'2.9.2';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
 resize:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
 close:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',scan:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',radar:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>',refresh:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',eye:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',eyeOff:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
 user:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
@@ -44,9 +44,12 @@ lock:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="4" y="11" width="16" hei
 broom:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M19.5 4.5l-7 7"/><path d="M10 10l4 4"/><path d="M10 10c-2.6 1.5-4.7 4.3-5.8 7.8l4.2 1.2 1.2-2.2 1.4 2.8 4 .4c1-2.8.5-5.6-1-7.8"/></svg>',
 modelPulse:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/></svg>',starOutline:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',starFilled:'<svg class="cmh-svg" viewBox="0 0 24 24" style="fill:#F2B041;stroke:#E59A24;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
 };const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[
-{version:'2.9.1',date:'2026-12-19',added:[
-'小月亮「快捷工具」新增状态栏代码修复，支持自动修复与一键复制排查','记忆区悬浮时长支持填 0 关闭弹窗，私人云同步新增模型关注与常驻设置',],fixed:[
-'修复记忆区显示不全、尾部标识偶发丢失及折叠栏间距偏移','修复记忆区满条自动总结归档与顶栏排版对齐',],
+{version:'2.9.2',date:'2026-12-19',added:[
+'模型监控与快捷选模自动适配未来新模型代号与新预设，同家族内自动按官方顺序排列',],fixed:[
+'修复高级双子座 4.0 helium 等新模型简称显示与排序位置异常',],
+},{version:'2.9.1',date:'2026-12-19',added:[
+'快捷工具新增状态栏代码修复，记忆区悬浮时长支持填 0，云同步补齐模型设置',],fixed:[
+'修复记忆区显示不全、尾标丢失、折叠栏间距及自动归档问题',],
 },{version:'2.9.0',date:'2026-12-18',added:[
 '新增「模型监控」、星云状态微光与小月亮快捷选模',],fixed:[
 '优化模型分组卡片排版',],
@@ -56,9 +59,6 @@ modelPulse:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="22 12 18 
 },{version:'2.8.8',date:'2026-12-17',added:[
 '小月亮流光动效与翻页小工具淡化',],fixed:[
 '修复折叠栏错位及按钮发白',],
-},{version:'2.8.7',date:'2026-12-16',added:[
-'更名「Mufy小助手ᗜ×ᗜ」，面具一键已读',],fixed:[
-'修复应用面具误报未登录',],
 },];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
@@ -1446,12 +1446,12 @@ function extractConcisePresetLabel(modelName,tplName){const m=String(modelName||
 }
 return t;
 }
-function flattenOfficialModelTree(treeData){const arr=Array.isArray(treeData)?treeData:(Array.isArray(treeData?.data)?treeData.data:[]);const out=[];const seen=new Set();for(const node of arr){if(!node||typeof node!=='object')continue;const mid=Number(node.modelId??node.id);if(!Number.isFinite(mid)||mid<=0)continue;const modelName=String(node.displayName||node.modelName||node.name||`模型 ${mid}`).trim();const templates=Array.isArray(node.templates)&&node.templates.length?node.templates:null;if(templates){for(const tpl of templates){if(!tpl||typeof tpl!=='object')continue;const tid=Number(tpl.modelTemplateId??tpl.id??0);const key=`${mid}:${tid}`;if(seen.has(key))continue;seen.add(key);const tplName=String(tpl.displayName||tpl.name||'').trim();const hasPerPrice=tpl.freeGemPerPrice!=null||tpl.paidGemPerPrice!=null;const hasTokPrice=tpl.freeGemPromptPrice!=null||tpl.promptPrice!=null;const isDirect=(!hasPerPrice&&hasTokPrice)||/直连/.test(`${modelName} ${tplName}`);let label=modelName;if(tplName){const mNorm=modelName.replace(/\s+/g,'').toLowerCase();const tNorm=tplName.replace(/\s+/g,'').toLowerCase();if(tNorm===mNorm||tNorm.includes(mNorm))label=tplName;else if(mNorm.includes(tNorm))label=modelName;else label=`${modelName} · ${tplName}`;
+function flattenOfficialModelTree(treeData){const arr=Array.isArray(treeData)?treeData:(Array.isArray(treeData?.data)?treeData.data:[]);const out=[];const seen=new Set();for(let nodeIdx=0;nodeIdx<arr.length;nodeIdx++){const node=arr[nodeIdx];if(!node||typeof node!=='object')continue;const mid=Number(node.modelId??node.id);if(!Number.isFinite(mid)||mid<=0)continue;const modelName=String(node.displayName||node.modelName||node.name||`模型 ${mid}`).trim();const officialRank=Number.isFinite(Number(node.rank))?Number(node.rank):0;const isOfficial=node.isOfficial!==false;const templates=Array.isArray(node.templates)&&node.templates.length?node.templates:null;if(templates){for(const tpl of templates){if(!tpl||typeof tpl!=='object')continue;const tid=Number(tpl.modelTemplateId??tpl.id??0);const key=`${mid}:${tid}`;if(seen.has(key))continue;seen.add(key);const tplName=String(tpl.displayName||tpl.name||'').trim();const hasPerPrice=tpl.freeGemPerPrice!=null||tpl.paidGemPerPrice!=null;const hasTokPrice=tpl.freeGemPromptPrice!=null||tpl.promptPrice!=null;const isDirect=(!hasPerPrice&&hasTokPrice)||/直连/.test(`${modelName} ${tplName}`);let label=modelName;if(tplName){const mNorm=modelName.replace(/\s+/g,'').toLowerCase();const tNorm=tplName.replace(/\s+/g,'').toLowerCase();if(tNorm===mNorm||tNorm.includes(mNorm))label=tplName;else if(mNorm.includes(tNorm))label=modelName;else label=`${modelName} · ${tplName}`;
 }
-out.push({key,modelId:mid,modelTemplateId:Number.isFinite(tid)?tid:0,modelName,templateName:tplName,presetName:extractConcisePresetLabel(modelName,tplName),name:label,stabilityStatus:String(tpl.stabilityStatus||node.stabilityStatus||'').trim(),priceText:formatModelTemplatePrice(tpl),isDirect,isThinking:Boolean(tpl.isThinking),needVip:Boolean(tpl.needVip),
+out.push({key,modelId:mid,modelTemplateId:Number.isFinite(tid)?tid:0,modelName,templateName:tplName,presetName:extractConcisePresetLabel(modelName,tplName),name:label,stabilityStatus:String(tpl.stabilityStatus||node.stabilityStatus||'').trim(),priceText:formatModelTemplatePrice(tpl),isDirect,rank:officialRank,officialIdx:nodeIdx,isOfficial,isThinking:Boolean(tpl.isThinking),needVip:Boolean(tpl.needVip),
 });
 }
-}else{const tid=Number(node.defaultModelTemplateID||0);const key=`${mid}:${tid}`;if(seen.has(key))continue;seen.add(key);const isDirect=/直连/.test(modelName);out.push({key,modelId:mid,modelTemplateId:Number.isFinite(tid)?tid:0,modelName,templateName:'',presetName:'默认预设',name:modelName,stabilityStatus:String(node.stabilityStatus||'').trim(),priceText:'',isDirect,isThinking:false,needVip:false,
+}else{const tid=Number(node.defaultModelTemplateID||0);const key=`${mid}:${tid}`;if(seen.has(key))continue;seen.add(key);const isDirect=/直连/.test(modelName);out.push({key,modelId:mid,modelTemplateId:Number.isFinite(tid)?tid:0,modelName,templateName:'',presetName:'默认预设',name:modelName,stabilityStatus:String(node.stabilityStatus||'').trim(),priceText:'',isDirect,rank:officialRank,officialIdx:nodeIdx,isOfficial,isThinking:false,needVip:false,
 });
 }
 }
@@ -1543,7 +1543,7 @@ if(/(?:二哈|erha)/i.test(low)&&/3\.8(?:\b|[^\d])/.test(low)){const isFast=/快
 }
 if(/(?:双子座|gemini).*3\.1/i.test(low)){return[2,isAdv,0,grp.origIdx];
 }
-if(/(?:双子座|gemini)\s*4(?:\.0)?(?:\b|[^\d])/i.test(low)){let vRank=4;if(/argon/i.test(low))vRank=0;else if(/carbon/i.test(low))vRank=1;else if(/neon/i.test(low))vRank=2;else if(/hydrogen/i.test(low))vRank=3;return[3,vRank,isAdv,grp.origIdx];
+if(/(?:双子座|gemini)\s*[4-9](?:\.\d+)?(?:\b|[^\d])/i.test(low)){const offRank=Number(grp.items?.[0]?.rank||0);const offIdx=Number.isFinite(Number(grp.items?.[0]?.officialIdx))?Number(grp.items[0].officialIdx):grp.origIdx;return[3,-offRank,offIdx,isAdv,grp.origIdx];
 }
 if(/二哈|erha/i.test(low)){const isFast=/快速/.test(s)?0:1;return[4,-parseModelVersionRank(low),isFast,grp.origIdx];
 }
@@ -19742,7 +19742,7 @@ function mmGetStatusKind(stStr){const s=String(stStr||'').trim();if(/中断|离�
 }
 function mmGetStatusLabel(stStr){const s=String(stStr||'').trim();return s||'流畅';
 }
-function getModelBaseShort(modelName,isDirect){const s=String(modelName||'').trim();if(!s)return'未识别';const low=s.toLowerCase();const m4=low.match(/(?:双子座|二哈|gemini)\s*4(?:\.0)?\s*(argon|carbon|neon|hydrogen)/);if(m4){const el=m4[1].charAt(0).toUpperCase()+m4[1].slice(1);return isDirect?`4${el}·直连`:`4${el}`;
+function getModelBaseShort(modelName,isDirect){const s=String(modelName||'').trim();if(!s)return'未识别';const low=s.toLowerCase();const mCode=low.match(/(?:双子座|二哈|gemini)\s*(\d+(?:\.\d+)?)\s*([a-z][a-z0-9-]{1,18})(?=\s|$|[^a-z0-9-])/);if(mCode&&!/^(?:pro|flash|lite|mini|ultra|max|fast|thinking|think|direct|preview|exp|beta|latest|sol|v\d+)$/i.test(mCode[2])){const verDisp=mCode[1].replace(/\.0$/,'');const codeDisp=mCode[2].charAt(0).toUpperCase()+mCode[2].slice(1);return isDirect?`${verDisp}${codeDisp}·直连`:`${verDisp}${codeDisp}`;
 }
 if(/(?:双子座|二哈|gemini).*3\.1/.test(low)){return isDirect?'高双3.1·直连':'高双3.1';
 }
@@ -19756,25 +19756,31 @@ const mGpt=low.match(/gpt[-\s]?(\d+(?:\.\d+)?)/);if(mGpt)return`GPT${mGpt[1]}`;c
 }
 const mGlm=low.match(/glm[-\s]?(\d+(?:\.\d+)?)/);if(mGlm)return`GLM${mGlm[1]}`;const mMm=low.match(/mumu[-\s]?(\d+(?:\.\d+)?)/);if(mMm)return`MUMU${mMm[1]}`;return s.length>12?s.slice(0,11)+'…':s;
 }
-function getModelPresetShort(tplName){const t=String(tplName||'').trim();if(!t)return'';if(t.includes('慢热'))return'慢热';if(t.includes('群像'))return'群像';if(t.includes('均衡'))return'均衡';if(t.includes('重力'))return'重力';if(t.includes('增温'))return'增温';if(t.includes('温柔'))return'温柔';if(t.includes('直连优先')||t.includes('优先体验')||t.includes('优先'))return'优先';if(t.includes('思考'))return'思考';if(t.includes('剧情'))return'剧情';if(/\bsol\b/i.test(t))return'Sol';if(/mumu.*高级/i.test(t))return'高级';return'';
+function getModelPresetShort(tplName,modelName=''){const t=String(tplName||'').trim();if(!t)return'';if(t.includes('慢热'))return'慢热';if(t.includes('群像'))return'群像';if(t.includes('均衡'))return'均衡';if(t.includes('重力'))return'重力';if(t.includes('增温'))return'增温';if(t.includes('温柔'))return'温柔';if(t.includes('直连优先')||t.includes('优先体验')||t.includes('优先'))return'优先';if(t.includes('思考'))return'思考';if(t.includes('剧情'))return'剧情';if(/\bsol\b/i.test(t))return'Sol';if(/mumu.*高级/i.test(t))return'高级';const m=String(modelName||'').trim();if(m){const concise=extractConcisePresetLabel(m,t)
+.replace(/^(?:直连|按次|官方|非官方|默认)[\s·•\-—:：]*/g,'')
+.replace(/[\s（(]*默认[\s）)]*$/g,'')
+.trim();if(concise&&concise!=='默认预设'&&concise.toLowerCase()!==m.toLowerCase()){return concise.length>6?concise.slice(0,6):concise;
+}
+}
+return'';
 }
 function formatModelItemShort(itemOrName){if(typeof itemOrName==='string'){const raw=itemOrName.trim();if(!raw)return'未识别';const isD=/直连/.test(raw);const base=getModelBaseShort(raw,isD);const p=getModelPresetShort(raw);if(!p)return base;if(p==='优先'&&base.endsWith('·直连'))return`${base.slice(0,-3)}·优先`;return`${base}·${p}`;
 }
-if(!itemOrName||typeof itemOrName!=='object')return'未识别';const isDirect=Boolean(itemOrName.isDirect||/直连/.test(`${itemOrName.modelName||''} ${itemOrName.name||''}`));const base=getModelBaseShort(itemOrName.modelName||itemOrName.name||'',isDirect);const p=getModelPresetShort(itemOrName.templateName||itemOrName.presetName||itemOrName.name||'');if(!p)return base;if(p==='优先'&&base.endsWith('·直连'))return`${base.slice(0,-3)}·优先`;return`${base}·${p}`;
+if(!itemOrName||typeof itemOrName!=='object')return'未识别';const isDirect=Boolean(itemOrName.isDirect||/直连/.test(`${itemOrName.modelName||''} ${itemOrName.name||''}`));const base=getModelBaseShort(itemOrName.modelName||itemOrName.name||'',isDirect);const p=getModelPresetShort(itemOrName.templateName||itemOrName.presetName||itemOrName.name||'',itemOrName.modelName||'');if(!p)return base;if(p==='优先'&&base.endsWith('·直连'))return`${base.slice(0,-3)}·优先`;return`${base}·${p}`;
 }
-function getMmModelFamilyAndTuple(modelName,isDirect,origIdx=0){const low=String(modelName||'').toLowerCase();const dRank=isDirect?1:0;const verMatch=low.match(/(\d+)(?:\.(\d+))?/);const verNum=verMatch?(Number(verMatch[1])*100+Number(verMatch[2]||0)):0;if(/双子座|二哈|gemini/.test(low)){if(/flash|快速/.test(low)){const fRank=/3\.8/.test(low)?0:(/3\.7/.test(low)?1:(/3\.6/.test(low)?2:(/3\.0/.test(low)?3:4)));return{famKey:'gemini-flash',famLabel:'快速二哈',famOrder:1,tuple:[1,fRank,-verNum,dRank,origIdx]};
+function getMmModelFamilyAndTuple(modelName,isDirect,origIdx=0,officialRank=0,officialIdx=9999){const low=String(modelName||'').toLowerCase();const dRank=isDirect?1:0;const oRank=Number.isFinite(Number(officialRank))?Number(officialRank):0;const oIdx=Number.isFinite(Number(officialIdx))?Number(officialIdx):origIdx;if(/双子座|二哈|gemini/.test(low)){if(/flash|快速/.test(low)){return{famKey:'gemini-flash',famLabel:'快速二哈',famOrder:1,dRank,officialRank:oRank,officialIdx:oIdx,tuple:[1,-oRank,oIdx,dRank,origIdx]};
 }
-let pRank=6;if(/4(?:\.0)?\s*argon/.test(low))pRank=0;else if(/4(?:\.0)?\s*carbon/.test(low))pRank=1;else if(/4(?:\.0)?\s*neon/.test(low))pRank=2;else if(/4(?:\.0)?\s*hydrogen/.test(low))pRank=3;else if(/3\.1/.test(low))pRank=4;else if(/2\.5/.test(low))pRank=5;return{famKey:'gemini-pro',famLabel:'高级双子座',famOrder:0,tuple:[0,pRank,-verNum,dRank,origIdx]};
+return{famKey:'gemini-pro',famLabel:'高级双子座',famOrder:0,dRank,officialRank:oRank,officialIdx:oIdx,tuple:[0,-oRank,oIdx,dRank,origIdx]};
 }
-if(/小克|claude/.test(low)){const subRank=/超级/.test(low)?0:(/高级/.test(low)?1:2);return{famKey:'claude',famLabel:'超级小克 / 高级小克',famOrder:2,tuple:[2,subRank,-verNum,dRank,origIdx]};
+if(/小克|claude/.test(low)){return{famKey:'claude',famLabel:'超级小克 / 高级小克',famOrder:2,dRank,officialRank:oRank,officialIdx:oIdx,tuple:[2,-oRank,oIdx,dRank,origIdx]};
 }
-let otherSub=9;if(/gpt/.test(low))otherSub=0;else if(/qwen/.test(low))otherSub=1;else if(/deepseek/.test(low))otherSub=2;else if(/豆包|大豆背包/.test(low))otherSub=/pro/.test(low)?3:4;else if(/glm/.test(low))otherSub=5;else if(/mumu/.test(low))otherSub=/1\.5/.test(low)?6:7;return{famKey:'others',famLabel:'其他模型',famOrder:3,tuple:[3,otherSub,-verNum,dRank,origIdx]};
+return{famKey:'others',famLabel:'其他模型',famOrder:3,dRank,officialRank:oRank,officialIdx:oIdx,tuple:[3,-oRank,oIdx,dRank,origIdx]};
 }
 function compareTuples(ta,tb){const len=Math.max(ta.length,tb.length);for(let i=0;i<len;i++){const a=ta[i]??0,b=tb[i]??0;if(a!==b)return a-b;
 }
 return 0;
 }
-function getPresetFixedRank(item){const p=getModelPresetShort(item?.templateName||item?.name||'');if(!p)return 0;const order=['慢热','群像','均衡','重力','增温','温柔','优先','思考','剧情','高级','Sol'];const idx=order.indexOf(p);return idx>=0?idx+1:50;
+function getPresetFixedRank(item){const p=getModelPresetShort(item?.templateName||item?.name||'',item?.modelName||'');if(!p)return 0;const order=['慢热','群像','均衡','重力','增温','温柔','优先','思考','剧情','高级','Sol'];const idx=order.indexOf(p);return idx>=0?idx+1:50;
 }
 function isModelGroupWatched(modelId){const gid=String(modelId||'').trim();return Boolean(gid&&(modelMonitorCfg.watchedGroups||[]).includes(gid));
 }
@@ -19782,12 +19788,18 @@ function isPresetDirectlyWatched(presetKey){const k=String(presetKey||'').trim()
 }
 function isPresetEffectivelyWatched(item){if(!item)return false;return isModelGroupWatched(item.modelId)||isPresetDirectlyWatched(item.key);
 }
-function buildModelMonitorFamilies(items){const map=new Map();let idx=0;for(const m of items||[]){const gid=String(m.modelId||m.modelName);if(!map.has(gid)){const isD=Boolean(m.isDirect||/直连/.test(`${m.modelName||''} ${m.name||''}`));const meta=getMmModelFamilyAndTuple(m.modelName||m.name,isD,idx);map.set(gid,{gid,modelId:Number(m.modelId)||0,modelName:m.modelName||m.name,shortName:getModelBaseShort(m.modelName||m.name,isD),isDirect:isD,famKey:meta.famKey,famLabel:meta.famLabel,famOrder:meta.famOrder,sortTuple:meta.tuple,origIdx:idx++,items:[],
+function buildModelMonitorFamilies(items){const map=new Map();let idx=0;for(const m of items||[]){const gid=String(m.modelId||m.modelName);if(!map.has(gid)){const isD=Boolean(m.isDirect||/直连/.test(`${m.modelName||''} ${m.name||''}`));const oRank=Number.isFinite(Number(m.rank))?Number(m.rank):0;const oIdx=Number.isFinite(Number(m.officialIdx))?Number(m.officialIdx):idx;const meta=getMmModelFamilyAndTuple(m.modelName||m.name,isD,idx,oRank,oIdx);const shortName=getModelBaseShort(m.modelName||m.name,isD);map.set(gid,{gid,modelId:Number(m.modelId)||0,modelName:m.modelName||m.name,shortName,pairKey:`${meta.famKey}|${shortName.replace(/·直连$/,'')}`,isDirect:isD,dRank:meta.dRank,officialRank:meta.officialRank,officialIdx:meta.officialIdx,famKey:meta.famKey,famLabel:meta.famLabel,famOrder:meta.famOrder,sortTuple:meta.tuple,origIdx:idx++,items:[],
 });
 }
 map.get(gid).items.push(m);
 }
-const groups=[...map.values()];for(const g of groups){g.items.sort((a,b)=>{const ra=getPresetFixedRank(a);const rb=getPresetFixedRank(b);if(ra!==rb)return ra-rb;return Number(a.modelTemplateId||0)-Number(b.modelTemplateId||0);
+const groups=[...map.values()];const pairMetaMap=new Map();for(const g of groups){const prev=pairMetaMap.get(g.pairKey);if(!prev){pairMetaMap.set(g.pairKey,{maxRank:g.officialRank,minIdx:g.officialIdx});
+}else{if(g.officialRank>prev.maxRank)prev.maxRank=g.officialRank;if(g.officialIdx<prev.minIdx)prev.minIdx=g.officialIdx;
+}
+}
+for(const g of groups){const pm=pairMetaMap.get(g.pairKey);if(pm){g.sortTuple=[g.famOrder,-pm.maxRank,pm.minIdx,g.dRank,-g.officialRank,g.origIdx];
+}
+g.items.sort((a,b)=>{const ra=getPresetFixedRank(a);const rb=getPresetFixedRank(b);if(ra!==rb)return ra-rb;return Number(a.modelTemplateId||0)-Number(b.modelTemplateId||0);
 });const kinds=g.items.map((x)=>mmGetStatusKind(x.stabilityStatus));g.allBroken=kinds.length>0&&kinds.every((k)=>k==='broken');g.anyBroken=kinds.some((k)=>k==='broken');g.anyWarn=kinds.some((k)=>k==='warn');g.anyOk=kinds.some((k)=>k==='ok');g.summaryKind=g.allBroken?'broken':(g.anyBroken?'partial':(g.anyWarn?'warn':'ok'));g.summaryLabel=g.allBroken
 ?'中断'
 :(g.anyBroken?`${kinds.filter((k)=>k==='ok').length}/${kinds.length}畅`:(g.anyWarn?'拥堵':'流畅'));g.priceText=g.items.find((x)=>x.priceText)?.priceText||'';
@@ -20005,7 +20017,7 @@ for(const[gid,items]of byModelId.entries()){const anyChanged=items.some((m)=>{co
 }else if(abnormalItems.length===0){alerts.push({tone:'blue',title:`${grpShort} 已恢复流畅`,showSwitch:false,priority:2});
 }else if(abnormalItems.length===1){const ab=abnormalItems[0];const ak=mmGetStatusKind(ab.stabilityStatus);const aShort=formatModelItemShort(ab);const isAbInUse=Boolean(onChat&&curKey&&ab.key===curKey);alerts.push({tone:ak==='broken'?'broken':'warn',title:ak==='broken'?`${aShort} 已中断`:`${aShort} 当前拥堵`,showSwitch:isAbInUse,priority:ak==='broken'?4:3,
 });
-}else{const chips=items.map((m)=>{const k=mmGetStatusKind(m.stabilityStatus);const pLbl=getModelPresetShort(m.templateName||m.name)||'默认';const sTxt=k==='broken'?'中断':(k==='warn'?'拥堵':'流畅');return{kind:k,label:`${pLbl}·${sTxt}`};
+}else{const chips=items.map((m)=>{const k=mmGetStatusKind(m.stabilityStatus);const pLbl=getModelPresetShort(m.templateName||m.name,m.modelName)||'默认';const sTxt=k==='broken'?'中断':(k==='warn'?'拥堵':'流畅');return{kind:k,label:`${pLbl}·${sTxt}`};
 });const isAnyAbInUse=Boolean(onChat&&curKey&&abnormalItems.some((x)=>x.key===curKey));alerts.push({tone:'blue',title:`${grpShort} 多项预设异常`,chips,showSwitch:isAnyAbInUse,priority:3,
 });
 }
@@ -20020,7 +20032,7 @@ for(const m of list){mmRuntime.prevStatusMap.set(m.key,mmGetStatusKind(m.stabili
 }
 if(onChat&&curInfo&&curInfo.item&&isPresetEffectivelyWatched(curInfo.item)){const curSig=`${curKey}|${curInfo.statusKind}`;if((curInfo.statusKind==='broken'||curInfo.statusKind==='warn')&&curSig!==mmRuntime.lastAlertedCurrentKeyStatus){mmRuntime.lastAlertedCurrentKeyStatus=curSig;if(!alerts.length){const gid=String(curInfo.item.modelId||'');if(watchedGrpSet.has(gid)){const sibs=list.filter((x)=>String(x.modelId)===gid);const allB=sibs.length>0&&sibs.every((x)=>mmGetStatusKind(x.stabilityStatus)==='broken');const abn=sibs.filter((x)=>mmGetStatusKind(x.stabilityStatus)!=='ok');const grpShort=getModelBaseShort(curInfo.item.modelName||curInfo.item.name,Boolean(curInfo.item.isDirect));if(allB){alerts.push({tone:'broken',title:`${grpShort} 已中断`,showSwitch:true,priority:4});
 }else if(abn.length===1){const aShort=formatModelItemShort(abn[0]);const ak=mmGetStatusKind(abn[0].stabilityStatus);alerts.push({tone:ak==='broken'?'broken':'warn',title:ak==='broken'?`${aShort} 已中断`:`${aShort} 当前拥堵`,showSwitch:true,priority:4});
-}else if(abn.length>=2){alerts.push({tone:'blue',title:`${grpShort} 多项预设异常`,chips:sibs.map((x)=>{const k=mmGetStatusKind(x.stabilityStatus);const pLbl=getModelPresetShort(x.templateName||x.name)||'默认';return{kind:k,label:`${pLbl}·${k==='broken'?'中断':(k==='warn'?'拥堵':'流畅')}`};
+}else if(abn.length>=2){alerts.push({tone:'blue',title:`${grpShort} 多项预设异常`,chips:sibs.map((x)=>{const k=mmGetStatusKind(x.stabilityStatus);const pLbl=getModelPresetShort(x.templateName||x.name,x.modelName)||'默认';return{kind:k,label:`${pLbl}·${k==='broken'?'中断':(k==='warn'?'拥堵':'流畅')}`};
 }),showSwitch:true,priority:3,
 });
 }
@@ -20100,7 +20112,7 @@ const isOpen=searching||mmRuntime.panelExpandedGroups.has(grp.gid);const hasSel=
                 <button type="button" class="cmh-mm-star-btn" data-mp-gwatch="${grp.modelId}" data-mp-gwname="${escHtml(grp.shortName)}" title="${grpWatched?'取消整组关注':'整组关注全部预设'}">${ico(grpWatched?'starFilled':'starOutline')}</button>
               </span>
             </div>
-            ${isOpen?`<div class="cmh-mm-pgbody">${grp.items.map((m)=>{const mk=mmGetStatusKind(m.stabilityStatus);const isSel=Boolean(cur&&cur.item.key===m.key);const directW=isPresetDirectlyWatched(m.key);const effW=grpWatched||directW;const pLbl=getModelPresetShort(m.templateName||m.name)||'默认';const fullShort=formatModelItemShort(m);return`
+            ${isOpen?`<div class="cmh-mm-pgbody">${grp.items.map((m)=>{const mk=mmGetStatusKind(m.stabilityStatus);const isSel=Boolean(cur&&cur.item.key===m.key);const directW=isPresetDirectlyWatched(m.key);const effW=grpWatched||directW;const pLbl=getModelPresetShort(m.templateName||m.name,m.modelName)||'默认';const fullShort=formatModelItemShort(m);return`
                 <div class="cmh-mm-pitem ${isSel?'is-sel':''} ${mk==='broken'?'is-broken':''}" data-mp-pick="${escHtml(m.key)}" role="button" tabindex="0">
                   <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1;">
                     <span class="cmh-mm-pdot ${mk==='broken'?'broken':(mk==='warn'?'warn':'')}"></span>
@@ -20634,7 +20646,7 @@ const isOpen=searching||mmRuntime.mainExpandedGroups.has(grp.gid);const hasCur=B
             </div>
             ${isOpen?`
               <div class="cmh-mm-gbody">
-                ${grp.items.map((m)=>{const kd=mmGetStatusKind(m.stabilityStatus);const directW=isPresetDirectlyWatched(m.key);const effW=grpWatched||directW;const isCur=Boolean(curChatInfo&&curChatInfo.item.key===m.key);const pShort=getModelPresetShort(m.templateName||m.name)||'默认预设';const fullShort=formatModelItemShort(m);return`
+                ${grp.items.map((m)=>{const kd=mmGetStatusKind(m.stabilityStatus);const directW=isPresetDirectlyWatched(m.key);const effW=grpWatched||directW;const isCur=Boolean(curChatInfo&&curChatInfo.item.key===m.key);const pShort=getModelPresetShort(m.templateName||m.name,m.modelName)||'默认预设';const fullShort=formatModelItemShort(m);return`
                     <div class="cmh-mm-item ${isCur?'is-cur':''} ${kd==='broken'?'is-broken':(kd==='warn'?'is-warn':'')}">
                       <div class="cmh-mm-item-info">
                         <div class="cmh-mm-item-name">
