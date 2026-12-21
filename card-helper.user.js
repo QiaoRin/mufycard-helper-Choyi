@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.9.6
+// @version      2.9.7
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、私人云加密同步、口粮统计与重说反查、当前页按作者一键收藏、收藏未聊复查与静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -24,14 +24,13 @@
 // @noframes
 // ==/UserScript==
 // 作者：Choyi | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV296';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV297';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];
 const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.9.6';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';
+:'2.9.7';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';
 const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',resize:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',close:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',scan:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',radar:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>',refresh:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',eye:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',eyeOff:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',user:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',check:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',star:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',link:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',folder:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',trash:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',chat:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',ban:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>',spark:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',archive:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',clock:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>',download:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',edit:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',doubleUp:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>',toTop:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="5"/><polyline points="17 14 12 9 7 14"/><line x1="12" y1="9" x2="12" y2="20"/></svg>',toBottom:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="19"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="4" x2="12" y2="15"/></svg>',scrollTool:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="8 9 12 5 16 9"/><polyline points="8 15 12 19 16 15"/></svg>',stopSq:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',switchAcc:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>',plus:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',bolt:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',cloudSync:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 13 12 17 16 13"/><line x1="12" y1="9" x2="12" y2="17"/></svg>',privateCloud:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M6.8 17.5H6a4.5 4.5 0 0 1-.42-8.98A6 6 0 0 1 17.2 7.1 4 4 0 0 1 20 11a3.9 3.9 0 0 1-1.3 2.9"/><rect x="10" y="14" width="8" height="6" rx="1.5"/><path d="M12 14v-1.8a2 2 0 0 1 4 0V14"/></svg>',arrowRight:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',pin:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h1V3H7v2h1a1 1 0 0 1 1 1z"/></svg>',send:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',mask:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M3 7c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v4c0 4.4-3.8 8-9 8s-9-3.6-9-8V7z"/><path d="M7.5 10.5c.8-.8 2.2-.8 3 0"/><path d="M13.5 10.5c.8-.8 2.2-.8 3 0"/><path d="M9.5 14.5c1.5 1.1 3.5 1.1 5 0"/></svg>',starBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.48"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><polygon points="14,4.8 16.1,11.9 23.2,14 16.1,16.1 14,23.2 11.9,16.1 4.8,14 11.9,11.9" stroke-width="1.15" fill="#ffffff" fill-opacity="0.78"/><circle cx="14" cy="14" r="1.7" fill="#ffffff" stroke="currentColor" stroke-width="0.7"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',moonBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.46"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><path d="M16.4 8.3 A6.0 6.0 0 1 0 19.6 17.7 A4.6 4.6 0 1 1 16.4 8.3 Z" fill="#ffffff" fill-opacity="0.84" stroke="currentColor" stroke-width="1.18" stroke-linejoin="round"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',lock:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',broom:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M19.5 4.5l-7 7"/><path d="M10 10l4 4"/><path d="M10 10c-2.6 1.5-4.7 4.3-5.8 7.8l4.2 1.2 1.2-2.2 1.4 2.8 4 .4c1-2.8.5-5.6-1-7.8"/></svg>',modelPulse:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/></svg>',starOutline:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',starFilled:'<svg class="cmh-svg" viewBox="0 0 24 24" style="fill:#F2B041;stroke:#E59A24;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',};
-const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[{version:'2.9.6',date:'2026-12-21',added:['编辑面具支持跨库多选插入与 Part 3 多指令联动（拖拽排序、分组折叠与补充手写），新增默认空分组收纳与悬浮 Token 胶囊',],fixed:['修复电脑与手机端划选遮罩弹窗异常，固定主页「记忆区」磁贴显示',],},{version:'2.9.5',date:'2026-12-21',added:['私人云同步新增「手动上传」按钮，同步明细补充番外与指令库计数',],fixed:['修复私人云同步偶发报错，历史备份支持独立查看',],},{
-version:'2.9.4',date:'2026-12-21',added:['新增「番外×指令库」及 Word 模板导入导出，快捷工具升级四宫格',],fixed:['小月亮外侧新增生效指令微光提醒与自动补位动效',],},{version:'2.9.3',date:'2026-12-20',added:['人设面具新增隐藏/解锁线索与快捷解锁清单',],fixed:['修复同名模型识别与悬浮横幅时长',],},{version:'2.9.2',date:'2026-12-19',added:['模型监控自动适配新模型与新预设',],fixed:['修复新模型简称与排序',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){
-return String(text??'')
+const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[{version:'2.9.7',date:'2026-12-21',added:['所有放大编辑与预览弹窗的 Token/字数统计升级为右上角骑框胶囊，顶栏更清爽',],fixed:['优化放大框标题栏在窄屏下的排版空间',],},{version:'2.9.6',date:'2026-12-21',added:['编辑面具支持跨库多选插入、拖拽排序与默认空分组折叠收纳',],fixed:['修复三端划选遮罩弹窗异常，固定主页「记忆区」磁贴显示',],},{version:'2.9.5',date:'2026-12-21',added:['私人云同步新增「手动上传」按钮与番外指令同步明细',],fixed:['修复私人云偶发同步报错，历史备份支持独立查看',],},{
+version:'2.9.4',date:'2026-12-21',added:['新增「番外×指令库」及 Word 模板导入导出',],fixed:['小月亮外侧新增生效指令微光提醒',],},{version:'2.9.3',date:'2026-12-20',added:['人设面具新增隐藏/解锁线索与快捷解锁清单',],fixed:['修复同名模型识别与悬浮横幅时长',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -4936,12 +4935,13 @@ mask.className='cmh-pvp-mask mask-preview-mask';mask.style.zIndex='2147483647';m
         <div class="cmh-pvp-head">
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;">拼装预览${maskTitle?` · ${escHtml(maskTitle)}`:''}</span>
           <div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
-            <span id="mprev-tok-stat" style="font-size:10.5px;color:#557CAB;font-weight:750;">约 ${tok} token · ${chars} 字</span>
             <button type="button" class="cmh-mf-act-btn" id="mprev-copy">复制全文</button>
             <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
           </div>
         </div>
-        <div class="cmh-preview-scroll">
+        <div class="cmh-preview-wrap">
+          <span class="cmh-expand-tok-pill" id="mprev-tok-stat">${text.trim()?'约 ':''}${Number(tok).toLocaleString('en-US')} tok · ${Number(chars).toLocaleString('en-US')} 字</span>
+          <div class="cmh-preview-scroll">
           <pre class="cmh-preview-pre">${escHtml(text||'（当前描述为空）')}</pre>
           ${hasMemCmd?`
             <div style="margin-top:10px;padding-top:9px;border-top:1px dashed rgba(186,208,234,0.85);">
@@ -4952,12 +4952,13 @@ mask.className='cmh-pvp-mask mask-preview-mask';mask.style.zIndex='2147483647';m
               <pre class="cmh-preview-pre" style="background:rgba(238,244,252,0.55);padding:8px;border-radius:9px;">${escHtml(cmdText)}</pre>
             </div>
           `:''}
+          </div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:7px;margin-top:2px;">
           <button type="button" class="cmh-pvp-btn primary" data-close>关闭</button>
         </div>
       </div>
-    `;portal.appendChild(mask);const statEl=mask.querySelector('#mprev-tok-stat');if(text.trim()){void fetchOfficialTokenCount(text).then((exact)=>{if(exact!=null&&statEl&&statEl.isConnected){statEl.textContent=`${exact} token · ${chars} 字`;}
+    `;portal.appendChild(mask);const statEl=mask.querySelector('#mprev-tok-stat');if(text.trim()){void fetchOfficialTokenCount(text).then((exact)=>{if(exact!=null&&statEl&&statEl.isConnected){statEl.textContent=`${Number(exact).toLocaleString('en-US')} tok · ${Number(chars).toLocaleString('en-US')} 字`;}
 });}
 if(hasMemCmd&&cmdText.trim()){const cmdTokSpan=mask.querySelector('#mprev-cmd-tok');void fetchOfficialTokenCount(cmdText).then((exact)=>{if(exact!=null&&cmdTokSpan&&cmdTokSpan.isConnected){cmdTokSpan.textContent=`${exact} / 1000 token`;cmdTokSpan.style.color=exact>1000?'#C25567':'#557CAB';}
 });}
@@ -4974,7 +4975,6 @@ mask.style.zIndex='2147483647';const initVal=String(initialValue??'').replace(/\
         <div class="cmh-pvp-head" style="gap:6px;flex-wrap:wrap;">
           <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(title||(readOnly?'放大查看':'放大编辑'))}</span>
           <div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;margin-left:auto;">
-            <span id="mexp-counter" style="font-size:10.5px;color:#557CAB;font-weight:700;"></span>
             ${(allowInsertDirectives&&!readOnly)?`<button type="button" class="cmh-mf-act-btn" id="mexp-insert-dir" title="从人设通用指令库或番外×指令库多选插入指令">+ 插入指令</button>`:''}
             ${hasClueFeature?`<button type="button" class="cmh-mf-act-btn cmh-clue-mode-btn" id="mexp-clue-toggle" title="开启后进入只读打码选词态，划选普通文字可新增隐藏线索，点胶囊可改遮罩与备注">隐藏/解锁线索</button>`:''}
             <button type="button" class="cmh-mf-act-btn" id="mexp-copy">复制</button>
@@ -4987,7 +4987,10 @@ mask.style.zIndex='2147483647';const initVal=String(initialValue??'').replace(/\
             <span id="mexp-clue-stat" style="color:#446F9E;font-weight:750;flex:0 0 auto;"></span>
           </div>
         `:''}
-        <textarea class="cmh-pvp-textarea cmh-expand-ta" id="mexp-ta" ${readOnly?'readonly':''} ${maxLength>0?`maxlength="${maxLength}"`:''} placeholder="${escHtml(placeholder)}">${escHtml(initVal)}</textarea>
+        <div class="cmh-expand-ta-wrap">
+          <span class="cmh-expand-tok-pill" id="mexp-counter"></span>
+          <textarea class="cmh-pvp-textarea cmh-expand-ta" id="mexp-ta" ${readOnly?'readonly':''} ${maxLength>0?`maxlength="${maxLength}"`:''} placeholder="${escHtml(placeholder)}">${escHtml(initVal)}</textarea>
+        </div>
         <div style="display:flex;justify-content:flex-end;gap:7px;margin-top:2px;">
           <button type="button" class="cmh-pvp-btn ${readOnly?'primary':''}" data-close>${readOnly?'关闭':'取消'}</button>
           ${readOnly?'':`<button type="button" class="cmh-pvp-btn primary" id="mexp-apply">完成填回</button>`}
@@ -5009,10 +5012,10 @@ syncClueToggleLabel();if(activeCluePopEl&&activePopClueId){const stillThere=draf
 }
 }
 }
-const effVal=getEffectiveOutputText();const charLim=maskedMaxLength>0?maskedMaxLength:maxLength;if(counterMode==='char'&&charLim>0){const effLen=effVal.length;cntEl.textContent=`${effLen} / ${charLim} 字符`;cntEl.style.color=effLen>=charLim?'#C25567':'#677A8F';return;}
-const t=estimateMaskTokens(effVal);if(tokenLimit>0){cntEl.textContent=`约 ${t} / ${tokenLimit} token`;cntEl.style.color=t>tokenLimit?'#C25567':'#557CAB';}else{cntEl.textContent=`约 ${t} token`;cntEl.style.color='#557CAB';}
-clearTimeout(expTokTimer);if(!effVal.trim())return;expTokTimer=setTimeout(async()=>{if(!mask.isConnected||getEffectiveOutputText()!==effVal)return;const mySeq=++expTokSeq;const exact=await fetchOfficialTokenCount(effVal);if(mySeq!==expTokSeq||!mask.isConnected||getEffectiveOutputText()!==effVal||exact==null)return;if(tokenLimit>0){cntEl.textContent=`${exact} / ${tokenLimit} token`;
-cntEl.style.color=exact>tokenLimit?'#C25567':'#557CAB';}else{cntEl.textContent=`${exact} token`;cntEl.style.color='#557CAB';}
+const fmtN=(n)=>Number(n||0).toLocaleString('en-US');const effVal=getEffectiveOutputText();const effLen=effVal.length;const charLim=maskedMaxLength>0?maskedMaxLength:maxLength;if(counterMode==='char'&&charLim>0){cntEl.textContent=`${fmtN(effLen)} / ${fmtN(charLim)} 字`;cntEl.classList.toggle('is-over',effLen>=charLim);return;}
+const t=estimateMaskTokens(effVal);const hasTxt=Boolean(effVal.trim());if(tokenLimit>0){cntEl.textContent=`${hasTxt?'约 ':''}${fmtN(t)} / ${fmtN(tokenLimit)} tok · ${fmtN(effLen)} 字`;cntEl.classList.toggle('is-over',t>tokenLimit);}else{cntEl.textContent=`${hasTxt?'约 ':''}${fmtN(t)} tok · ${fmtN(effLen)} 字`;cntEl.classList.remove('is-over');}
+clearTimeout(expTokTimer);if(!hasTxt)return;expTokTimer=setTimeout(async()=>{if(!mask.isConnected||getEffectiveOutputText()!==effVal)return;const mySeq=++expTokSeq;const exact=await fetchOfficialTokenCount(effVal);if(mySeq!==expTokSeq||!mask.isConnected||getEffectiveOutputText()!==effVal||exact==null)return;if(tokenLimit>0){cntEl.textContent=`${fmtN(exact)} / ${fmtN(tokenLimit)} tok · ${fmtN(effLen)} 字`;
+cntEl.classList.toggle('is-over',exact>tokenLimit);}else{cntEl.textContent=`${fmtN(exact)} tok · ${fmtN(effLen)} 字`;cntEl.classList.remove('is-over');}
 },420);};const positionCluePopover=(popEl,anchorRect)=>{if(!popEl||!anchorRect)return;popEl.style.visibility='hidden';mask.appendChild(popEl);const pw=popEl.offsetWidth||276;const ph=popEl.offsetHeight||150;const vw=W.visualViewport?.width||W.innerWidth||390;const vh=W.visualViewport?.height||W.innerHeight||720;const gap=isTouchEnv?26:10;let left=anchorRect.left+anchorRect.width/2-pw/2;
 left=Math.max(10,Math.min(vw-pw-10,left));let top=anchorRect.bottom+gap;let placeAbove=false;if(top+ph>vh-12&&anchorRect.top-ph-gap>=10){top=anchorRect.top-ph-gap;placeAbove=true;}else if(top+ph>vh-10){top=Math.max(10,vh-ph-10);}
 popEl.classList.toggle('is-above',placeAbove);popEl.style.left=`${Math.round(left)}px`;popEl.style.top=`${Math.round(top)}px`;popEl.style.visibility='visible';};const clearCurrentSelection=()=>{try{getSelectionForNode(richCtrl?.editorEl)?.removeAllRanges?.();}catch(_){}
@@ -5617,15 +5620,15 @@ if(attachMemHintEl)attachMemHintEl.hidden=!st.on;};const getEffectiveEditorComma
 :getEffectiveMaskCommand({command:cmdEl.value,roleId:selectedRoleId},selectedRoleId)
 );let tokSyncTimer=0;let tokSyncSeq=0;const scheduleOfficialTokenCalibration=()=>{clearTimeout(tokSyncTimer);tokSyncTimer=setTimeout(async()=>{if(!mask.isConnected)return;const mySeq=++tokSyncSeq;const effCmd=getEffectiveEditorCommand();const fullDesc=getAssembledDescText();const[exactCmd,exactFull]=await Promise.all([effCmd.trim()?fetchOfficialTokenCount(effCmd):Promise.resolve(0),fullDesc.trim()?fetchOfficialTokenCount(fullDesc):Promise.resolve(0),]);
 if(mySeq!==tokSyncSeq||!mask.isConnected)return;if(exactCmd!=null){cmdTokEl.textContent=`${exactCmd} / 1000 token`;cmdTokEl.style.color=exactCmd>1000?'#C25567':'#557CAB';}
-if(exactFull!=null){assembledTokEl.textContent=currentEditMode==='plain'?`${exactFull} tok`:`拼装 ${exactFull} tok`;}
+if(exactFull!=null){const efStr=Number(exactFull).toLocaleString('en-US');assembledTokEl.textContent=currentEditMode==='plain'?`${efStr} tok`:`拼装 ${efStr} tok`;}
 },420);};const refreshCounters=()=>{const hasFavClues=draftHiddenClues.some((c)=>c.field==='fav'&&!c.unlocked);if(!hasFavClues&&favEl.value.length>200)favEl.value=favEl.value.slice(0,200);if(favEl.value.length>600)favEl.value=favEl.value.slice(0,600);if(genderEl.value.length>10)genderEl.value=genderEl.value.slice(0,10);const effP1=renderTextWithHiddenClues(descEl.value,draftHiddenClues,'desc');
 descTokEl.textContent=`约 ${estimateMaskTokens(effP1)} token`;const memBlock=assembleMaskMemoryBlock(getCurrentMemoryDraftObj());if(memBlock){memTokEl.textContent=`约 ${estimateMaskTokens(memBlock)} token`;memTokEl.style.color='#488261';}else{memTokEl.textContent='未填回忆(不写入)';memTokEl.style.color='#8A96A6';}
 if(p3TokEl){const p3Entries=selectedDirIds.map((id)=>resolveMaskDirectiveEntry(id)).filter(Boolean);const p3Parts=p3Entries.map((d)=>String(d.content||'').trim()).filter(Boolean);const p3Ext=String(p3ExtraEl?.value||'').trim();if(p3Ext)p3Parts.push(p3Ext);if(p3Parts.length){p3TokEl.textContent=`约 ${estimateMaskTokens(p3Parts.join('\n\n'))} token`;p3TokEl.style.color='#6B5B9A';
 }else{p3TokEl.textContent='未使用';p3TokEl.style.color='#8A96A6';}
 }
-const fullDesc=getAssembledDescText();assembledTokEl.textContent=currentEditMode==='plain'
-?`约 ${estimateMaskTokens(fullDesc)} tok`
-:`拼装约 ${estimateMaskTokens(fullDesc)} tok`;const effFav=renderTextWithHiddenClues(favEl.value,draftHiddenClues,'fav');const fLen=effFav.length;favCntEl.textContent=`${fLen} / 200 字符`;favCntEl.style.color=fLen>=200?'#C25567':'#677A8F';const effCmd=getEffectiveEditorCommand();const cTok=estimateMaskTokens(effCmd);cmdTokEl.textContent=`约 ${cTok} / 1000 token`;cmdTokEl.style.color=cTok>1000?'#C25567':'#557CAB';
+const fullDesc=getAssembledDescText();const estStr=Number(estimateMaskTokens(fullDesc)).toLocaleString('en-US');assembledTokEl.textContent=currentEditMode==='plain'
+?`约 ${estStr} tok`
+:`拼装约 ${estStr} tok`;const effFav=renderTextWithHiddenClues(favEl.value,draftHiddenClues,'fav');const fLen=effFav.length;favCntEl.textContent=`${fLen} / 200 字符`;favCntEl.style.color=fLen>=200?'#C25567':'#677A8F';const effCmd=getEffectiveEditorCommand();const cTok=estimateMaskTokens(effCmd);cmdTokEl.textContent=`约 ${cTok} / 1000 token`;cmdTokEl.style.color=cTok>1000?'#C25567':'#557CAB';
 scheduleOfficialTokenCalibration();};refreshCounters();nameEl.addEventListener('input',()=>{if(String(nameEl.value||'').trim())nameErrEl.hidden=true;});genderEl.addEventListener('input',()=>{if(genderEl.value.length>10)genderEl.value=genderEl.value.slice(0,10);if(String(genderEl.value||'').trim())genderErrEl.hidden=true;});memHeadEl.addEventListener('input',()=>{
 syncMemHeadLockUI();refreshCounters();});const plainRich=mountClueRichEditor({taEl:plainDescEl,field:'desc',placeholder:'请输入关于这个mask的完整描述（人设、世界观、规则等均可直接复制粘贴修改）',variant:'small',rowsClass:'is-rows-8',getClues:()=>draftHiddenClues.filter((c)=>c.field==='desc'),setClues:(nextDescClues)=>{draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='desc'),...(nextDescClues||[])];
 },onSync:()=>{preSplitPlainBackup=null;refreshCounters();},});const descRich=mountClueRichEditor({taEl:descEl,field:'desc',placeholder:'请输入关于这个mask的描述（仅填写人设、补充设定、故事背景等）',variant:'small',rowsClass:'is-rows-4',getClues:()=>draftHiddenClues.filter((c)=>c.field==='desc'),setClues:(nextDescClues)=>{draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='desc'),...(nextDescClues||[])];
@@ -10191,12 +10194,35 @@ const PV_PORTAL_CSS=`
       height: min(82vh, 680px); height: min(82dvh, 680px);
       display: flex; flex-direction: column;
     }
+    #cmh-pv-portal .cmh-expand-ta-wrap {
+      position: relative; margin-top: 7px;
+      flex: 1 1 0%; min-height: 0;
+      display: flex; flex-direction: column;
+    }
+    #cmh-pv-portal .cmh-preview-wrap {
+      position: relative; margin-top: 7px;
+      flex: 1 1 auto; min-height: 0;
+      display: flex; flex-direction: column;
+    }
+    #cmh-pv-portal .cmh-expand-tok-pill {
+      position: absolute; top: -10px; right: 12px; z-index: 3;
+      padding: 1.5px 9px; border-radius: 999px;
+      background: linear-gradient(135deg, #88AEE2, #6D96D2);
+      color: #FFFFFF; font-size: 10px; font-weight: 800; line-height: 1.38;
+      border: 1.5px solid rgba(255, 255, 255, 0.96);
+      box-shadow: 0 2px 7px rgba(84, 120, 174, 0.28);
+      pointer-events: none; white-space: nowrap; letter-spacing: 0.1px;
+    }
+    #cmh-pv-portal .cmh-expand-tok-pill.is-over {
+      background: linear-gradient(135deg, #E27A8D, #C75268);
+      box-shadow: 0 2px 7px rgba(199, 82, 104, 0.30);
+    }
     #cmh-pv-portal .cmh-expand-ta {
       flex: 1 1 0%; min-height: 0; resize: none;
       overflow-y: auto; overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y; overscroll-behavior-y: contain;
-      font-size: 13px; line-height: 1.65; padding: 10px 12px;
+      font-size: 13px; line-height: 1.65; padding: 14px 12px 10px;
     }
     #cmh-pv-portal .cmh-preview-dialog {
       width: min(680px, 96vw) !important;
@@ -10206,7 +10232,7 @@ const PV_PORTAL_CSS=`
     #cmh-pv-portal .cmh-preview-scroll {
       flex: 1 1 auto; min-height: 160px; max-height: 68vh; max-height: 68dvh;
       overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-      padding: 10px 12px; border-radius: 12px;
+      padding: 14px 12px 10px; border-radius: 12px;
       background: rgba(255, 255, 255, 0.96);
       border: 1px solid rgba(196, 214, 236, 0.85);
     }
@@ -11156,7 +11182,7 @@ const PV_PORTAL_CSS=`
     #cmh-pv-portal .cmh-clue-rich-editor.is-small.is-rows-4 { min-height: 86px; max-height: 168px; }
     #cmh-pv-portal .cmh-clue-rich-editor.is-small.is-rows-2 { min-height: 52px; max-height: 98px; }
     #cmh-pv-portal .cmh-clue-rich-editor.is-expand {
-      flex: 1 1 0%; min-height: 0; padding: 10px 12px; font-size: 13px; line-height: 1.72;
+      flex: 1 1 0%; min-height: 0; padding: 14px 12px 10px; font-size: 13px; line-height: 1.72;
     }
     #cmh-pv-portal .cmh-clue-rich-editor::-webkit-scrollbar { width: 4px; }
     #cmh-pv-portal .cmh-clue-rich-editor::-webkit-scrollbar-thumb { background: rgba(164, 188, 216, 0.65); border-radius: 999px; }
