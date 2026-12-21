@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         角色卡小助手ᗜ×ᗜ
 // @namespace    local.choyi.card.helper
-// @version      2.9.5
+// @version      2.9.6
 // @author       Choyi
 // @description  角色扫描与链接状态检测、人设面具库与全局指令拼装、私人云加密同步、口粮统计与重说反查、当前页按作者一键收藏、收藏未聊复查与静默打招呼、按作者/UID/角色与标签整理收藏夹、当前对话管理、存档查询与导出、Excel/Word导出。作者 Choyi，禁止二传二改，仅限交流学习使用。
 // @updateURL    https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js
@@ -24,13 +24,14 @@
 // @noframes
 // ==/UserScript==
 // 作者：Choyi | 禁止二传二改，仅限交流学习使用
-(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV295';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];
+(function(){'use strict';const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;const ORIGIN='https://chat.mufy.ai';const MUMU_MODEL={name:'MUMU-1.5',modelId:25,modelTemplateId:67};const EMPTY_UUID='00000000-0000-0000-0000-000000000000';const HOOK_FLAG='__cmhNetworkHookedV296';const _ORIG_SIG_CODES=[67,104,111,121,105,32,40,101,101,41];const _ORIG_NS_CODES=[101,101,45,99,104,111,121,105,45,109,117,102,121];
 const getOrigAuthorFingerprint=()=>String.fromCharCode(..._ORIG_SIG_CODES);const getOrigBuildTag=()=>`${String.fromCharCode(..._ORIG_NS_CODES)}-${SCRIPT_VERSION}`;const SCRIPT_VERSION=(typeof GM_info!=='undefined'&&GM_info?.script?.version)
 ?String(GM_info.script.version)
-:'2.9.5';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';
+:'2.9.6';const CLOUD_UPDATE_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/card-helper.user.js';const UPDATE_CHECK_KEY='cmh_cloud_update_check_v1';const UPDATE_CHECK_INTERVAL_MS=30*60*1000;const CLOUD_KNOWN_NAMES_URL='https://raw.githubusercontent.com/QiaoRin/mufycard-helper-Choyi/main/known-names.json';const NAME_SUBMIT_WORKER_URL='https://mufy-name-submit.852015364.workers.dev/';
 const CLOUD_KNOWN_NAMES_CACHE_KEY='cmh_cloud_known_names_v1';const CLOUD_KNOWN_NAMES_TTL_MS=12*60*60*1000;const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const jitterSleep=(minMs,maxMs)=>sleep(minMs+Math.floor(Math.random()*Math.max(1,maxMs-minMs+1)));const SVG_ICONS={back:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',log:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',book:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',export:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',resize:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',close:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',scan:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',radar:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>',refresh:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',eye:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',eyeOff:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',user:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',check:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',star:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',link:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',folder:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',trash:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',chat:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',ban:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>',spark:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',archive:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',clock:'<svg class="cmh-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>',download:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',edit:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',doubleUp:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>',toTop:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="5" x2="19" y2="5"/><polyline points="17 14 12 9 7 14"/><line x1="12" y1="9" x2="12" y2="20"/></svg>',toBottom:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="19"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="4" x2="12" y2="15"/></svg>',scrollTool:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="8 9 12 5 16 9"/><polyline points="8 15 12 19 16 15"/></svg>',stopSq:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',switchAcc:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>',plus:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',bolt:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',cloudSync:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 13 12 17 16 13"/><line x1="12" y1="9" x2="12" y2="17"/></svg>',privateCloud:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M6.8 17.5H6a4.5 4.5 0 0 1-.42-8.98A6 6 0 0 1 17.2 7.1 4 4 0 0 1 20 11a3.9 3.9 0 0 1-1.3 2.9"/><rect x="10" y="14" width="8" height="6" rx="1.5"/><path d="M12 14v-1.8a2 2 0 0 1 4 0V14"/></svg>',arrowRight:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',pin:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h1V3H7v2h1a1 1 0 0 1 1 1z"/></svg>',send:'<svg class="cmh-svg" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',mask:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M3 7c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v4c0 4.4-3.8 8-9 8s-9-3.6-9-8V7z"/><path d="M7.5 10.5c.8-.8 2.2-.8 3 0"/><path d="M13.5 10.5c.8-.8 2.2-.8 3 0"/><path d="M9.5 14.5c1.5 1.1 3.5 1.1 5 0"/></svg>',starBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.48"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><polygon points="14,4.8 16.1,11.9 23.2,14 16.1,16.1 14,23.2 11.9,16.1 4.8,14 11.9,11.9" stroke-width="1.15" fill="#ffffff" fill-opacity="0.78"/><circle cx="14" cy="14" r="1.7" fill="#ffffff" stroke="currentColor" stroke-width="0.7"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',moonBadge:'<svg class="cmh-svg cmh-star-emblem" viewBox="0 0 28 28"><g class="cmh-sc-outer"><circle cx="14" cy="14" r="11.2" stroke-width="0.9" stroke-dasharray="3.2 2.4" opacity="0.72"/><circle cx="14" cy="2.8" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="25.2" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/><circle cx="14" cy="25.2" r="1.1" fill="#ffffff" stroke="currentColor" stroke-width="0.65"/><circle cx="2.8" cy="14" r="0.85" fill="currentColor" stroke="none" opacity="0.72"/></g><g class="cmh-sc-inner"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="0.6" stroke-width="0.8" opacity="0.46"/><circle cx="14" cy="14" r="7.6" stroke-width="0.7" stroke-dasharray="1.8 2.2" opacity="0.54"/></g><g class="cmh-sc-core"><path d="M16.4 8.3 A6.0 6.0 0 1 0 19.6 17.7 A4.6 4.6 0 1 1 16.4 8.3 Z" fill="#ffffff" fill-opacity="0.84" stroke="currentColor" stroke-width="1.18" stroke-linejoin="round"/></g><path class="cmh-sc-spark1" d="M22.8,3.4 L23.55,5.25 L25.4,6 L23.55,6.75 L22.8,8.6 L22.05,6.75 L20.2,6 L22.05,5.25 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/><path class="cmh-sc-spark2" d="M5.2,19.6 L5.85,21.15 L7.4,21.8 L5.85,22.45 L5.2,24 L4.55,22.45 L3,21.8 L4.55,21.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="0.55"/></svg>',miniStar:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M10 1.4 L11.85 8.15 L18.6 10 L11.85 11.85 L10 18.6 L8.15 11.85 L1.4 10 L8.15 8.15 Z" fill="#ffffff" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="10" cy="10" r="1.35" fill="#ffffff" stroke="none"/></svg>',miniMoon:'<svg class="cmh-svg" viewBox="0 0 20 20"><path d="M13.6 3.2 A7.1 7.1 0 1 0 16.8 13.6 A5.5 5.5 0 1 1 13.6 3.2 Z" fill="#ffffff" fill-opacity="0.92" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>',lock:'<svg class="cmh-svg" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',broom:'<svg class="cmh-svg" viewBox="0 0 24 24"><path d="M19.5 4.5l-7 7"/><path d="M10 10l4 4"/><path d="M10 10c-2.6 1.5-4.7 4.3-5.8 7.8l4.2 1.2 1.2-2.2 1.4 2.8 4 .4c1-2.8.5-5.6-1-7.8"/></svg>',modelPulse:'<svg class="cmh-svg" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/></svg>',starOutline:'<svg class="cmh-svg" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',starFilled:'<svg class="cmh-svg" viewBox="0 0 24 24" style="fill:#F2B041;stroke:#E59A24;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',};
-const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[{version:'2.9.5',date:'2026-12-21',added:['私人云同步新增「手动上传」按钮，同步明细补充番外与指令库计数',],fixed:['修复私人云偶发「缺少基础记录」报错并自动修复云端索引，历史备份可独立查看',],},{version:'2.9.4',date:'2026-12-21',added:['新增「番外×指令库」及 Word 模板导入导出，快捷工具升级四宫格',],fixed:['小月亮外侧新增生效指令微光提醒与自动补位动效',],},{
-version:'2.9.3',date:'2026-12-20',added:['人设面具新增隐藏/解锁线索与快捷解锁清单',],fixed:['修复同名模型识别与悬浮横幅时长',],},{version:'2.9.2',date:'2026-12-19',added:['模型监控自动适配新模型与新预设',],fixed:['修复新模型简称与排序',],},{version:'2.9.1',date:'2026-12-19',added:['快捷工具新增状态栏修复',],fixed:['修复记忆区显示与自动归档',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){return String(text??'')
+const ico=(name)=>SVG_ICONS[name]||'';const DIAG_LOG_KEY='cmh_diag_logs_v1';const DIAG_LOG_MAX=80;const SCRIPT_CHANGELOG=[{version:'2.9.6',date:'2026-12-21',added:['编辑面具支持跨库多选插入与 Part 3 多指令联动（拖拽排序、分组折叠与补充手写），新增默认空分组收纳与悬浮 Token 胶囊',],fixed:['修复电脑与手机端划选遮罩弹窗异常，固定主页「记忆区」磁贴显示',],},{version:'2.9.5',date:'2026-12-21',added:['私人云同步新增「手动上传」按钮，同步明细补充番外与指令库计数',],fixed:['修复私人云同步偶发报错，历史备份支持独立查看',],},{
+version:'2.9.4',date:'2026-12-21',added:['新增「番外×指令库」及 Word 模板导入导出，快捷工具升级四宫格',],fixed:['小月亮外侧新增生效指令微光提醒与自动补位动效',],},{version:'2.9.3',date:'2026-12-20',added:['人设面具新增隐藏/解锁线索与快捷解锁清单',],fixed:['修复同名模型识别与悬浮横幅时长',],},{version:'2.9.2',date:'2026-12-19',added:['模型监控自动适配新模型与新预设',],fixed:['修复新模型简称与排序',],},];let diagLogs=[];let pageBridgeStatus='pending';function sanitizeDiagText(text){
+return String(text??'')
 .replace(/Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+/gi,'Bearer [MASKED]')
 .replace(/eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{5,}/g,'[JWT_MASKED]')
 .replace(/("(?:password|pwd)"\s*:\s*")([^"]*)(")/gi,'$1[MASKED]$3');}
@@ -1403,7 +1404,7 @@ const nextModel=models[idx+1];if(onModelStep)onModelStep(nextModel,String(err?.m
 const errMsg=String(lastErr?.message||lastErr||'发送失败');signalStarted({ok:false,model:lastModelName,error:errMsg,fatal:!isRetryableGreetError(lastErr)});return{ok:false,model:lastModelName,error:errMsg,sessionId:realSessionId(curSid)||'',fatal:!isRetryableGreetError(lastErr)};})();return{started,done};}
 async function sendSilentMessage(role,message='hi',options={}){const chain=launchSilentMessageChain(role,message,options);const res=await chain.done;if(!res.ok){throw new Error(res.error||'发送失败');}
 return res.sessionId||'';}
-const state={view:'home',category:'all',invalidSubFilter:'all',recheckingInvalid:false,searchQuery:'',rolesGroupByAuthor:false,rolesOpenAuthors:new Set(),roles:[],selectedRoleIds:new Set(),authorCache:new Map(),authorShortIdMap:new Map(),shareCodeCache:new Map(),exportBusy:false,quickArchiveBusy:false,pageRoles:[],selectedPageIds:new Set(),pageSearchQuery:'',pageOnlyUnfav:false,pageGroupByAuthor:false,pageOpenAuthors:new Set(),pageClosedAuthors:new Set(),pageBusy:false,pageGreetRunning:false,pageGreetStopRequested:false,pageGreetAutoFav:true,pageTipHidden:false,scanning:false,paused:false,stopRequested:false,phaseText:'等待开始',progressPct:0,recheckingUnchatted:false,recheckStopRequested:false,silentMessage:'hi',silentDelayMin:1.2,silentDelayMax:2.5,silentRunning:false,silentStopRequested:false,greetModel:{name:MUMU_MODEL.name,modelId:MUMU_MODEL.modelId,modelTemplateId:MUMU_MODEL.modelTemplateId,stabilityStatus:'',priceText:''},greetBackupModels:[],greetModelList:[],greetModelsLoading:false,gemPreference:null,modelMonFilter:'all',modelMonBilling:'all',modelMonSearch:'',gemPrefLoading:false,gemPrefSaving:false,orgSubTab:'pick',orgSingleMode:'all',orgFolders:[],orgBusy:false,orgAuthorGroups:[],orgAuthorSearch:'',orgSelectedAuthorKey:'',orgPickSelectedCardIds:new Set(),orgPickFolderSearch:'',orgPickTargetFolderId:'',followAuthors:[],followLoadedOnce:false,followListLoading:false,followPinnedIds:new Set(),followKnownIdsMap:new Map(),followNewIdsMap:new Map(),followSessionNewOrderMap:new Map(),followCardsMap:new Map(),followExpandedIds:new Set(),followLinkOnlyExpandedIds:new Set(),followSelectedCardIds:new Set(),followRefreshingIds:new Set(),followBatchRefreshing:false,followBatchStopRequested:false,followGreetRunning:false,followGreetStopRequested:false,followSearchQuery:'',followLastAutoRefreshAt:0,orgSingleQuery:'',orgSingleRemoteResults:[],orgSingleSelectedIds:new Set(),orgSingleFolderSearch:'',orgSingleTargetFolderId:'',folderMgrQuery:'',folderMgrNewName:'',folderMgrOnlyEmpty:false,folderMgrLoading:false,folderMgrMembers:new Map(),folderMgrExpanded:new Set(),folderMgrSelectedIds:new Set(),folderMgrLoadedOnce:false,orphanRoles:[],orphanScannedOnce:false,orphanScanning:false,orphanQuery:'',orphanSelectedIds:new Set(),orphanFolderSearch:'',orphanTargetFolderId:'',batchSourceMode:'folders',batchSelectedFolderIds:new Set(),batchFolderCache:new Map(),batchLoadingFolderIds:new Set(),batchFolderSearch:'',batchAuthorInput:'',batchAuthorLabel:'',batchLinksInput:'',batchRoles:[],batchSelectedAccIds:new Set(['__current__']),batchDoFav:true,batchDoFolder:true,batchFolderStrategy:'source',batchCustomFolderName:'',batchDoGreet:true,batchLoading:false,batchRunning:false,batchStopRequested:false,batchFailures:[],batchSummaryText:'',updateChecking:false,updateAvailable:false,updateDismissed:false,latestVersion:'',updateLevel:'',updateNote:'',updateInstallUrl:'',updateCheckedAt:0,updateError:'',rolesAllRenderLimit:200,chatScopeFilter:'all',chatStatusFilter:'all',chatSortMode:'recent',chatSearchQuery:'',chatScanning:false,chatStopRequested:false,chatRecentSyncing:false,chatRecentLastSyncAt:0,newRoleBadges:new Map(),chatMetaMap:new Map(),chatSelectedIds:new Set(),chatGreetRunning:false,chatGreetStopRequested:false,chatRoundBubbleEnabled:true,chatAttentionTipOpen:false,archiveScanning:false,archiveStopRequested:false,archiveFilterMode:'has',archiveSortMode:'archives-desc',archiveSearchQuery:'',archiveMap:new Map(),archiveExpandedIds:new Set(),archiveLoadingIds:new Set(),archiveHighlightMainId:'',archiveExportJob:null,roleStatsMap:new Map(),roleRemarkMap:new Map(),authorRemarkMap:new Map(),authorOrigNameMap:new Map(),roleOrigNameMap:new Map(),cloudKnownNames:{authors:{},characters:{},updatedAt:''},cloudNamesSyncing:false,roleGreetingMap:new Map(),previewHiddenMap:new Map(),roleStatsLoadingIds:new Set(),statsBatchScanning:false,statsBatchStopRequested:false,scrollDockVisible:false,scrollAutoClimbing:false,savedAccounts:[],currentAccountInfo:null,accountSwitching:false,accountCheckinRunning:false,accountCheckinStopRequested:false,accountRefreshingId:'',ledgerBusy:false,costAlertEnabled:true,maskDirectives:[],maskSharedLibrary:[],maskCustomSeps:[],maskDefaultSepMode:'newline',maskCustomEndTags:[],maskLibrary:[],maskBindings:{},maskSiteCache:[],maskDirectivesOpen:false,maskSharedOpen:false,maskExpandedGroups:new Set(),maskSearchQuery:'',maskAutoRefreshAfterBind:false,maskAutoSwitchOnEnter:false,maskBusy:false,maskLastAutoKey:'',newMaskBadges:new Map(),newDirBadges:new Map(),psUnreadMaskIds:new Set(),memoryConfig:null,quickCmds:[],extraStories:[],extrasGroups:{cmd:[],story:[]},statusText:'准备就绪，请选择功能模块',statusTone:'info',savedAt:0,};
+const state={view:'home',category:'all',invalidSubFilter:'all',recheckingInvalid:false,searchQuery:'',rolesGroupByAuthor:false,rolesOpenAuthors:new Set(),roles:[],selectedRoleIds:new Set(),authorCache:new Map(),authorShortIdMap:new Map(),shareCodeCache:new Map(),exportBusy:false,quickArchiveBusy:false,pageRoles:[],selectedPageIds:new Set(),pageSearchQuery:'',pageOnlyUnfav:false,pageGroupByAuthor:false,pageOpenAuthors:new Set(),pageClosedAuthors:new Set(),pageBusy:false,pageGreetRunning:false,pageGreetStopRequested:false,pageGreetAutoFav:true,pageTipHidden:false,scanning:false,paused:false,stopRequested:false,phaseText:'等待开始',progressPct:0,recheckingUnchatted:false,recheckStopRequested:false,silentMessage:'hi',silentDelayMin:1.2,silentDelayMax:2.5,silentRunning:false,silentStopRequested:false,greetModel:{name:MUMU_MODEL.name,modelId:MUMU_MODEL.modelId,modelTemplateId:MUMU_MODEL.modelTemplateId,stabilityStatus:'',priceText:''},greetBackupModels:[],greetModelList:[],greetModelsLoading:false,gemPreference:null,modelMonFilter:'all',modelMonBilling:'all',modelMonSearch:'',gemPrefLoading:false,gemPrefSaving:false,orgSubTab:'pick',orgSingleMode:'all',orgFolders:[],orgBusy:false,orgAuthorGroups:[],orgAuthorSearch:'',orgSelectedAuthorKey:'',orgPickSelectedCardIds:new Set(),orgPickFolderSearch:'',orgPickTargetFolderId:'',followAuthors:[],followLoadedOnce:false,followListLoading:false,followPinnedIds:new Set(),followKnownIdsMap:new Map(),followNewIdsMap:new Map(),followSessionNewOrderMap:new Map(),followCardsMap:new Map(),followExpandedIds:new Set(),followLinkOnlyExpandedIds:new Set(),followSelectedCardIds:new Set(),followRefreshingIds:new Set(),followBatchRefreshing:false,followBatchStopRequested:false,followGreetRunning:false,followGreetStopRequested:false,followSearchQuery:'',followLastAutoRefreshAt:0,orgSingleQuery:'',orgSingleRemoteResults:[],orgSingleSelectedIds:new Set(),orgSingleFolderSearch:'',orgSingleTargetFolderId:'',folderMgrQuery:'',folderMgrNewName:'',folderMgrOnlyEmpty:false,folderMgrLoading:false,folderMgrMembers:new Map(),folderMgrExpanded:new Set(),folderMgrSelectedIds:new Set(),folderMgrLoadedOnce:false,orphanRoles:[],orphanScannedOnce:false,orphanScanning:false,orphanQuery:'',orphanSelectedIds:new Set(),orphanFolderSearch:'',orphanTargetFolderId:'',batchSourceMode:'folders',batchSelectedFolderIds:new Set(),batchFolderCache:new Map(),batchLoadingFolderIds:new Set(),batchFolderSearch:'',batchAuthorInput:'',batchAuthorLabel:'',batchLinksInput:'',batchRoles:[],batchSelectedAccIds:new Set(['__current__']),batchDoFav:true,batchDoFolder:true,batchFolderStrategy:'source',batchCustomFolderName:'',batchDoGreet:true,batchLoading:false,batchRunning:false,batchStopRequested:false,batchFailures:[],batchSummaryText:'',updateChecking:false,updateAvailable:false,updateDismissed:false,latestVersion:'',updateLevel:'',updateNote:'',updateInstallUrl:'',updateCheckedAt:0,updateError:'',rolesAllRenderLimit:200,chatScopeFilter:'all',chatStatusFilter:'all',chatSortMode:'recent',chatSearchQuery:'',chatScanning:false,chatStopRequested:false,chatRecentSyncing:false,chatRecentLastSyncAt:0,newRoleBadges:new Map(),chatMetaMap:new Map(),chatSelectedIds:new Set(),chatGreetRunning:false,chatGreetStopRequested:false,chatRoundBubbleEnabled:true,chatAttentionTipOpen:false,archiveScanning:false,archiveStopRequested:false,archiveFilterMode:'has',archiveSortMode:'archives-desc',archiveSearchQuery:'',archiveMap:new Map(),archiveExpandedIds:new Set(),archiveLoadingIds:new Set(),archiveHighlightMainId:'',archiveExportJob:null,roleStatsMap:new Map(),roleRemarkMap:new Map(),authorRemarkMap:new Map(),authorOrigNameMap:new Map(),roleOrigNameMap:new Map(),cloudKnownNames:{authors:{},characters:{},updatedAt:''},cloudNamesSyncing:false,roleGreetingMap:new Map(),previewHiddenMap:new Map(),roleStatsLoadingIds:new Set(),statsBatchScanning:false,statsBatchStopRequested:false,scrollDockVisible:false,scrollAutoClimbing:false,savedAccounts:[],currentAccountInfo:null,accountSwitching:false,accountCheckinRunning:false,accountCheckinStopRequested:false,accountRefreshingId:'',ledgerBusy:false,costAlertEnabled:true,maskDirectives:[],maskSharedLibrary:[],maskCustomSeps:[],maskDefaultSepMode:'newline',maskCustomEndTags:[],maskLibrary:[],maskBindings:{},maskSiteCache:[],maskDirectivesOpen:false,maskSharedOpen:false,maskEmptyDefaultsOpen:false,maskExpandedGroups:new Set(),maskSearchQuery:'',maskAutoRefreshAfterBind:false,maskAutoSwitchOnEnter:false,maskBusy:false,maskLastAutoKey:'',newMaskBadges:new Map(),newDirBadges:new Map(),psUnreadMaskIds:new Set(),memoryConfig:null,quickCmds:[],extraStories:[],extrasGroups:{cmd:[],story:[]},statusText:'准备就绪，请选择功能模块',statusTone:'info',savedAt:0,};
 let pauseResolvers=[];const waitIfPaused=async()=>{while(state.paused&&!state.stopRequested){await new Promise((r)=>pauseResolvers.push(r));}
 };function resumePausedWaiters(){const list=pauseResolvers.splice(0);list.forEach((fn)=>fn());}
 let newBadgeCleanupTimer=0;function markRolesAsNew(ids,durationMs=6500){const list=Array.isArray(ids)?ids.map(String).filter(Boolean):[];if(!list.length)return;const expireAt=Date.now()+durationMs;list.forEach((id)=>state.newRoleBadges.set(id,expireAt));clearTimeout(newBadgeCleanupTimer);newBadgeCleanupTimer=setTimeout(()=>{const now=Date.now();let changed=false;
@@ -4087,18 +4088,28 @@ function countMaskHiddenClues(maskOrList){const list=Array.isArray(maskOrList)
 :normalizeHiddenClues(maskOrList?.hiddenClues);const locked=list.filter((c)=>!c.unlocked).length;return{total:list.length,locked,unlocked:list.length-locked};}
 function getAllMasksHiddenClueCount(){let total=0;let locked=0;for(const m of[...(state.maskLibrary||[]),...(state.maskSharedLibrary||[])]){const st=countMaskHiddenClues(m);total+=st.total;locked+=st.locked;}
 return{total,locked};}
-function getSelectionRangeInContainer(containerEl){if(!containerEl||!containerEl.isConnected)return null;const root=typeof containerEl.getRootNode==='function'?containerEl.getRootNode():document;const tryFromSelection=(sel)=>{if(!sel)return null;if(typeof sel.getComposedRanges==='function'){try{const composed=root instanceof ShadowRoot?sel.getComposedRanges(root):sel.getComposedRanges();
-if(composed&&composed.length){const sr=composed[0];if(sr&&!sr.collapsed&&sr.startContainer&&sr.endContainer&&containerEl.contains(sr.startContainer)&&containerEl.contains(sr.endContainer)){const r=document.createRange();r.setStart(sr.startContainer,sr.startOffset);r.setEnd(sr.endContainer,sr.endOffset);if(!r.collapsed)return r;}
+function isShadowRootNode(node){return Boolean(node&&node.nodeType===11&&node.host);}
+function getRangeAnchorRect(range){if(!range)return null;try{const br=range.getBoundingClientRect?.();if(br&&(br.width>0||br.height>0))return br;}catch(_){}
+try{const rects=range.getClientRects?.();if(rects&&rects.length){for(let i=0;i<rects.length;i++){const r=rects[i];if(r&&(r.width>0||r.height>0))return r;}
 }
 }catch(_){}
-}
-if(sel.rangeCount>0&&!sel.isCollapsed){try{const r=sel.getRangeAt(0);if(r&&!r.collapsed&&containerEl.contains(r.startContainer)&&containerEl.contains(r.endContainer)){return r;}
+return null;}
+function getSelectionRangeInContainer(containerEl){if(!containerEl||!containerEl.isConnected)return null;const root=typeof containerEl.getRootNode==='function'?containerEl.getRootNode():document;const isShadow=isShadowRootNode(root);const makeLiveRange=(sr)=>{if(!sr||!sr.startContainer||!sr.endContainer)return null;if(sr.startContainer===sr.endContainer&&sr.startOffset===sr.endOffset)return null;
+if(!containerEl.contains(sr.startContainer)||!containerEl.contains(sr.endContainer))return null;try{const r=document.createRange();r.setStart(sr.startContainer,sr.startOffset);r.setEnd(sr.endContainer,sr.endOffset);if(!r.collapsed)return r;}catch(_){}
+return null;};const tryFromSelection=(sel)=>{if(!sel)return null;if(typeof sel.getComposedRanges==='function'){const attempts=isShadow
+?[()=>sel.getComposedRanges({shadowRoots:[root]}),()=>sel.getComposedRanges(root),()=>sel.getComposedRanges()]
+:[()=>sel.getComposedRanges()];for(const fn of attempts){try{const composed=fn();if(composed&&composed.length){const live=makeLiveRange(composed[0]);if(live)return live;}
 }catch(_){}
 }
-return null;};if(root instanceof ShadowRoot&&typeof root.getSelection==='function'){try{const hit=tryFromSelection(root.getSelection());if(hit)return hit;}catch(_){}
+}
+if(sel.rangeCount>0){try{const r=sel.getRangeAt(0);if(r&&!r.collapsed&&containerEl.contains(r.startContainer)&&containerEl.contains(r.endContainer)){return r;}
+}catch(_){}
+}
+return null;};if(isShadow&&typeof root.getSelection==='function'){try{const hit=tryFromSelection(root.getSelection());if(hit)return hit;}catch(_){}
 }
 try{const hitW=tryFromSelection(W.getSelection?.());if(hitW)return hitW;}catch(_){}
 try{const hitD=tryFromSelection(window.getSelection?.());if(hitD)return hitD;}catch(_){}
+try{const hitDoc=tryFromSelection(document.getSelection?.());if(hitDoc)return hitDoc;}catch(_){}
 return null;}
 function resolveCurrentChatLocalMaskForClues(ridOverride=''){const rid=String(ridOverride||getCurrentChattingRoleId()||'').trim();const lib=Array.isArray(state.maskLibrary)?state.maskLibrary:[];if(!lib.length)return null;if(rid){const boundId=state.maskBindings?.[rid]||'';if(boundId){const hit=lib.find((m)=>m.id===boundId);if(hit)return hit;}
 const activeSiteId=activeRoleSiteMaskIdMap.get(rid)||fallbackRoleSiteMaskIdMap.get(rid)||'';if(activeSiteId){const hitBySrc=lib.find((m)=>String(m.sourceMaskId||'')===String(activeSiteId));if(hitBySrc)return hitBySrc;const sm=(state.maskSiteCache||[]).find((x)=>String(x.maskId)===String(activeSiteId));if(sm){const matched=findLocalMaskForSiteSync(sm);if(matched?.mask)return matched.mask;
@@ -4108,9 +4119,9 @@ const roleMasks=lib.filter((m)=>m.roleId===rid);if(roleMasks.length){return role
 }
 if(lastUsedGlobalSiteMaskId){const hitLast=lib.find((m)=>String(m.sourceMaskId||'')===String(lastUsedGlobalSiteMaskId));if(hitLast)return hitLast;}
 return null;}
-const CLUE_BOUNDARY_SEP_RE=/[\s\u3000,，.。;；:：!！?？、()（）\[\]【】{}「」『』《》<>""''"`~·•\-—–_|\\/]/;function getSelectionForNode(el){try{const root=typeof el?.getRootNode==='function'?el.getRootNode():null;if(root instanceof ShadowRoot&&typeof root.getSelection==='function'){const rs=root.getSelection();if(rs)return rs;}
+const CLUE_BOUNDARY_SEP_RE=/[\s\u3000,，.。;；:：!！?？、()（）\[\]【】{}「」『』《》<>""''"`~·•\-—–_|\\/]/;function getSelectionForNode(el){try{const root=typeof el?.getRootNode==='function'?el.getRootNode():null;if(isShadowRootNode(root)&&typeof root.getSelection==='function'){const rs=root.getSelection();if(rs)return rs;}
 }catch(_){}
-return W.getSelection?.()||window.getSelection?.()||null;}
+return W.getSelection?.()||window.getSelection?.()||document.getSelection?.()||null;}
 function serializeRichClueEditor(editorEl,cluesList,field='desc',selectionRange=null){const list=normalizeHiddenClues(cluesList||[]).filter((c)=>c.field===field);const cluesById=new Map(list.map((c)=>[c.id,c]));let raw='';const seenClues=[];const seenIds=new Set();let selStart=-1;let selEnd=-1;let selOverlapsClue=false;const hasRange=Boolean(selectionRange&&!selectionRange.collapsed&&editorEl&&editorEl.contains(selectionRange.startContainer)&&editorEl.contains(selectionRange.endContainer));
 const checkBoundary=(container,offset,currentRawLen)=>{if(!hasRange)return;if(selectionRange.startContainer===container&&selectionRange.startOffset===offset){if(selStart===-1)selStart=currentRawLen;}
 if(selectionRange.endContainer===container&&selectionRange.endOffset===offset){if(selEnd===-1)selEnd=currentRawLen;}
@@ -4194,18 +4205,29 @@ syncFromDom();}
 function normalizeLocalMaskRecord(raw={}){const rawRid=String(raw.roleId||'').trim();const roleId=isRealRoleId(rawRid)?rawRid:'';const hasExplicitHeader=Object.prototype.hasOwnProperty.call(raw,'memoryHeader');let memoryHeader=hasExplicitHeader?String(raw.memoryHeader??''):DEFAULT_MASK_MEMORY_HEADER;let memoryText=String(raw.memoryText??'');if(!hasExplicitHeader&&memoryText.trim()){
 const sp=splitLegacyCombinedMemoryField(memoryText);memoryHeader=sp.header;memoryText=sp.body;}else if(memoryText.trim()){const normBody=memoryText.replace(/\r\n/g,'\n').trim();const normHead=memoryHeader.replace(/\r\n/g,'\n').trim();if(normBody===normHead||normBody===DEFAULT_MASK_MEMORY_HEADER||normBody===LEGACY_MASK_MEMORY_HEADER){memoryText='';}
 }
-const normSep=normalizeMaskSepMode(raw.sepMode);const normDirId=String(raw.directiveId||'').trim();let editMode=(raw.editMode==='plain'||raw.editMode==='assembled')?raw.editMode:'';if(!editMode){const hasAssembledParts=Boolean(normDirId||memoryText.trim()||normSep!=='newline');editMode=hasAssembledParts?'assembled':'plain';}
-return{id:String(raw.id||makeMaskUid('msk')),editMode,roleId,roleName:isRealRoleId(roleId)?String(raw.roleName||'').trim():'',sourceMaskId:String(raw.sourceMaskId||'').trim(),lastSyncedHash:String(raw.lastSyncedHash||'').trim(),remark:String(raw.remark??'').slice(0,2000),maskName:String(raw.maskName??''),gender:String(raw.gender??'').slice(0,10),userDesc:String(raw.userDesc??raw.description??''),memoryHeader,memoryText:editMode==='plain'?'':memoryText,memoryEndTag:'',plainMemoryEndTag:normalizePlainMemoryEndTag(raw.plainMemoryEndTag),directiveId:editMode==='plain'?'':normDirId,sepMode:editMode==='plain'?'newline':normSep,favorite:String(raw.favorite??'').slice(0,600),hiddenClues:normalizeHiddenClues(raw.hiddenClues),command:String(raw.command??''),memBlockNames:String(raw.memBlockNames??'').trim().slice(0,120),attachMemCmd:Boolean(raw.attachMemCmd),memCmdOptOut:Boolean(raw.memCmdOptOut),updatedAt:Number(raw.updatedAt||Date.now()),};
+const normSep=normalizeMaskSepMode(raw.sepMode);const normDirIds=normalizeMaskDirectiveIds(raw.directiveIds,raw.directiveId);const rawPart3Extra=String(raw.part3ExtraText??'').replace(/\r\n/g,'\n');let editMode=(raw.editMode==='plain'||raw.editMode==='assembled')?raw.editMode:'';if(!editMode){const hasAssembledParts=Boolean(normDirIds.length||rawPart3Extra.trim()||memoryText.trim()||normSep!=='newline');
+editMode=hasAssembledParts?'assembled':'plain';}
+const finalDirIds=editMode==='plain'?[]:normDirIds;return{id:String(raw.id||makeMaskUid('msk')),editMode,roleId,roleName:isRealRoleId(roleId)?String(raw.roleName||'').trim():'',sourceMaskId:String(raw.sourceMaskId||'').trim(),lastSyncedHash:String(raw.lastSyncedHash||'').trim(),remark:String(raw.remark??'').slice(0,2000),maskName:String(raw.maskName??''),gender:String(raw.gender??'').slice(0,10),userDesc:String(raw.userDesc??raw.description??''),memoryHeader,memoryText:editMode==='plain'?'':memoryText,memoryEndTag:'',plainMemoryEndTag:normalizePlainMemoryEndTag(raw.plainMemoryEndTag),directiveId:finalDirIds[0]||'',directiveIds:finalDirIds,part3ExtraText:editMode==='plain'?'':rawPart3Extra,sepMode:editMode==='plain'?'newline':normSep,favorite:String(raw.favorite??'').slice(0,600),hiddenClues:normalizeHiddenClues(raw.hiddenClues),command:String(raw.command??''),memBlockNames:String(raw.memBlockNames??'').trim().slice(0,120),attachMemCmd:Boolean(raw.attachMemCmd),memCmdOptOut:Boolean(raw.memCmdOptOut),updatedAt:Number(raw.updatedAt||Date.now()),};
 }
 function normalizeSiteMaskRow(row={}){const maskId=String(row?.maskId??row?.id??'').trim();const toStr=(v)=>{if(v==null)return'';if(typeof v==='string')return v;try{return JSON.stringify(v);}catch(_){return String(v);}
 };return{maskId,remark:toStr(row?.remark),maskName:toStr(row?.maskName),gender:toStr(row?.gender),description:toStr(row?.description),favorite:toStr(row?.favorite),command:toStr(row?.command),createdAt:String(row?.createdAt||row?.createTime||''),};}
+function normalizeMaskDirectiveIds(rawIds,fallbackSingleId=''){const out=[];const seen=new Set();const pushId=(v)=>{const s=String(v||'').trim();if(!s||seen.has(s))return;seen.add(s);out.push(s);};if(Array.isArray(rawIds)){rawIds.forEach(pushId);}else if(fallbackSingleId){pushId(fallbackSingleId);}
+return out.slice(0,20);}
+function getMaskDirectiveIds(maskObj){if(!maskObj||typeof maskObj!=='object')return[];if(Array.isArray(maskObj.directiveIds))return normalizeMaskDirectiveIds(maskObj.directiveIds);return normalizeMaskDirectiveIds(null,maskObj.directiveId);}
+function resolveMaskDirectiveEntry(id,dirPool=null,cmdPool=null){const key=String(id||'').trim();if(!key)return null;if(key.startsWith('ext:')){const rawId=key.slice(4);const cmds=Array.isArray(cmdPool)?cmdPool:(state.quickCmds||[]);const hit=cmds.find((x)=>x&&x.id===rawId);if(!hit)return null;const name=String(hit.remark||'').trim()
+||String(hit.content||'').replace(/\s+/g,' ').trim().slice(0,18)
+||'未命名指令';return{id:key,rawId,source:'extras',group:String(hit.group||'').trim(),name,content:String(hit.content||'')};}
+const dirs=Array.isArray(dirPool)?dirPool:(state.maskDirectives||[]);const hit=dirs.find((d)=>d&&d.id===key);if(!hit)return null;return{id:key,rawId:key,source:'mask',group:'',name:String(hit.name||'未命名指令'),content:String(hit.content||'')};}
+function getMaskDirectivesList(maskObj,dirPool=null,cmdPool=null){const ids=getMaskDirectiveIds(maskObj);const out=[];for(const id of ids){const hit=resolveMaskDirectiveEntry(id,dirPool,cmdPool);if(hit)out.push(hit);}
+return out;}
+function maskHasDirectiveId(maskObj,dirId){const target=String(dirId||'').trim();if(!target)return false;return getMaskDirectiveIds(maskObj).includes(target);}
+function formatMaskDirectivesBrief(maskObj){const list=getMaskDirectivesList(maskObj);const hasExtra=Boolean(String(maskObj?.part3ExtraText||'').trim());if(!list.length)return hasExtra?'仅补充手写':'不使用';if(list.length===1)return hasExtra?`${list[0].name} +手写`:(list[0].name||'未命名指令');return`${list[0].name} 等 ${list.length} 条${hasExtra?'+手写':''}`;}
 function assembleMaskPayload(localMask,roleIdOverride=''){const rawUserDesc=String(localMask?.userDesc??'').replace(/\r\n/g,'\n');const maskedUserDesc=renderTextWithHiddenClues(rawUserDesc,localMask?.hiddenClues,'desc');const maskedFav=renderTextWithHiddenClues(String(localMask?.favorite??''),localMask?.hiddenClues,'fav');let description='';if(isMaskPlainMode(localMask)){
 description=maskedUserDesc.trim();}else{const part1=maskedUserDesc.trim();const part2=assembleMaskMemoryBlock(localMask);const sepMode=normalizeMaskSepMode(localMask?.sepMode);const customTag=getCustomMaskSepTag(sepMode);let bodyDesc=(part1&&part2)?`${part1}\n\n${part2}`:(part1||part2);if(customTag){if(!bodyDesc){bodyDesc=customTag;}else if(!bodyDesc.endsWith(customTag)){
 bodyDesc=`${bodyDesc}\n${customTag}`;}
 }
-const dir=localMask?.directiveId
-?state.maskDirectives.find((d)=>d.id===localMask.directiveId)
-:null;const dirText=dir?String(dir.content||'').trim():'';const sep=sepMode==='dash'?'\n\n----\n\n':'\n\n';const alreadyHasDir=Boolean(bodyDesc&&dirText&&isDirectiveContentAlreadyInBody(bodyDesc,dirText));description=(bodyDesc&&dirText&&!alreadyHasDir)
+const dirs=getMaskDirectivesList(localMask);const dirChunks=[];for(const d of dirs){const dt=String(d?.content||'').replace(/\r\n/g,'\n').trim();if(!dt)continue;if(bodyDesc&&isDirectiveContentAlreadyInBody(bodyDesc,dt))continue;dirChunks.push(dt);}
+const extraP3=String(localMask?.part3ExtraText||'').replace(/\r\n/g,'\n').trim();if(extraP3)dirChunks.push(extraP3);const dirText=dirChunks.join('\n\n');const sep=sepMode==='dash'?'\n\n----\n\n':'\n\n';description=(bodyDesc&&dirText)
 ?`${bodyDesc}${sep}${dirText}`
 :(bodyDesc||dirText);}
 return{remark:String(localMask?.remark??'').trim()||String(localMask?.maskName??'').trim()||'未命名面具',maskName:String(localMask?.maskName??'').trim(),gender:String(localMask?.gender??'').trim().slice(0,10),description,favorite:maskedFav.slice(0,200),command:getEffectiveMaskCommand(localMask,roleIdOverride),};}
@@ -4275,22 +4297,27 @@ grams.set(g,(grams.get(g)||0)+1);}
 let inter=0;for(let i=0;i<lenB;i++){const g=b.slice(i,i+3);const c=grams.get(g)||0;if(c>0){inter++;grams.set(g,c-1);}
 }
 return(2*inter)/(lenA+lenB);}
-function trySplitSiteDescriptionWithDirectives(fullDesc,existingMask=null){const raw=String(fullDesc||'').replace(/\r\n/g,'\n').trim();let bodyText=raw;let directiveId='';let sepMode='newline';let directiveModified=false;let webDirectiveText='';let localDirectiveName='';const preferredDirId=String(existingMask?.directiveId||'').trim();const preferredCustomTag=getCustomMaskSepTag(normalizeMaskSepMode(existingMask?.sepMode));
-const orderedDirectives=[];if(preferredDirId){const pref=state.maskDirectives.find((d)=>d.id===preferredDirId);if(pref)orderedDirectives.push({dir:pref,isPreferred:true});}
-state.maskDirectives
-.filter((d)=>d&&d.id!==preferredDirId)
+function trySplitSiteDescriptionWithDirectives(fullDesc,existingMask=null){const raw=String(fullDesc||'').replace(/\r\n/g,'\n').trim();let bodyText=raw;let directiveId='';let sepMode='newline';let directiveModified=false;let webDirectiveText='';let localDirectiveName='';const preferredDirIds=getMaskDirectiveIds(existingMask);const preferredDirSet=new Set(preferredDirIds);
+const preferredCustomTag=getCustomMaskSepTag(normalizeMaskSepMode(existingMask?.sepMode));const allPoolDirs=[...(state.maskDirectives||[]).filter((d)=>d&&d.id).map((d)=>({id:d.id,name:d.name||'',content:String(d.content||'')})),...(state.quickCmds||[]).filter((c)=>c&&c.id).map((c)=>({id:`ext:${c.id}`,name:String(c.remark||'').trim()||String(c.content||'').replace(/\s+/g,' ').trim().slice(0,18),content:String(c.content||''),})),];
+const orderedDirectives=[];for(let pi=preferredDirIds.length-1;pi>=0;pi--){const pref=allPoolDirs.find((d)=>d.id===preferredDirIds[pi]);if(pref)orderedDirectives.push({dir:pref,isPreferred:true});}
+allPoolDirs
+.filter((d)=>d&&!preferredDirSet.has(d.id))
 .sort((a,b)=>String(b.content||'').length-String(a.content||'').length)
 .forEach((d)=>orderedDirectives.push({dir:d,isPreferred:false}));const rawLines=raw?raw.split('\n'):[];const nonEmptyIdxMap=[];for(let i=0;i<rawLines.length;i++){const t=normalizeDirectiveLineLoose(rawLines[i]);if(t)nonEmptyIdxMap.push({idx:i,text:t});}
 const extractPrefixAndSep=(prefixStr)=>{const p=String(prefixStr||'');if(/(?:^|\n)\s*----\s*\n?\s*$/.test(p)){return{body:p.replace(/(?:^|\n)\s*----\s*\n?\s*$/,'').trim(),sep:'dash'};}
-return{body:p.trim(),sep:'newline'};};if(raw&&orderedDirectives.length){for(const{dir:d}of orderedDirectives){const dt=String(d.content||'').replace(/\r\n/g,'\n').trim();if(!dt||dt.length<8)continue;if(raw===dt||normalizeDirectiveCompareBlock(raw)===normalizeDirectiveCompareBlock(dt)){bodyText='';directiveId=d.id;sepMode='newline';localDirectiveName=d.name||'';
-break;}
-if(raw.endsWith(dt)){const prefix=raw.slice(0,raw.length-dt.length);if(/\n\s*----\s*\n\s*$/.test(prefix)){bodyText=prefix.replace(/\n\s*----\s*\n\s*$/,'').trim();directiveId=d.id;sepMode='dash';localDirectiveName=d.name||'';break;}
-if(/\n\s*$/.test(prefix)){bodyText=prefix.trim();directiveId=d.id;sepMode='newline';localDirectiveName=d.name||'';break;}
+return{body:p.trim(),sep:'newline'};};const peeledDirIdsRev=[];const peeledDirNamesRev=[];const peeledSeen=new Set();if(raw&&orderedDirectives.length){let curWork=raw;let lastSep='newline';for(let round=0;round<12&&curWork;round++){const curLines=curWork.split('\n');const curNonEmpty=[];for(let i=0;i<curLines.length;i++){const t=normalizeDirectiveLineLoose(curLines[i]);
+if(t)curNonEmpty.push({idx:i,text:t});}
+let matchedThisRound=false;for(const{dir:d}of orderedDirectives){if(peeledSeen.has(d.id))continue;const dt=String(d.content||'').replace(/\r\n/g,'\n').trim();if(!dt||dt.length<8)continue;if(curWork===dt||normalizeDirectiveCompareBlock(curWork)===normalizeDirectiveCompareBlock(dt)){curWork='';lastSep='newline';peeledSeen.add(d.id);peeledDirIdsRev.push(d.id);peeledDirNamesRev.push(d.name||'');
+matchedThisRound=true;break;}
+if(curWork.endsWith(dt)){const prefix=curWork.slice(0,curWork.length-dt.length);if(/\n\s*----\s*\n\s*$/.test(prefix)){curWork=prefix.replace(/\n\s*----\s*\n\s*$/,'').trim();lastSep='dash';peeledSeen.add(d.id);peeledDirIdsRev.push(d.id);peeledDirNamesRev.push(d.name||'');matchedThisRound=true;break;}
+if(/\n\s*$/.test(prefix)){curWork=prefix.trim();lastSep='newline';peeledSeen.add(d.id);peeledDirIdsRev.push(d.id);peeledDirNamesRev.push(d.name||'');matchedThisRound=true;break;}
 }
-const dtNonEmpty=dt.split('\n').map(normalizeDirectiveLineLoose).filter(Boolean);if(dtNonEmpty.length>0&&nonEmptyIdxMap.length>=dtNonEmpty.length){const tailSlice=nonEmptyIdxMap.slice(nonEmptyIdxMap.length-dtNonEmpty.length);const allMatch=tailSlice.every((item,k)=>item.text===dtNonEmpty[k]);if(allMatch){const cutLineIdx=tailSlice[0].idx;const res=extractPrefixAndSep(rawLines.slice(0,cutLineIdx).join('\n'));
-bodyText=res.body;sepMode=res.sep;directiveId=d.id;localDirectiveName=d.name||'';break;}
+const dtNonEmpty=dt.split('\n').map(normalizeDirectiveLineLoose).filter(Boolean);if(dtNonEmpty.length>0&&curNonEmpty.length>=dtNonEmpty.length){const tailSlice=curNonEmpty.slice(curNonEmpty.length-dtNonEmpty.length);const allMatch=tailSlice.every((item,k)=>item.text===dtNonEmpty[k]);if(allMatch){const cutLineIdx=tailSlice[0].idx;const res=extractPrefixAndSep(curLines.slice(0,cutLineIdx).join('\n'));
+curWork=res.body;lastSep=res.sep;peeledSeen.add(d.id);peeledDirIdsRev.push(d.id);peeledDirNamesRev.push(d.name||'');matchedThisRound=true;break;}
 }
 }
+if(!matchedThisRound)break;}
+if(peeledDirIdsRev.length){bodyText=curWork;sepMode=lastSep;directiveId=peeledDirIdsRev[peeledDirIdsRev.length-1];localDirectiveName=peeledDirNamesRev.slice().reverse().filter(Boolean).join(' + ');}
 }
 if(!directiveId&&raw&&orderedDirectives.length){let bestFuzzy=null;for(const{dir:d,isPreferred}of orderedDirectives){const dt=String(d.content||'').replace(/\r\n/g,'\n').trim();if(!dt||dt.length<8)continue;const dtNonEmpty=dt.split('\n').map(normalizeDirectiveLineLoose).filter(Boolean);if(!dtNonEmpty.length)continue;const head0=dtNonEmpty[0];const head1=dtNonEmpty.length>=2?dtNonEmpty[1]:'';
 const head2=dtNonEmpty.length>=3?dtNonEmpty[2]:'';const minSearchPos=nonEmptyIdxMap.length<=500
@@ -4344,7 +4371,9 @@ if(idx!==-1){userDesc=bodyText.slice(0,idx).trim();memoryHeader=h;memoryText=bod
 if(!matchedByHeader){const memMatch=bodyText.match(/(?:^|\n)(###\s*历史回忆总结(?:\n-[^\n]*[：:])?|【(?:历史回忆总结|记忆区域|故事回忆|与\{\{char\}\}的经历)】)/);if(memMatch&&memMatch.index!=null){const offset=memMatch[0].startsWith('\n')?1:0;const splitAt=memMatch.index+offset;const foundHead=String(memMatch[1]||'').trim();userDesc=bodyText.slice(0,splitAt).trim();memoryHeader=foundHead||DEFAULT_MASK_MEMORY_HEADER;
 memoryText=bodyText.slice(splitAt+foundHead.length).trim();}
 }
-return{userDesc,memoryHeader,memoryText,memoryEndTag,directiveId,sepMode,directiveModified,webDirectiveText,localDirectiveName,};}
+const finalDirectiveIds=peeledDirIdsRev.length
+?peeledDirIdsRev.slice().reverse()
+:(directiveId?[directiveId]:[]);return{userDesc,memoryHeader,memoryText,memoryEndTag,directiveId:finalDirectiveIds[0]||'',directiveIds:finalDirectiveIds,sepMode,directiveModified,webDirectiveText,localDirectiveName,};}
 function buildInlineDirectiveDiffHtml(oldText,newText){const cleanBlock=(txt)=>String(txt||'')
 .replace(/[\u200B-\u200D\uFEFF]/g,'')
 .replace(/\r\n/g,'\n')
@@ -4565,7 +4594,7 @@ function areAllSiteMasksStoredLocally(){if(!state.maskLibrary.length)return fals
 function createLocalMaskFromSiteMask(siteMask,siteHash='',precomputedSplit=null){const finalHash=siteHash||computeMaskPayloadHash(siteMask);const cmdSplit=trySplitSiteCommandWithMemPrompt(siteMask.command);const rawDesc=String(siteMask.description||'').replace(/\r\n/g,'\n').trim();const detectedPlainMem=findPlainMaskMemorySection(rawDesc,DEFAULT_MASK_MEMORY_HEADER);
 const useAssembled=Boolean(precomputedSplit&&precomputedSplit._asAssembled);const rec=normalizeLocalMaskRecord({id:makeMaskUid('msk'),editMode:useAssembled?'assembled':'plain',roleId:'',roleName:'',sourceMaskId:siteMask.maskId,lastSyncedHash:finalHash,remark:siteMask.remark||siteMask.maskName||`平台面具 ${siteMask.maskId}`,maskName:siteMask.maskName||'',gender:siteMask.gender||'',userDesc:useAssembled?precomputedSplit.userDesc:rawDesc,memoryHeader:useAssembled
 ?precomputedSplit.memoryHeader
-:(detectedPlainMem.found?detectedPlainMem.headerText:DEFAULT_MASK_MEMORY_HEADER),memoryText:useAssembled?precomputedSplit.memoryText:'',memoryEndTag:'',directiveId:useAssembled?precomputedSplit.directiveId:'',sepMode:useAssembled?precomputedSplit.sepMode:'newline',favorite:siteMask.favorite||'',command:cmdSplit.command,memBlockNames:cmdSplit.blockNames||'',attachMemCmd:cmdSplit.attachMemCmd,updatedAt:Date.now(),});
+:(detectedPlainMem.found?detectedPlainMem.headerText:DEFAULT_MASK_MEMORY_HEADER),memoryText:useAssembled?precomputedSplit.memoryText:'',memoryEndTag:'',directiveId:useAssembled?precomputedSplit.directiveId:'',directiveIds:useAssembled?(precomputedSplit.directiveIds||(precomputedSplit.directiveId?[precomputedSplit.directiveId]:[])):[],sepMode:useAssembled?precomputedSplit.sepMode:'newline',favorite:siteMask.favorite||'',command:cmdSplit.command,memBlockNames:cmdSplit.blockNames||'',attachMemCmd:cmdSplit.attachMemCmd,updatedAt:Date.now(),});
 state.maskLibrary.unshift(rec);return rec;}
 function backupSiteMaskIfMissing(siteMask){if(!siteMask||!siteMask.maskId)return false;if(findLocalMaskForSiteSync(siteMask))return false;createLocalMaskFromSiteMask(siteMask);return true;}
 async function syncUpdatedLocalMaskToSiteIfPresent(localMask,prevSyncedHash=''){if(!localMask||!localMask.sourceMaskId)return{synced:false,reason:'not-linked'};if(!(await ensureAuthToken(true)))return{synced:false,reason:'no-auth'};try{const siteMasks=await fetchAllSiteMasks([],{allowActiveRefresh:true});const slot=siteMasks.find((sm)=>sm.maskId===localMask.sourceMaskId);
@@ -4587,22 +4616,23 @@ if(!diffPreview.hunks.length)return{action:'none'};if(silent)return{action:'sile
 (d)=>normalizeDirectiveIgnoreBreaks(d.content)===webCompact
 );let targetDir=existingSame;if(!targetDir){const newName=buildUniqueChangedDirName(dirObj.name||'通用指令',charLabel||maskTitle);targetDir={id:makeMaskUid('dir'),name:newName,content:split.webDirectiveText.trim(),updatedAt:Date.now(),};state.maskDirectives.unshift(targetDir);state.maskDirectivesOpen=true;if(!savedNewDirNames.includes(newName))savedNewDirNames.push(newName);
 }
-split.directiveId=targetDir.id;split.directiveModified=false;flashDirIds.push(targetDir.id);return{action:'save-new',dirName:targetDir.name};}
-if(choice==='push-local'){split.directiveId=dirObj.id;split.directiveModified=false;return{action:'push-local',dirName:dirObj.name||'通用指令'};}
+split.directiveId=targetDir.id;split.directiveIds=[targetDir.id];split.directiveModified=false;flashDirIds.push(targetDir.id);return{action:'save-new',dirName:targetDir.name};}
+if(choice==='push-local'){split.directiveId=dirObj.id;split.directiveIds=[dirObj.id];split.directiveModified=false;return{action:'push-local',dirName:dirObj.name||'通用指令'};}
 return{action:'skip'};};const pushLocalMaskBackToSite=async(localRec,sm)=>{const nextPayload=assembleMaskPayload(localRec);const nextHash=computeMaskPayloadHash(nextPayload);try{await updateSiteMaskApi(sm.maskId,nextPayload);localRec.lastSyncedHash=nextHash;localRec.updatedAt=Date.now();Object.assign(sm,nextPayload);const disp=getMaskDisplayTitle(localRec);if(!pushedWebNames.includes(disp))pushedWebNames.push(disp);
 return true;}catch(pushErr){pushWebErrors.push(`${getMaskDisplayTitle(localRec)}：${pushErr?.message||pushErr}`);addDiagLog('error',`以本地通用指令覆盖网页面具失败: ${getMaskDisplayTitle(localRec)}`,pushErr?.message||String(pushErr));return false;}
 };for(const sm of siteMasks){const sHash=computeMaskPayloadHash(sm);const hit=findLocalMaskForSiteSync(sm);if(hit){const matchedLocal=hit.mask;const localAssembled=assembleMaskPayload(matchedLocal);const localExact=computeMaskPayloadHash(localAssembled);const mTitle=getMaskDisplayTitle(matchedLocal);const cLabel=getCharLabelForDir(matchedLocal,sm);const matchedIsPlain=isMaskPlainMode(matchedLocal);
 if(hit.matchType==='id-remark'){if(localExact!==sHash){let split=null;let cRes={action:'none'};if(!matchedIsPlain){split=trySplitSiteDescriptionWithDirectives(sm.description,matchedLocal);cRes=await resolveDirectiveConflictIfNeeded(split,mTitle,cLabel);if(cRes.action==='skip'){skippedConflictCount++;continue;}
 }
 applySiteMaskFieldsToLocal(matchedLocal,sm,sHash,split);if(cRes.action==='push-local'){await pushLocalMaskBackToSite(matchedLocal,sm);}
-updated++;flashMaskIds.push(matchedLocal.id);updatedNames.push(mTitle);touchedGroupKeys.add(getMaskGroupKey(matchedLocal));}else{if(!matchedIsPlain&&!matchedLocal.directiveId&&state.maskDirectives.length){const repairSplit=trySplitSiteDescriptionWithDirectives(sm.description,matchedLocal);if(repairSplit.directiveId){const cRes=await resolveDirectiveConflictIfNeeded(repairSplit,mTitle,cLabel);
+updated++;flashMaskIds.push(matchedLocal.id);updatedNames.push(mTitle);touchedGroupKeys.add(getMaskGroupKey(matchedLocal));}else{if(!matchedIsPlain&&!getMaskDirectiveIds(matchedLocal).length&&state.maskDirectives.length){const repairSplit=trySplitSiteDescriptionWithDirectives(sm.description,matchedLocal);if(repairSplit.directiveId){const cRes=await resolveDirectiveConflictIfNeeded(repairSplit,mTitle,cLabel);
 if(cRes.action==='skip'){skippedConflictCount++;continue;}
 applySiteMaskFieldsToLocal(matchedLocal,sm,sHash,repairSplit);if(cRes.action==='push-local'){await pushLocalMaskBackToSite(matchedLocal,sm);}
 updated++;flashMaskIds.push(matchedLocal.id);updatedNames.push(mTitle);touchedGroupKeys.add(getMaskGroupKey(matchedLocal));continue;}
 }
 if(matchedLocal.lastSyncedHash!==sHash){matchedLocal.lastSyncedHash=sHash;linked++;}
 }
-}else{let repairedHere=false;if(!matchedIsPlain&&!matchedLocal.directiveId&&state.maskDirectives.length){const repairSplit=trySplitSiteDescriptionWithDirectives(sm.description,matchedLocal);if(repairSplit.directiveId){const cRes=await resolveDirectiveConflictIfNeeded(repairSplit,mTitle,cLabel);if(cRes.action==='skip'){skippedConflictCount++;continue;}
+}else{let repairedHere=false;if(!matchedIsPlain&&!getMaskDirectiveIds(matchedLocal).length&&state.maskDirectives.length){const repairSplit=trySplitSiteDescriptionWithDirectives(sm.description,matchedLocal);if(repairSplit.directiveId){const cRes=await resolveDirectiveConflictIfNeeded(repairSplit,mTitle,cLabel);if(cRes.action==='skip'){skippedConflictCount++;continue;
+}
 applySiteMaskFieldsToLocal(matchedLocal,sm,sHash,repairSplit);if(cRes.action==='push-local'){await pushLocalMaskBackToSite(matchedLocal,sm);}
 updated++;flashMaskIds.push(matchedLocal.id);updatedNames.push(mTitle);touchedGroupKeys.add(getMaskGroupKey(matchedLocal));repairedHere=true;}
 }
@@ -4748,8 +4778,8 @@ return false;}finally{state.maskBusy=false;syncBackgroundRunningUI();if(state.vi
 function applySiteMaskFieldsToLocal(localMask,siteMask,siteHash='',precomputedSplit=null){if(!localMask||!siteMask)return;const finalHash=siteHash||computeMaskPayloadHash(siteMask);const cmdSplit=trySplitSiteCommandWithMemPrompt(siteMask.command);const prevClues=normalizeHiddenClues(localMask.hiddenClues);localMask.remark=siteMask.remark||localMask.remark||siteMask.maskName||'';
 localMask.maskName=siteMask.maskName||'';localMask.gender=siteMask.gender||'';let restoredDescClues=[];if(isMaskPlainMode(localMask)){const rawDesc=String(siteMask.description||'').replace(/\r\n/g,'\n').trim();const restored=restoreHiddenCluesIntoWebText(rawDesc,prevClues,'desc');localMask.userDesc=restored.text;restoredDescClues=restored.clues;const detectedMem=findPlainMaskMemorySection(restored.text,localMask.memoryHeader||DEFAULT_MASK_MEMORY_HEADER);
 if(detectedMem.found&&!String(localMask.memoryHeader||'').trim()){localMask.memoryHeader=detectedMem.headerText;}
-localMask.memoryText='';localMask.memoryEndTag='';localMask.directiveId='';localMask.sepMode='newline';}else{const split=precomputedSplit||trySplitSiteDescriptionWithDirectives(siteMask.description,localMask);const restored=restoreHiddenCluesIntoWebText(split.userDesc,prevClues,'desc');localMask.userDesc=restored.text;restoredDescClues=restored.clues;localMask.memoryHeader=split.memoryHeader;
-localMask.memoryText=split.memoryText;localMask.memoryEndTag=split.memoryEndTag;localMask.directiveId=split.directiveId;localMask.sepMode=split.sepMode;}
+localMask.memoryText='';localMask.memoryEndTag='';localMask.directiveId='';localMask.directiveIds=[];localMask.sepMode='newline';}else{const split=precomputedSplit||trySplitSiteDescriptionWithDirectives(siteMask.description,localMask);const restored=restoreHiddenCluesIntoWebText(split.userDesc,prevClues,'desc');localMask.userDesc=restored.text;restoredDescClues=restored.clues;
+localMask.memoryHeader=split.memoryHeader;localMask.memoryText=split.memoryText;localMask.memoryEndTag=split.memoryEndTag;localMask.directiveIds=split.directiveIds||(split.directiveId?[split.directiveId]:[]);localMask.directiveId=localMask.directiveIds[0]||'';localMask.sepMode=split.sepMode;}
 const restoredFav=restoreHiddenCluesIntoWebText(siteMask.favorite||'',prevClues,'fav');localMask.favorite=restoredFav.text;localMask.hiddenClues=[...restoredDescClues,...restoredFav.clues];localMask.command=cmdSplit.command;localMask.memBlockNames=cmdSplit.blockNames||'';localMask.attachMemCmd=cmdSplit.attachMemCmd;localMask.sourceMaskId=String(siteMask.maskId||localMask.sourceMaskId||'');
 localMask.lastSyncedHash=finalHash;localMask.updatedAt=Date.now();if(cmdSplit.blockNames){const boundRid=resolveMaskRoleIdForMem(localMask);if(boundRid)adoptMaskBlockNamesForRole(boundRid,cmdSplit.blockNames);}
 }
@@ -4801,9 +4831,11 @@ const isAssembled=mode==='assembled';const bodyParas=[];const addDocTitle=(text)
 state.maskDirectives.forEach((d,idx)=>{addCardTitle(`${idx+1}. ${d.name}`);addMultilineText(d.content);});}
 const grpMap=new Map();for(const m of state.maskLibrary){const gKey=getMaskGroupKey(m);let gTitle='面具暂存处';if(isRealRoleId(gKey)){const hit=state.roles.find((r)=>r.id===gKey);gTitle=hit?getRoleDisplayName(hit):(m.roleName||`角色 ${gKey.slice(0,8)}`);}
 if(!grpMap.has(gKey))grpMap.set(gKey,{key:gKey,title:gTitle,masks:[]});grpMap.get(gKey).masks.push(m);}
-const sortedGroups=[...grpMap.values()].sort((a,b)=>{if(a.key===MASK_GROUP_UNCLASSIFIED)return-1;if(b.key===MASK_GROUP_UNCLASSIFIED)return 1;return a.title.localeCompare(b.title,'zh-CN');});for(const g of sortedGroups){addSectionHeading(`${g.title}（${g.masks.length} 个）`,'1E3A8A','BFDBFE');g.masks.forEach((m,idx)=>{const assembled=assembleMaskPayload(m);const dirObj=m.directiveId?state.maskDirectives.find((d)=>d.id===m.directiveId):null;
+const sortedGroups=[...grpMap.values()].sort((a,b)=>{if(a.key===MASK_GROUP_UNCLASSIFIED)return-1;if(b.key===MASK_GROUP_UNCLASSIFIED)return 1;return a.title.localeCompare(b.title,'zh-CN');});for(const g of sortedGroups){addSectionHeading(`${g.title}（${g.masks.length} 个）`,'1E3A8A','BFDBFE');g.masks.forEach((m,idx)=>{const assembled=assembleMaskPayload(m);const dirObjs=getMaskDirectivesList(m);
 addCardTitle(`${idx+1}. ${getMaskDisplayTitle(m)}`);addFieldLabel('备注：',m.remark||'（空）');addFieldLabel('名称：',m.maskName||'（空）');addFieldLabel('性别：',m.gender||'（空）');if(isMaskPlainMode(m)){addFieldLabel('我的描述（完整面具）：');addMultilineText(m.userDesc);}else if(isAssembled){addFieldLabel('我的描述（已拼接人设、记忆与全局指令）：');addMultilineText(assembled.description);}else{addFieldLabel('我的描述 · Part 1 人设区域：');
-addMultilineText(m.userDesc);addFieldLabel('我的描述 · Part 2 记忆区域：');addMultilineText(assembleMaskMemoryBlock(m));addFieldLabel('我的描述 · Part 3 搭配全局指令：',dirObj?`${dirObj.name}（${formatMaskSepLabel(m.sepMode)}）`:(getCustomMaskSepTag(m.sepMode)?`不使用（分隔标签：${getCustomMaskSepTag(m.sepMode)}）`:'不使用'));}
+addMultilineText(m.userDesc);addFieldLabel('我的描述 · Part 2 记忆区域：');addMultilineText(assembleMaskMemoryBlock(m));addFieldLabel('我的描述 · Part 3 指令区：',dirObjs.length?`${dirObjs.map((d)=>d.name).join(' + ')}（${formatMaskSepLabel(m.sepMode)}）`:(getCustomMaskSepTag(m.sepMode)?`不使用（分隔标签：${getCustomMaskSepTag(m.sepMode)}）`:'不使用'));if(String(m.part3ExtraText||'').trim()){
+addFieldLabel('我的描述 · Part 3 补充手写指令：');addMultilineText(m.part3ExtraText);}
+}
 addFieldLabel('我的喜好：');addMultilineText(m.favorite);addFieldLabel('指令：');addMultilineText(m.command);});}
 const documentXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -4855,15 +4887,12 @@ if(joined)return joined;}else if(typeof v==='object'){try{const j=JSON.stringify
 }
 return'';};const maskNameVal=pickStr(rawItem.maskName,rawItem.name,rawItem.title,rawItem.charName,rawItem.characterName);const remarkVal=pickStr(rawItem.remark,rawItem.alias,rawItem.note,maskNameVal);const descVal=pickStr(rawItem.userDesc,rawItem.description,rawItem.desc,rawItem.persona,rawItem.profile,rawItem.setting,rawItem.content,rawItem.bio,rawItem.text
 );const favVal=pickStr(rawItem.favorite,rawItem.likes,rawItem.like,rawItem.hobby,rawItem.hobbies,rawItem.preferences);const cmdVal=pickStr(rawItem.command,rawItem.prompt,rawItem.systemPrompt,rawItem.system_prompt,rawItem.instruction,rawItem.instructions);let editMode=(rawItem.editMode==='plain'||rawItem.editMode==='assembled')?rawItem.editMode:'';let finalUserDesc=descVal;
-let finalMemText=String(rawItem.memoryText??'');let finalDirId=String(rawItem.directiveId||'').trim();let finalSepMode=normalizeMaskSepMode(rawItem.sepMode);if(!editMode){editMode='plain';const hasLegacyParts=Boolean(finalDirId||finalMemText.trim()||finalSepMode!=='newline');if(hasLegacyParts){const tempRecord=normalizeLocalMaskRecord({...rawItem,editMode:'assembled',remark:remarkVal,maskName:maskNameVal,userDesc:descVal,memoryText:finalMemText,directiveId:finalDirId,sepMode:finalSepMode,favorite:favVal,command:cmdVal,});
-const dirHit=finalDirId
-?(dirLookupList.find((d)=>d.id===finalDirId)||state.maskDirectives.find((d)=>d.id===finalDirId))
-:null;const p1=String(tempRecord.userDesc||'').trim();const p2=assembleMaskMemoryBlock(tempRecord);const cTag=getCustomMaskSepTag(finalSepMode);let body=(p1&&p2)?`${p1}\n\n${p2}`:(p1||p2);if(cTag)body=body?(body.endsWith(cTag)?body:`${body}\n${cTag}`):cTag;const dText=dirHit?String(dirHit.content||'').trim():'';const sep=finalSepMode==='dash'?'\n\n----\n\n':'\n\n';
-finalUserDesc=(body&&dText&&!isDirectiveContentAlreadyInBody(body,dText))
-?`${body}${sep}${dText}`
-:(body||dText);}
-finalMemText='';finalDirId='';finalSepMode='newline';}
-const rawSourceId=String(rawItem.sourceMaskId||rawItem.maskId||'').trim();const safeSourceMaskId=(!forceShared&&isCmhNative&&/^\d+$/.test(rawSourceId))?rawSourceId:'';return normalizeLocalMaskRecord({...rawItem,id:String(rawItem.id||makeMaskUid(forceShared?'shmsk':'msk')),editMode,roleId:forceShared?'':rawItem.roleId,roleName:forceShared?'':rawItem.roleName,sourceMaskId:safeSourceMaskId,lastSyncedHash:(!forceShared&&safeSourceMaskId)?String(rawItem.lastSyncedHash||''):'',remark:remarkVal,maskName:maskNameVal,gender:pickStr(rawItem.gender,rawItem.sex),userDesc:finalUserDesc,...(Object.prototype.hasOwnProperty.call(rawItem,'memoryHeader')?{memoryHeader:rawItem.memoryHeader}:{}),memoryText:finalMemText,memoryEndTag:'',directiveId:finalDirId,sepMode:finalSepMode,favorite:favVal,command:cmdVal,attachMemCmd:Boolean(rawItem.attachMemCmd),});
+let finalMemText=String(rawItem.memoryText??'');let finalDirIds=normalizeMaskDirectiveIds(rawItem.directiveIds,rawItem.directiveId);let finalSepMode=normalizeMaskSepMode(rawItem.sepMode);if(!editMode){editMode='plain';const hasLegacyParts=Boolean(finalDirIds.length||finalMemText.trim()||finalSepMode!=='newline');if(hasLegacyParts){const tempRecord=normalizeLocalMaskRecord({
+...rawItem,editMode:'assembled',remark:remarkVal,maskName:maskNameVal,userDesc:descVal,memoryText:finalMemText,directiveIds:finalDirIds,directiveId:finalDirIds[0]||'',sepMode:finalSepMode,favorite:favVal,command:cmdVal,});const p1=String(tempRecord.userDesc||'').trim();const p2=assembleMaskMemoryBlock(tempRecord);const cTag=getCustomMaskSepTag(finalSepMode);let body=(p1&&p2)?`${p1}\n\n${p2}`:(p1||p2);
+if(cTag)body=body?(body.endsWith(cTag)?body:`${body}\n${cTag}`):cTag;const dirChunks=[];for(const did of finalDirIds){const hit=resolveMaskDirectiveEntry(did,dirLookupList.length?[...dirLookupList,...(state.maskDirectives||[])]:null);const dt=hit?String(hit.content||'').trim():'';if(dt&&!(body&&isDirectiveContentAlreadyInBody(body,dt)))dirChunks.push(dt);}
+const extraP3=String(rawItem.part3ExtraText||'').replace(/\r\n/g,'\n').trim();if(extraP3)dirChunks.push(extraP3);const dText=dirChunks.join('\n\n');const sep=finalSepMode==='dash'?'\n\n----\n\n':'\n\n';finalUserDesc=(body&&dText)?`${body}${sep}${dText}`:(body||dText);}
+finalMemText='';finalDirIds=[];finalSepMode='newline';}
+const rawSourceId=String(rawItem.sourceMaskId||rawItem.maskId||'').trim();const safeSourceMaskId=(!forceShared&&isCmhNative&&/^\d+$/.test(rawSourceId))?rawSourceId:'';return normalizeLocalMaskRecord({...rawItem,id:String(rawItem.id||makeMaskUid(forceShared?'shmsk':'msk')),editMode,roleId:forceShared?'':rawItem.roleId,roleName:forceShared?'':rawItem.roleName,sourceMaskId:safeSourceMaskId,lastSyncedHash:(!forceShared&&safeSourceMaskId)?String(rawItem.lastSyncedHash||''):'',remark:remarkVal,maskName:maskNameVal,gender:pickStr(rawItem.gender,rawItem.sex),userDesc:finalUserDesc,...(Object.prototype.hasOwnProperty.call(rawItem,'memoryHeader')?{memoryHeader:rawItem.memoryHeader}:{}),memoryText:finalMemText,memoryEndTag:'',directiveId:finalDirIds[0]||'',directiveIds:finalDirIds,sepMode:finalSepMode,favorite:favVal,command:cmdVal,attachMemCmd:Boolean(rawItem.attachMemCmd),});
 }
 async function importMaskBackupJsonFile(file){if(!file)return;try{const text=await file.text();const parsed=JSON.parse(text);let inDirs=[];let inShared=[];let inSeps=[];let inMasks=[];let inBinds={};if(Array.isArray(parsed)){inMasks=parsed.map((item)=>coerceImportedExternalMask(item,inDirs,false)).filter(Boolean);}else if(parsed&&typeof parsed==='object'){if(Array.isArray(parsed.directives)){
 inDirs=parsed.directives
@@ -4887,13 +4916,13 @@ const mergeMode=W.confirm(
 );if(mergeMode){const dirIdMap=new Map();let addedDirs=0;for(const d of inDirs){const dup=state.maskDirectives.find((x)=>x.id===d.id||(x.name===d.name&&x.content===d.content));if(dup){dirIdMap.set(d.id,dup.id);}else{const newId=state.maskDirectives.some((x)=>x.id===d.id)?makeMaskUid('dir'):d.id;dirIdMap.set(d.id,newId);state.maskDirectives.push({...d,id:newId});
 addedDirs++;}
 }
-const maskIdMap=new Map();let addedMasks=0;for(const m of inMasks){if(m.directiveId&&dirIdMap.has(m.directiveId))m.directiveId=dirIdMap.get(m.directiveId);const mLoose=computeMaskLooseHash(assembleMaskPayload(m));const dup=state.maskLibrary.find((x)=>x.id===m.id||computeMaskLooseHash(assembleMaskPayload(x))===mLoose);if(dup){maskIdMap.set(m.id,dup.id);}else{const newId=state.maskLibrary.some((x)=>x.id===m.id)?makeMaskUid('msk'):m.id;
-maskIdMap.set(m.id,newId);state.maskLibrary.push({...m,id:newId});addedMasks++;}
+const maskIdMap=new Map();let addedMasks=0;for(const m of inMasks){const mappedMDirs=getMaskDirectiveIds(m).map((did)=>dirIdMap.get(did)||did);m.directiveIds=normalizeMaskDirectiveIds(mappedMDirs);m.directiveId=m.directiveIds[0]||'';const mLoose=computeMaskLooseHash(assembleMaskPayload(m));const dup=state.maskLibrary.find((x)=>x.id===m.id||computeMaskLooseHash(assembleMaskPayload(x))===mLoose);
+if(dup){maskIdMap.set(m.id,dup.id);}else{const newId=state.maskLibrary.some((x)=>x.id===m.id)?makeMaskUid('msk'):m.id;maskIdMap.set(m.id,newId);state.maskLibrary.push({...m,id:newId});addedMasks++;}
 }
 for(const[rid,mid]of Object.entries(inBinds)){if(isRealRoleId(rid)&&mid&&!state.maskBindings[rid]){state.maskBindings[rid]=maskIdMap.get(mid)||mid;}
 }
-let addedShared=0;for(const sm of inShared){if(sm.directiveId&&dirIdMap.has(sm.directiveId))sm.directiveId=dirIdMap.get(sm.directiveId);const smLoose=computeMaskLooseHash(assembleMaskPayload(sm));const dup=state.maskSharedLibrary.find((x)=>x.id===sm.id||computeMaskLooseHash(assembleMaskPayload(x))===smLoose);if(!dup){const newId=state.maskSharedLibrary.some((x)=>x.id===sm.id)?makeMaskUid('shmsk'):sm.id;
-state.maskSharedLibrary.push({...sm,id:newId});addedShared++;}
+let addedShared=0;for(const sm of inShared){const mappedSmDirs=getMaskDirectiveIds(sm).map((did)=>dirIdMap.get(did)||did);sm.directiveIds=normalizeMaskDirectiveIds(mappedSmDirs);sm.directiveId=sm.directiveIds[0]||'';const smLoose=computeMaskLooseHash(assembleMaskPayload(sm));const dup=state.maskSharedLibrary.find((x)=>x.id===sm.id||computeMaskLooseHash(assembleMaskPayload(x))===smLoose);
+if(!dup){const newId=state.maskSharedLibrary.some((x)=>x.id===sm.id)?makeMaskUid('shmsk'):sm.id;state.maskSharedLibrary.push({...sm,id:newId});addedShared++;}
 }
 if(inSeps.length){state.maskCustomSeps=[...new Set([...(state.maskCustomSeps||[]),...inSeps])].slice(0,30);}
 maskDataLoaded=true;await saveMaskDataNow();const tip=`合并导入完成：新增 ${addedDirs} 套指令、${addedShared} 个共享母本、${addedMasks} 个面具`;setStatus(tip,'ok');showToast(tip,'ok');}else{if(!W.confirm('是否改为「完全覆盖」当前账号的面具库与通用指令库？\n（注意：覆盖将清空现有本地面具）')){return;}
@@ -4937,7 +4966,7 @@ void copyToClipboard(text).then((ok)=>showPortalToast(ok?'已复制拼装全文'
 function bindTaExpandBtn(btnEl,onOpen){if(!btnEl||typeof onOpen!=='function')return;btnEl.addEventListener('mousedown',(e)=>{e.preventDefault();});btnEl.addEventListener('click',(e)=>{e.preventDefault();e.stopPropagation();const wrap=btnEl.closest('.cmh-ta-wrap');const focusable=wrap?.querySelector('.cmh-clue-rich-editor, textarea');const taRoot=focusable&&typeof focusable.getRootNode==='function'?focusable.getRootNode():null;
 if(focusable&&(document.activeElement===focusable||(taRoot&&taRoot.activeElement===focusable))){try{focusable.blur();}catch(_){}}
 onOpen();});}
-function openExpandedTextModal({title,initialValue='',placeholder='',maxLength=0,maskedMaxLength=0,counterMode='token',tokenLimit=0,readOnly=false,clueConfig=null,onApply,onClose}){const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.mask-expand-mask')?.remove();const mask=document.createElement('div');mask.className='cmh-pvp-mask mask-expand-mask';
+function openExpandedTextModal({title,initialValue='',placeholder='',maxLength=0,maskedMaxLength=0,counterMode='token',tokenLimit=0,readOnly=false,clueConfig=null,allowInsertDirectives=false,onApply,onClose}){const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.mask-expand-mask')?.remove();const mask=document.createElement('div');mask.className='cmh-pvp-mask mask-expand-mask';
 mask.style.zIndex='2147483647';const initVal=String(initialValue??'').replace(/\r\n/g,'\n');const hasClueFeature=Boolean(clueConfig&&!readOnly);const clueField=clueConfig?.field==='fav'?'fav':'desc';let draftFieldClues=hasClueFeature
 ?normalizeHiddenClues(clueConfig.initialClues||[]).filter((c)=>c.field===clueField).map((c)=>({...c}))
 :[];const initCluesSnap=JSON.stringify(draftFieldClues);let clueMode=false;mask.innerHTML=`
@@ -4946,7 +4975,8 @@ mask.style.zIndex='2147483647';const initVal=String(initialValue??'').replace(/\
           <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(title||(readOnly?'放大查看':'放大编辑'))}</span>
           <div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;margin-left:auto;">
             <span id="mexp-counter" style="font-size:10.5px;color:#557CAB;font-weight:700;"></span>
-            ${hasClueFeature?`<button type="button" class="cmh-mf-act-btn cmh-clue-mode-btn" id="mexp-clue-toggle" title="开启后划选普通文字可新增隐藏线索；关闭后划选不弹窗防误触，点击蓝色高亮词随时可改遮罩与备注">隐藏/解锁线索</button>`:''}
+            ${(allowInsertDirectives&&!readOnly)?`<button type="button" class="cmh-mf-act-btn" id="mexp-insert-dir" title="从人设通用指令库或番外×指令库多选插入指令">+ 插入指令</button>`:''}
+            ${hasClueFeature?`<button type="button" class="cmh-mf-act-btn cmh-clue-mode-btn" id="mexp-clue-toggle" title="开启后进入只读打码选词态，划选普通文字可新增隐藏线索，点胶囊可改遮罩与备注">隐藏/解锁线索</button>`:''}
             <button type="button" class="cmh-mf-act-btn" id="mexp-copy">复制</button>
             <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
           </div>
@@ -4963,14 +4993,15 @@ mask.style.zIndex='2147483647';const initVal=String(initialValue??'').replace(/\
           ${readOnly?'':`<button type="button" class="cmh-pvp-btn primary" id="mexp-apply">完成填回</button>`}
         </div>
       </div>
-    `;portal.appendChild(mask);const ta=mask.querySelector('#mexp-ta');const cntEl=mask.querySelector('#mexp-counter');const clueToggleBtn=mask.querySelector('#mexp-clue-toggle');const clueBarEl=mask.querySelector('#mexp-clue-bar');const clueStatEl=mask.querySelector('#mexp-clue-stat');let activeCluePopEl=null;let activePopClueId='';let clueSelTimer=0;let richCtrl=null;
-const closeCluePopover=()=>{if(activeCluePopEl){activeCluePopEl.remove();activeCluePopEl=null;activePopClueId='';}
+    `;portal.appendChild(mask);const ta=mask.querySelector('#mexp-ta');const cntEl=mask.querySelector('#mexp-counter');const clueToggleBtn=mask.querySelector('#mexp-clue-toggle');const clueBarEl=mask.querySelector('#mexp-clue-bar');const clueStatEl=mask.querySelector('#mexp-clue-stat');const isTouchEnv=Boolean((W.matchMedia&&W.matchMedia('(pointer: coarse)').matches)||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||''));
+let activeCluePopEl=null;let activePopClueId='';let activeSelectionKey='';let lastSelectionBubbleOpenedAt=0;let clueSelTimer=0;let richCtrl=null;const closeCluePopover=()=>{if(activeCluePopEl){activeCluePopEl.remove();activeCluePopEl=null;activePopClueId='';activeSelectionKey='';}
 };const getEffectiveOutputText=()=>(hasClueFeature
 ?renderTextWithHiddenClues(ta.value,draftFieldClues,clueField)
 :String(ta.value||'')
 );const syncClueToggleLabel=()=>{if(!clueToggleBtn)return;const validSpans=resolveClueSpansInText(ta.value,draftFieldClues,clueField);const lockedN=validSpans.filter((s)=>!s.clue.unlocked).length;const unlockedN=validSpans.length-lockedN;clueToggleBtn.classList.toggle('is-active',clueMode);clueToggleBtn.textContent=clueMode
 ?'退出打码模式'
-:(lockedN>0?`隐藏/解锁线索 (${lockedN})`:'隐藏/解锁线索');if(clueBarEl)clueBarEl.hidden=!clueMode;if(richCtrl?.editorEl)richCtrl.editorEl.classList.toggle('is-clue-mode',clueMode);if(clueStatEl){clueStatEl.textContent=validSpans.length
+:(lockedN>0?`隐藏/解锁线索 (${lockedN})`:'隐藏/解锁线索');if(clueBarEl)clueBarEl.hidden=!clueMode;if(richCtrl?.editorEl){richCtrl.editorEl.classList.toggle('is-clue-mode',clueMode);richCtrl.editorEl.setAttribute('contenteditable',clueMode?'false':'true');}
+if(clueStatEl){clueStatEl.textContent=validSpans.length
 ?`待解锁 ${lockedN}${unlockedN?` · 已解锁 ${unlockedN}`:''}`
 :'暂无隐藏线索';}
 };let expTokTimer=0;let expTokSeq=0;const refreshCounter=()=>{if(!hasClueFeature&&maxLength>0&&ta.value.length>maxLength){ta.value=ta.value.slice(0,maxLength);}
@@ -4982,8 +5013,8 @@ const effVal=getEffectiveOutputText();const charLim=maskedMaxLength>0?maskedMaxL
 const t=estimateMaskTokens(effVal);if(tokenLimit>0){cntEl.textContent=`约 ${t} / ${tokenLimit} token`;cntEl.style.color=t>tokenLimit?'#C25567':'#557CAB';}else{cntEl.textContent=`约 ${t} token`;cntEl.style.color='#557CAB';}
 clearTimeout(expTokTimer);if(!effVal.trim())return;expTokTimer=setTimeout(async()=>{if(!mask.isConnected||getEffectiveOutputText()!==effVal)return;const mySeq=++expTokSeq;const exact=await fetchOfficialTokenCount(effVal);if(mySeq!==expTokSeq||!mask.isConnected||getEffectiveOutputText()!==effVal||exact==null)return;if(tokenLimit>0){cntEl.textContent=`${exact} / ${tokenLimit} token`;
 cntEl.style.color=exact>tokenLimit?'#C25567':'#557CAB';}else{cntEl.textContent=`${exact} token`;cntEl.style.color='#557CAB';}
-},420);};const positionCluePopover=(popEl,anchorRect)=>{if(!popEl||!anchorRect)return;popEl.style.visibility='hidden';mask.appendChild(popEl);const pw=popEl.offsetWidth||276;const ph=popEl.offsetHeight||150;const vw=W.innerWidth||390;const vh=W.innerHeight||720;let left=anchorRect.left+anchorRect.width/2-pw/2;left=Math.max(10,Math.min(vw-pw-10,left));let top=anchorRect.bottom+10;
-let placeAbove=false;if(top+ph>vh-14&&anchorRect.top-ph-10>=12){top=anchorRect.top-ph-10;placeAbove=true;}else if(top+ph>vh-12){top=Math.max(12,vh-ph-12);}
+},420);};const positionCluePopover=(popEl,anchorRect)=>{if(!popEl||!anchorRect)return;popEl.style.visibility='hidden';mask.appendChild(popEl);const pw=popEl.offsetWidth||276;const ph=popEl.offsetHeight||150;const vw=W.visualViewport?.width||W.innerWidth||390;const vh=W.visualViewport?.height||W.innerHeight||720;const gap=isTouchEnv?26:10;let left=anchorRect.left+anchorRect.width/2-pw/2;
+left=Math.max(10,Math.min(vw-pw-10,left));let top=anchorRect.bottom+gap;let placeAbove=false;if(top+ph>vh-12&&anchorRect.top-ph-gap>=10){top=anchorRect.top-ph-gap;placeAbove=true;}else if(top+ph>vh-10){top=Math.max(10,vh-ph-10);}
 popEl.classList.toggle('is-above',placeAbove);popEl.style.left=`${Math.round(left)}px`;popEl.style.top=`${Math.round(top)}px`;popEl.style.visibility='visible';};const clearCurrentSelection=()=>{try{getSelectionForNode(richCtrl?.editorEl)?.removeAllRanges?.();}catch(_){}
 try{W.getSelection?.()?.removeAllRanges?.();}catch(_){}
 try{window.getSelection?.()?.removeAllRanges?.();}catch(_){}
@@ -4991,10 +5022,14 @@ try{window.getSelection?.()?.removeAllRanges?.();}catch(_){}
 closeCluePopover();richCtrl?.renderFromModel();refreshCounter();};const addNewClueAtSpan=(start,end,maskText,remark='')=>{const mTxt=String(maskText||'').replace(/\r\n/g,'\n').trim();if(!mTxt){showPortalToast('请输入遮罩显示内容',1600,false);return false;}
 if(richCtrl)richCtrl.syncFromDom();const raw=String(ta.value??'').replace(/\r\n/g,'\n');if(start<0||end<=start||end>raw.length)return false;const existing=resolveClueSpansInText(raw,draftFieldClues,clueField);if(existing.some((sp)=>start<sp.end&&end>sp.start)){showPortalToast('选区与已有线索重叠，请重新选择',1800,false);return false;}
 const anchor=buildClueAnchorFromSpan(raw,start,end);const cleanRem=String(remark||'').replace(/\r\n/g,'\n').trim().slice(0,32);draftFieldClues.push({id:makeMaskUid('hc'),field:clueField,orig:anchor.orig,prefix:anchor.prefix,suffix:anchor.suffix,maskText:mTxt.slice(0,120),remark:cleanRem,unlocked:false,updatedAt:Date.now(),});clearCurrentSelection();reRenderRichAndCounters();
-showPortalToast(`已隐藏线索（对外：${mTxt.slice(0,14)}${cleanRem?` · 备注：${cleanRem}`:''}）`,1900,false);return true;};const openSelectionMaskBubble=(start,end,selText,anchorRect)=>{closeCluePopover();const pop=document.createElement('div');pop.className='cmh-clue-pop';const preview=selText.length>28?`${selText.slice(0,27)}…`:selText;const remarks=getReusableRemarks();const remChipsHtml=remarks.length
+showPortalToast(`已隐藏线索（对外：${mTxt.slice(0,14)}${cleanRem?` · 备注：${cleanRem}`:''}）`,1900,false);return true;};const openSelectionMaskBubble=(start,end,selText,anchorRect)=>{const selKey=`${start}:${end}:${selText}`;if(activeCluePopEl&&!activePopClueId&&activeSelectionKey===selKey){return;}
+closeCluePopover();const pop=document.createElement('div');pop.className='cmh-clue-pop';const preview=selText.length>28?`${selText.slice(0,27)}…`:selText;const remarks=getReusableRemarks();const remChipsHtml=remarks.length
 ?`<div class="cmh-clue-rem-quick"><span class="cmh-clue-rem-title">快捷填入</span><div class="cmh-clue-rem-chips">${remarks.map((r)=>`<button type="button" class="cmh-clue-rem-chip" data-cp-rem-pick="${escHtml(r)}">${escHtml(r)}</button>`).join('')}</div></div>`
 :'';pop.innerHTML=`
-        <div class="cmh-clue-pop-meta">隐藏选区（${selText.length}字）：<b>${escHtml(preview)}</b></div>
+        <div class="cmh-clue-pop-head">
+          <div class="cmh-clue-pop-meta" style="flex:1;min-width:0;">隐藏选区（${selText.length}字）：<b>${escHtml(preview)}</b></div>
+          <button type="button" class="cmh-pvp-close" data-cp-close style="width:20px;height:20px;flex:0 0 20px;" title="关闭">${ico('close')}</button>
+        </div>
         <div class="cmh-clue-pop-presets">
           <button type="button" class="cmh-clue-preset-btn" data-cp-val="${escHtml(MASK_CLUE_PRESETS[0])}">${escHtml(MASK_CLUE_PRESETS[0])}</button>
           <button type="button" class="cmh-clue-preset-btn" data-cp-val="${escHtml(MASK_CLUE_PRESETS[1])}">${escHtml(MASK_CLUE_PRESETS[1])}</button>
@@ -5008,9 +5043,9 @@ showPortalToast(`已隐藏线索（对外：${mTxt.slice(0,14)}${cleanRem?` · �
           <input type="text" class="cmh-pvp-input" data-cp-inp maxlength="120" style="flex:1;padding:4px 8px;font-size:11.5px;border-radius:8px;" placeholder="输入对外显示的表面内容...">
           <button type="button" class="cmh-pvp-btn primary" data-cp-ok style="padding:4px 10px;font-size:11px;flex:0 0 auto;">确定</button>
         </div>
-      `;positionCluePopover(pop,anchorRect);activeCluePopEl=pop;activePopClueId='';const remInp=pop.querySelector('[data-cp-rem]');const customBox=pop.querySelector('[data-cp-custom-box]');const customInp=pop.querySelector('[data-cp-inp]');pop.addEventListener('mousedown',(e)=>{if(!e.target.closest('input, textarea'))e.preventDefault();e.stopPropagation();});
-pop.addEventListener('click',(e)=>e.stopPropagation());pop.querySelectorAll('[data-cp-rem-pick]').forEach((b)=>{b.onclick=()=>{if(remInp)remInp.value=b.dataset.cpRemPick||'';};});pop.querySelectorAll('[data-cp-val]').forEach((b)=>{b.onclick=()=>{addNewClueAtSpan(start,end,b.dataset.cpVal||MASK_CLUE_PRESETS[0],remInp?.value||'');};});pop.querySelector('[data-cp-custom]')?.addEventListener('click',()=>{
-if(!customBox)return;customBox.hidden=false;setTimeout(()=>customInp?.focus(),20);});const commitCustom=()=>{const val=String(customInp?.value||'').trim();if(!val){showPortalToast('请输入自定义显示内容',1600,false);customInp?.focus();return;}
+      `;positionCluePopover(pop,anchorRect);activeCluePopEl=pop;activePopClueId='';activeSelectionKey=selKey;lastSelectionBubbleOpenedAt=Date.now();pop.querySelector('[data-cp-close]')?.addEventListener('click',(e)=>{e.stopPropagation();closeCluePopover();});const remInp=pop.querySelector('[data-cp-rem]');const customBox=pop.querySelector('[data-cp-custom-box]');
+const customInp=pop.querySelector('[data-cp-inp]');pop.addEventListener('mousedown',(e)=>{if(!e.target.closest('input, textarea'))e.preventDefault();e.stopPropagation();});pop.addEventListener('click',(e)=>e.stopPropagation());pop.querySelectorAll('[data-cp-rem-pick]').forEach((b)=>{b.onclick=()=>{if(remInp)remInp.value=b.dataset.cpRemPick||'';};});pop.querySelectorAll('[data-cp-val]').forEach((b)=>{
+b.onclick=()=>{addNewClueAtSpan(start,end,b.dataset.cpVal||MASK_CLUE_PRESETS[0],remInp?.value||'');};});pop.querySelector('[data-cp-custom]')?.addEventListener('click',()=>{if(!customBox)return;customBox.hidden=false;setTimeout(()=>customInp?.focus(),20);});const commitCustom=()=>{const val=String(customInp?.value||'').trim();if(!val){showPortalToast('请输入自定义显示内容',1600,false);customInp?.focus();return;}
 addNewClueAtSpan(start,end,val,remInp?.value||'');};pop.querySelector('[data-cp-ok]')?.addEventListener('click',commitCustom);customInp?.addEventListener('keydown',(e)=>{if(e.key==='Enter'){e.preventDefault();commitCustom();}
 });};const openClueInspectBubble=(clue,hlEl)=>{if(!clue||!hlEl)return;if(richCtrl)richCtrl.syncFromDom();const latestClue=draftFieldClues.find((c)=>c.id===clue.id)||clue;closeCluePopover();const pop=document.createElement('div');pop.className='cmh-clue-pop is-inspect';const isUnlocked=Boolean(latestClue.unlocked);const curMask=String(latestClue.maskText||MASK_CLUE_PRESETS[0]);
 let selMode=curMask===MASK_CLUE_PRESETS[0]?'p0':(curMask===MASK_CLUE_PRESETS[1]?'p1':'custom');const remarks=getReusableRemarks();const remChipsHtml=remarks.length
@@ -5056,17 +5091,22 @@ const ref=getLatestRef();ref.unlocked=true;ref.updatedAt=Date.now();reRenderRich
 ref.unlocked=false;ref.updatedAt=Date.now();reRenderRichAndCounters();showPortalToast(`已重新隐藏（对外：${ref.maskText}）`,1600,false);});pop.querySelector('[data-ci-del]')?.addEventListener('click',()=>{if(richCtrl)richCtrl.syncFromDom();draftFieldClues=draftFieldClues.filter((c)=>c.id!==latestClue.id);reRenderRichAndCounters();showPortalToast('已移除该条线索',1600,false);});
 editInp?.addEventListener('keydown',(e)=>{if(e.key==='Enter'){e.preventDefault();commitSave();}
 });editRemInp?.addEventListener('keydown',(e)=>{if(e.key==='Enter'){e.preventDefault();commitSave();}
-});};const inspectRichSelection=()=>{if(!clueMode||!mask.isConnected||!richCtrl?.editorEl||richCtrl.isComposing())return;const range=getSelectionRangeInContainer(richCtrl.editorEl);if(!range)return;const snap=serializeRichClueEditor(richCtrl.editorEl,draftFieldClues,clueField,range);const sel=snap.selection;if(!sel)return;if(sel.overlap){showPortalToast('选区包含了已有线索，请只划选未打码的文字',1800,false);
-return;}
-const rect=range.getBoundingClientRect?.();if(!rect||(rect.width===0&&rect.height===0))return;ta.value=snap.raw;draftFieldClues=snap.clues;openSelectionMaskBubble(sel.start,sel.end,sel.text,rect);};const onStageSelectionChange=()=>{if(!clueMode||!mask.isConnected)return;clearTimeout(clueSelTimer);clueSelTimer=setTimeout(()=>{if(!clueMode||!mask.isConnected)return;
-const root=typeof mask.getRootNode==='function'?mask.getRootNode():document;if(activeCluePopEl&&activeCluePopEl.contains(root?.activeElement))return;inspectRichSelection();},150);};if(hasClueFeature&&clueToggleBtn){richCtrl=mountClueRichEditor({taEl:ta,field:clueField,placeholder,variant:'expand',getDisplayMode:()=>(clueMode?'masked':'highlight'),getClues:()=>draftFieldClues,setClues:(next)=>{draftFieldClues=next;},onSync:()=>refreshCounter(),});
-const edEl=richCtrl.editorEl;document.addEventListener('selectionchange',onStageSelectionChange);edEl.addEventListener('mouseup',()=>setTimeout(inspectRichSelection,25));edEl.addEventListener('touchend',()=>setTimeout(inspectRichSelection,180));edEl.addEventListener('click',(e)=>{const range=getSelectionRangeInContainer(edEl);if(range)return;const hl=e.target.closest('.cmh-clue-hl, .cmh-clue-chip, .cmh-clue-unlocked');
-if(hl){const isUnlockedEl=hl.classList.contains('cmh-clue-unlocked');if(isUnlockedEl&&!clueMode){closeCluePopover();return;}
+});};const inspectRichSelection=()=>{if(!clueMode||!mask.isConnected||!richCtrl?.editorEl||richCtrl.isComposing())return;const root=typeof mask.getRootNode==='function'?mask.getRootNode():document;if(activeCluePopEl&&(activeCluePopEl.contains(root?.activeElement)||activeCluePopEl.contains(document.activeElement))){return;}
+const range=getSelectionRangeInContainer(richCtrl.editorEl);if(!range)return;const snap=serializeRichClueEditor(richCtrl.editorEl,draftFieldClues,clueField,range);const sel=snap.selection;if(!sel)return;if(sel.overlap){showPortalToast('选区包含了已有线索，请只划选未打码的文字',1800,false);return;}
+const rect=getRangeAnchorRect(range)||richCtrl.editorEl.getBoundingClientRect?.();if(!rect||(rect.width===0&&rect.height===0))return;ta.value=snap.raw;draftFieldClues=snap.clues;openSelectionMaskBubble(sel.start,sel.end,sel.text,rect);};const onStageSelectionChange=()=>{if(!clueMode||!mask.isConnected)return;clearTimeout(clueSelTimer);clueSelTimer=setTimeout(()=>{
+if(!clueMode||!mask.isConnected)return;const root=typeof mask.getRootNode==='function'?mask.getRootNode():document;if(activeCluePopEl&&(activeCluePopEl.contains(root?.activeElement)||activeCluePopEl.contains(document.activeElement)))return;inspectRichSelection();},isTouchEnv?220:120);};if(hasClueFeature&&clueToggleBtn){richCtrl=mountClueRichEditor({taEl:ta,field:clueField,placeholder,variant:'expand',getDisplayMode:()=>(clueMode?'masked':'highlight'),getClues:()=>draftFieldClues,setClues:(next)=>{draftFieldClues=next;},onSync:()=>refreshCounter(),});
+const edEl=richCtrl.editorEl;document.addEventListener('selectionchange',onStageSelectionChange);edEl.addEventListener('mouseup',()=>setTimeout(inspectRichSelection,25));edEl.addEventListener('pointerup',(ev)=>{if(ev.pointerType==='touch')setTimeout(inspectRichSelection,200);else setTimeout(inspectRichSelection,30);});edEl.addEventListener('touchend',()=>setTimeout(inspectRichSelection,220));
+edEl.addEventListener('click',(e)=>{const range=getSelectionRangeInContainer(edEl);if(range||(Date.now()-lastSelectionBubbleOpenedAt<380)){e.stopPropagation();return;}
+const hl=e.target.closest('.cmh-clue-hl, .cmh-clue-chip, .cmh-clue-unlocked');if(hl){const isUnlockedEl=hl.classList.contains('cmh-clue-unlocked');if(isUnlockedEl&&!clueMode){closeCluePopover();return;}
 e.stopPropagation();const cid=hl.dataset.clueId;const hit=draftFieldClues.find((c)=>c.id===cid);if(hit)openClueInspectBubble(hit,hl);return;}
-closeCluePopover();});mask.addEventListener('click',(e)=>{if(activeCluePopEl&&!activeCluePopEl.contains(e.target)&&!e.target.closest('.cmh-clue-hl, .cmh-clue-chip, .cmh-clue-unlocked')){closeCluePopover();}
-});clueToggleBtn.addEventListener('click',()=>{closeCluePopover();if(richCtrl)richCtrl.syncFromDom();clueMode=!clueMode;richCtrl?.renderFromModel();syncClueToggleLabel();if(clueMode){showPortalToast('已切至隐藏打码模式：直接显示打码词，划选文字可新增隐藏',2200,false);}
+closeCluePopover();});mask.addEventListener('click',(e)=>{if(Date.now()-lastSelectionBubbleOpenedAt<380)return;if(activeCluePopEl&&!activeCluePopEl.contains(e.target)&&!e.target.closest('.cmh-clue-hl, .cmh-clue-chip, .cmh-clue-unlocked')){closeCluePopover();}
+});clueToggleBtn.addEventListener('click',()=>{closeCluePopover();if(richCtrl)richCtrl.syncFromDom();clueMode=!clueMode;if(clueMode){try{edEl.blur();}catch(_){}
+}
+richCtrl?.renderFromModel();syncClueToggleLabel();if(clueMode){showPortalToast('已进入打码模式，划选文字即可遮罩',1800,false);}
 });}else{ta.addEventListener('input',refreshCounter);}
-refreshCounter();const isTouchEnv=Boolean((W.matchMedia&&W.matchMedia('(pointer: coarse)').matches)||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||''));if(richCtrl?.editorEl){richCtrl.editorEl.scrollTop=0;}else{ta.scrollTop=0;if(!isTouchEnv&&!readOnly){setTimeout(()=>{if(!mask.isConnected)return;ta.focus();try{ta.setSelectionRange(ta.value.length,ta.value.length);}catch(_){}
+mask.querySelector('#mexp-insert-dir')?.addEventListener('click',()=>{openMultiDirectiveInsertModal({targetLabel:title||'当前文本框',onConfirm:(items)=>{if(!items||!items.length)return;if(richCtrl)richCtrl.syncFromDom();const cur=String(ta.value||'').replace(/\r\n/g,'\n');const joined=items.map((it)=>String(it.content||'').replace(/\r\n/g,'\n').trim()).filter(Boolean).join('\n\n');
+if(!joined)return;ta.value=cur.trim()?`${cur.replace(/[ \t\r\n]+$/,'')}\n\n${joined}`:joined;if(richCtrl)richCtrl.renderFromModel();refreshCounter();showPortalToast(`已插入 ${items.length} 条指令（空一行分隔）`,1800,false);},});});refreshCounter();if(richCtrl?.editorEl){richCtrl.editorEl.scrollTop=0;}else{ta.scrollTop=0;if(!isTouchEnv&&!readOnly){setTimeout(()=>{if(!mask.isConnected)return;
+ta.focus();try{ta.setSelectionRange(ta.value.length,ta.value.length);}catch(_){}
 },30);}
 }
 const cleanupAndClose=()=>{clearTimeout(expTokTimer);clearTimeout(clueSelTimer);closeCluePopover();if(hasClueFeature)document.removeEventListener('selectionchange',onStageSelectionChange);mask.remove();if(typeof onClose==='function')onClose();};const tryClose=()=>{if(richCtrl)richCtrl.syncFromDom();const cluesChanged=hasClueFeature&&JSON.stringify(draftFieldClues)!==initCluesSnap;
@@ -5115,7 +5155,7 @@ mask.remove();};mask.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=tr
 if(!content){showPortalToast('请填写指令正文',2400,false);contentEl.focus();return;}
 const linkedMasksBefore=isEdit
 ?state.maskLibrary
-.filter((m)=>m.directiveId===existingDir.id&&m.sourceMaskId)
+.filter((m)=>maskHasDirectiveId(m,existingDir.id)&&m.sourceMaskId)
 .map((m)=>({mask:m,prevHash:m.lastSyncedHash||computeMaskPayloadHash(assembleMaskPayload(m))}))
 :[];if(isEdit){existingDir.name=name;existingDir.content=content;existingDir.updatedAt=Date.now();}else{state.maskDirectives.push({id:makeMaskUid('dir'),name,content,updatedAt:Date.now(),});}
 state.maskDirectivesOpen=true;maskDataLoaded=true;await saveMaskDataNow();mask.remove();let syncedCnt=0;if(linkedMasksBefore.length){for(const item of linkedMasksBefore){const r=await syncUpdatedLocalMaskToSiteIfPresent(item.mask,item.prevHash);if(r.synced&&!r.unchanged)syncedCnt++;}
@@ -5158,6 +5198,135 @@ const spawnedHash=computeMaskPayloadHash(assembleMaskPayload(spawned,targetRoleI
 );let targetLocal=existingSame;if(!targetLocal){state.maskLibrary.unshift(spawned);targetLocal=spawned;maskDataLoaded=true;await saveMaskDataNow();}
 const ok=await applyLocalMaskToCharacter(targetLocal,{roleId:targetRoleId,isAuto:false});if(ok&&targetRoleId){state.maskExpandedGroups.clear();state.maskExpandedGroups.add(targetRoleId);renderMainList();}
 }
+function bindDraggableChips(containerEl,onReorder){if(!containerEl||typeof onReorder!=='function')return;const chips=[...containerEl.querySelectorAll('[data-drag-idx]')];if(chips.length<2)return;chips.forEach((chip)=>{chip.addEventListener('pointerdown',(e)=>{if(e.button!==undefined&&e.button!==0)return;if(e.target&&e.target.closest&&e.target.closest('button, input, textarea, [data-no-drag]'))return;
+const fromIdx=Number(chip.dataset.dragIdx);if(!Number.isFinite(fromIdx))return;const sx=e.clientX;const sy=e.clientY;let dragging=false;let targetIdx=fromIdx;let ghost=null;let offsetX=0;let offsetY=0;const allChips=[...containerEl.querySelectorAll('[data-drag-idx]')];const clearOver=()=>allChips.forEach((c)=>c.classList.remove('is-drag-over'));const onMove=(ev)=>{
+const dx=ev.clientX-sx;const dy=ev.clientY-sy;if(!dragging){if(Math.hypot(dx,dy)<5)return;dragging=true;const rect=chip.getBoundingClientRect();offsetX=sx-rect.left;offsetY=sy-rect.top;chip.classList.add('is-dragging');ghost=chip.cloneNode(true);ghost.classList.remove('is-dragging');ghost.classList.add('cmh-mdir-drag-ghost');ghost.style.width=`${Math.round(rect.width)}px`;
+ghost.style.left=`${Math.round(ev.clientX-offsetX)}px`;ghost.style.top=`${Math.round(ev.clientY-offsetY)}px`;const portalRoot=containerEl.closest?.('#cmh-pv-portal')||ensurePreviewPortal();portalRoot.appendChild(ghost);}
+ev.preventDefault();if(ghost){ghost.style.left=`${Math.round(ev.clientX-offsetX)}px`;ghost.style.top=`${Math.round(ev.clientY-offsetY)}px`;}
+clearOver();let bestIdx=fromIdx;let bestDist=Infinity;for(const cand of allChips){const idx=Number(cand.dataset.dragIdx);const r=cand.getBoundingClientRect();if(ev.clientX>=r.left-8&&ev.clientX<=r.right+8&&ev.clientY>=r.top-10&&ev.clientY<=r.bottom+10){bestIdx=idx;bestDist=0;break;}
+const cx=r.left+r.width/2;const cy=r.top+r.height/2;const dist=Math.hypot(ev.clientX-cx,ev.clientY-cy);if(dist<bestDist){bestDist=dist;bestIdx=idx;}
+}
+targetIdx=bestIdx;if(targetIdx!==fromIdx){const hitEl=allChips.find((c)=>Number(c.dataset.dragIdx)===targetIdx);hitEl?.classList.add('is-drag-over');}
+};const cleanup=()=>{W.removeEventListener('pointermove',onMove,true);W.removeEventListener('pointerup',onUp,true);W.removeEventListener('pointercancel',onCancel,true);chip.classList.remove('is-dragging');clearOver();if(ghost){ghost.remove();ghost=null;}
+};const onUp=()=>{const didDrag=dragging;const dest=targetIdx;cleanup();if(didDrag&&dest!==fromIdx){onReorder(fromIdx,dest);}
+};const onCancel=()=>{cleanup();};W.addEventListener('pointermove',onMove,true);W.addEventListener('pointerup',onUp,true);W.addEventListener('pointercancel',onCancel,true);});});}
+function openCrossLibDirectivePickerModal({mode='insert',title='多选指令',subtitle='',initialIds=[],onConfirm,}){const isLinkMode=mode==='link';const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.mask-xdir-pick-mask')?.remove();const mask=document.createElement('div');mask.className='cmh-pvp-mask mask-xdir-pick-mask';mask.style.zIndex='2147483647';
+const maskDirs=Array.isArray(state.maskDirectives)?state.maskDirectives:[];const quickCmds=Array.isArray(state.quickCmds)?state.quickCmds:[];let activeTab=maskDirs.length?'mask':(quickCmds.length?'extras':'mask');let query='';const openExtGroups=new Set();let maskListExpanded=maskDirs.length<=8;let picked=[];if(isLinkMode&&Array.isArray(initialIds)){for(const rawId of normalizeMaskDirectiveIds(initialIds)){
+const entry=resolveMaskDirectiveEntry(rawId);if(entry)picked.push(entry);}
+}
+const defaultFootHint=isLinkMode
+?'拖拽胶囊排序 · 修改原库指令时自动同步'
+:'可跨库混选 · 拖拽胶囊排序 · 空一行追加';mask.innerHTML=`
+      <div class="cmh-pvp-dialog" style="width:min(484px,100%);">
+        <div class="cmh-pvp-head">
+          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(title)}</span>
+          <button type="button" class="cmh-pvp-close" data-close>${ico('close')}</button>
+        </div>
+        ${subtitle?`<div style="font-size:10.5px;color:#5D7490;line-height:1.42;">${escHtml(subtitle)}</div>`:''}
+        <div class="cmh-mdir-tabs" id="mxp-tabs">
+          <button type="button" class="cmh-mdir-tab ${activeTab==='mask'?'is-active':''}" data-mxp-tab="mask">人设通用指令库 (${maskDirs.length})</button>
+          <button type="button" class="cmh-mdir-tab ${activeTab==='extras'?'is-active':''}" data-mxp-tab="extras">番外×指令库 (${quickCmds.length})</button>
+        </div>
+        <input type="search" class="cmh-pvp-input" id="mxp-search" placeholder="搜索指令名称、分组或正文...">
+        <div id="mxp-picked-box" style="display:flex;flex-direction:column;gap:4px;"></div>
+        <div class="cmh-mdir-pick-list" id="mxp-list"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:2px;flex-wrap:wrap;">
+          <span style="font-size:10px;color:#6E7D90;">${escHtml(defaultFootHint)}</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="cmh-pvp-btn" data-close>取消</button>
+            <button type="button" class="cmh-pvp-btn primary" id="mxp-ok">${isLinkMode?'确定':'插入已选 (0)'}</button>
+          </div>
+        </div>
+      </div>
+    `;portal.appendChild(mask);const tabsEl=mask.querySelector('#mxp-tabs');const searchEl=mask.querySelector('#mxp-search');const pickedBoxEl=mask.querySelector('#mxp-picked-box');const listBoxEl=mask.querySelector('#mxp-list');const okBtn=mask.querySelector('#mxp-ok');const togglePick=(entry)=>{if(!entry||!entry.id)return;const idx=picked.findIndex((p)=>p.id===entry.id);
+if(idx>=0)picked.splice(idx,1);else picked.push(entry);renderBody();};const renderPickedStrip=()=>{if(okBtn){if(isLinkMode){okBtn.disabled=false;okBtn.textContent=picked.length?`确定（已选 ${picked.length} 条）`:'确定（不使用）';}else{okBtn.disabled=picked.length===0;okBtn.textContent=picked.length?`插入已选 (${picked.length})`:'插入已选 (0)';}
+}
+if(!pickedBoxEl)return;if(!picked.length){pickedBoxEl.innerHTML='';return;}
+const totalTok=picked.reduce((s,it)=>s+estimateMaskTokens(it.content),0);pickedBoxEl.innerHTML=`
+        <div style="font-size:10px;font-weight:750;color:#466996;display:flex;justify-content:space-between;align-items:center;">
+          <span>已选 ${picked.length} 条（按住胶囊拖拽排序）</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <span>约 ${totalTok} token</span>
+            <button type="button" class="cmh-mf-act-btn" id="mxp-clear" style="padding:1px 6px;font-size:9.5px;color:#C25567;">清空</button>
+          </span>
+        </div>
+        <div class="cmh-mdir-chosen-chips" id="mxp-chips-wrap">
+          ${picked.map((p,idx)=>`
+            <span class="cmh-mdir-chosen-chip ${p.source==='extras'?'is-ext':''}" data-drag-idx="${idx}" title="按住拖动调整顺序 · ${escHtml(p.name)}">
+              <span class="cmh-mdir-grip" aria-hidden="true">⋮⋮</span>
+              <span class="cmh-mdir-idx">${idx+1}</span>
+              <span class="cmh-mdir-chip-txt">${escHtml(p.name)}</span>
+              <button type="button" class="cmh-mdir-chip-act is-del" data-mxp-rm="${escHtml(p.id)}" title="移除">×</button>
+            </span>
+          `).join('')}
+        </div>
+      `;pickedBoxEl.querySelector('#mxp-clear')?.addEventListener('click',()=>{picked=[];renderBody();});pickedBoxEl.querySelectorAll('[data-mxp-rm]').forEach((b)=>{b.onclick=(e)=>{e.stopPropagation();picked=picked.filter((x)=>x.id!==b.dataset.mxpRm);renderBody();};});bindDraggableChips(pickedBoxEl.querySelector('#mxp-chips-wrap'),(fromIdx,toIdx)=>{const[moved]=picked.splice(fromIdx,1);
+picked.splice(toIdx,0,moved);renderBody();});};const renderBody=()=>{const prevScrollTop=listBoxEl?listBoxEl.scrollTop:0;tabsEl?.querySelectorAll('[data-mxp-tab]').forEach((b)=>{b.classList.toggle('is-active',b.dataset.mxpTab===activeTab);});renderPickedStrip();const q=String(query||'').trim().toLocaleLowerCase('zh-CN');if(activeTab==='mask'){const filtered=maskDirs.filter((d)=>!q||`${d.name||''} ${d.content||''}`.toLocaleLowerCase('zh-CN').includes(q));
+if(!maskDirs.length){listBoxEl.innerHTML=`<div class="cmh-combo-empty">人设通用指令库暂无内容</div>`;return;}
+if(!filtered.length){listBoxEl.innerHTML=`<div class="cmh-combo-empty">没有匹配的人设通用指令</div>`;return;}
+const maskPickedCnt=picked.filter((x)=>x.source==='mask').length;const shouldFold=!q&&maskDirs.length>8;const isListOpen=!shouldFold||maskListExpanded;const rowsHtml=isListOpen
+?filtered.map((d)=>{const orderIdx=picked.findIndex((x)=>x.id===d.id);const isChecked=orderIdx>=0;const tok=estimateMaskTokens(d.content);const snip=String(d.content||'').replace(/\s+/g,' ').trim().slice(0,88);return`
+                <label class="cmh-mdir-pick-row ${isChecked?'is-checked':''}">
+                  <input type="checkbox" data-mxp-mask="${escHtml(d.id)}" ${isChecked?'checked':''} style="accent-color:#6895CB;margin-top:2px;flex:0 0 auto;">
+                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span style="font-size:11.5px;font-weight:750;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isChecked?`[#${orderIdx+1}] `:''}${escHtml(d.name||'未命名指令')}</span>
+                      <span style="font-size:10px;color:#557CAB;flex:0 0 auto;">约 ${tok} token</span>
+                    </div>
+                    <div style="font-size:10.5px;color:#6E7D90;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(snip||'（空）')}</div>
+                  </div>
+                </label>
+              `;}).join('')
+:'';listBoxEl.innerHTML=shouldFold
+?`
+            <div class="cmh-mdir-grp-box ${isListOpen?'is-open':''}">
+              <button type="button" class="cmh-mdir-grp-btn" id="mxp-mask-grp-tgl">
+                <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
+                  <span class="cmh-mdir-grp-chev">${isListOpen?'▾':'▸'}</span>
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">全部通用指令 (${filtered.length})</span>
+                </span>
+                ${maskPickedCnt?`<span class="cmh-mdir-grp-sel">已选 ${maskPickedCnt}</span>`:''}
+              </button>
+              ${isListOpen?`<div class="cmh-mdir-grp-body">${rowsHtml}</div>`:''}
+            </div>
+          `
+:rowsHtml;listBoxEl.querySelector('#mxp-mask-grp-tgl')?.addEventListener('click',()=>{maskListExpanded=!maskListExpanded;renderBody();});listBoxEl.querySelectorAll('[data-mxp-mask]').forEach((chk)=>{chk.onchange=()=>{const entry=resolveMaskDirectiveEntry(chk.dataset.mxpMask);if(entry)togglePick(entry);};});listBoxEl.scrollTop=prevScrollTop;return;}
+const filtered=quickCmds.filter((it)=>!q||`${it.group||''} ${it.remark||''} ${it.content||''}`.toLocaleLowerCase('zh-CN').includes(q));if(!quickCmds.length){listBoxEl.innerHTML=`<div class="cmh-combo-empty">番外×指令库暂无指令，可先到「番外×指令库」新增或导入</div>`;return;}
+if(!filtered.length){listBoxEl.innerHTML=`<div class="cmh-combo-empty">没有匹配的指令</div>`;return;}
+const groups=typeof groupExtrasItems==='function'
+?groupExtrasItems(filtered,'cmd',false)
+:[{group:'全部指令',items:filtered}];listBoxEl.innerHTML=groups.map((grp)=>{const isOpen=Boolean(q)||openExtGroups.has(grp.group);const selInGrp=grp.items.filter((it)=>picked.some((p)=>p.id===`ext:${it.id}`)).length;const itemsHtml=isOpen
+?`<div class="cmh-mdir-grp-body">${grp.items.map((it)=>{const key=`ext:${it.id}`;const orderIdx=picked.findIndex((x)=>x.id===key);const isChecked=orderIdx>=0;const label=String(it.remark||'').trim()||String(it.content||'').replace(/\s+/g,' ').trim().slice(0,18)||'未命名指令';const tok=estimateMaskTokens(it.content);const snip=String(it.content||'').replace(/\s+/g,' ').trim().slice(0,88);
+return`
+                <label class="cmh-mdir-pick-row ${isChecked?'is-checked':''}">
+                  <input type="checkbox" data-mxp-ext="${escHtml(it.id)}" ${isChecked?'checked':''} style="accent-color:#6895CB;margin-top:2px;flex:0 0 auto;">
+                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span style="font-size:11.5px;font-weight:750;color:#3E3431;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isChecked?`[#${orderIdx+1}] `:''}${escHtml(label)}</span>
+                      <span style="font-size:10px;color:#557CAB;flex:0 0 auto;">约 ${tok} token</span>
+                    </div>
+                    <div style="font-size:10.5px;color:#6E7D90;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(snip||'（空）')}</div>
+                  </div>
+                </label>
+              `;}).join('')}</div>`
+:'';return`
+          <div class="cmh-mdir-grp-box ${isOpen?'is-open':''}">
+            <button type="button" class="cmh-mdir-grp-btn" data-mxp-grp="${escHtml(grp.group)}">
+              <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
+                <span class="cmh-mdir-grp-chev">${isOpen?'▾':'▸'}</span>
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(grp.group)}</span>
+                <span class="cmh-mdir-grp-cnt">${grp.items.length}</span>
+              </span>
+              ${selInGrp?`<span class="cmh-mdir-grp-sel">已选 ${selInGrp}</span>`:''}
+            </button>
+            ${itemsHtml}
+          </div>
+        `;}).join('');listBoxEl.querySelectorAll('[data-mxp-grp]').forEach((btn)=>{btn.onclick=()=>{const g=btn.dataset.mxpGrp;if(!g)return;if(openExtGroups.has(g))openExtGroups.delete(g);else openExtGroups.add(g);renderBody();};});listBoxEl.querySelectorAll('[data-mxp-ext]').forEach((chk)=>{chk.onchange=()=>{const entry=resolveMaskDirectiveEntry(`ext:${chk.dataset.mxpExt}`);
+if(entry)togglePick(entry);};});listBoxEl.scrollTop=prevScrollTop;};tabsEl?.querySelectorAll('[data-mxp-tab]').forEach((b)=>{b.onclick=()=>{activeTab=b.dataset.mxpTab==='extras'?'extras':'mask';renderBody();};});searchEl?.addEventListener('input',()=>{query=searchEl.value||'';renderBody();});okBtn?.addEventListener('click',()=>{if(!isLinkMode&&!picked.length)return;
+const out=picked.slice();mask.remove();if(typeof onConfirm==='function'){onConfirm(isLinkMode?out.map((x)=>x.id):out);}
+});mask.addEventListener('click',(e)=>{if(e.target===mask)mask.remove();});mask.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>mask.remove();});renderBody();}
+function openMaskPart3DirectivesModal({selectedIds=[],title='选择 Part 3 联动指令（跨库多选）',onConfirm}){openCrossLibDirectivePickerModal({mode:'link',title,subtitle:'可同时勾选「人设通用指令库」与「番外×指令库」，按顺序空一行拼接在分隔符下方。',initialIds:selectedIds,onConfirm,});}
+function openMultiDirectiveInsertModal({targetLabel='当前文本框',onConfirm}){openCrossLibDirectivePickerModal({mode:'insert',title:`多选插入指令 · ${targetLabel}`,initialIds:[],onConfirm,});}
 function openMaskEditorModal(existingMask=null,defaultGroupKey='',defaultRoleName=''){if(existingMask?.id)clearPsUnreadMaskId(existingMask.id);const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.mask-edit-mask')?.remove();const isEdit=Boolean(existingMask);const isSharedMode=defaultGroupKey==='__shared__'||Boolean(isEdit&&state.maskSharedLibrary.some((x)=>x.id===existingMask.id));
 const chatCtx=getCurrentChatContextForMasks();let initRoleId='';if(isEdit){initRoleId=isRealRoleId(existingMask.roleId)?existingMask.roleId:'';}else if(defaultGroupKey===MASK_GROUP_UNCLASSIFIED||defaultGroupKey===MASK_GROUP_GENERAL){initRoleId='';}else if(isRealRoleId(defaultGroupKey)){initRoleId=defaultGroupKey;}else{initRoleId=chatCtx.roleId||'';}
 const allRoleOptions=buildMaskRoleOptions(true,initRoleId,isEdit?existingMask.roleName:defaultRoleName);const initOption=allRoleOptions.find((o)=>o.id===initRoleId)||allRoleOptions.find((o)=>o.id==='')||allRoleOptions[0];const initEditMode=isEdit
@@ -5172,8 +5341,9 @@ const allRoleOptions=buildMaskRoleOptions(true,initRoleId,isEdit?existingMask.ro
 ?(initIsAssembled
 ?assembleMaskPayload({...existingMask,hiddenClues:[]}).description
 :String(existingMask.userDesc||''))
-:'';const mask=document.createElement('div');mask.className='cmh-pvp-mask mask-edit-mask';mask.style.zIndex='2147483647';const dirOptionsHtml=[
-`<option value="">不使用</option>`,...state.maskDirectives.map((d)=>`<option value="${escHtml(d.id)}" ${existingMask?.directiveId===d.id?'selected':''}>${escHtml(d.name)}（约 ${estimateMaskTokens(d.content)} token）</option>`),].join('');const initFavLen=renderTextWithHiddenClues(String(existingMask?.favorite||''),draftHiddenClues,'fav').length;const initAttachMemCmd=isSharedMode
+:'';const mask=document.createElement('div');mask.className='cmh-pvp-mask mask-edit-mask';mask.style.zIndex='2147483647';let selectedDirIds=(isEdit&&initIsAssembled)
+?getMaskDirectiveIds(existingMask).filter((id)=>Boolean(resolveMaskDirectiveEntry(id)))
+:[];const initPart3Extra=(isEdit&&initIsAssembled)?String(existingMask?.part3ExtraText||''):'';let part3ExtraOpen=Boolean(initPart3Extra.trim());const initFavLen=renderTextWithHiddenClues(String(existingMask?.favorite||''),draftHiddenClues,'fav').length;const initAttachMemCmd=isSharedMode
 ?false
 :isMaskAttachingMemCmd({...(existingMask||{}),roleId:initRoleId},initRoleId);const initCmdTok=estimateMaskTokens(isSharedMode
 ?String(existingMask?.command||'')
@@ -5214,6 +5384,7 @@ const allRoleOptions=buildMaskRoleOptions(true,initRoleId,isEdit?existingMask.ro
           </div>
 
           <div class="cmh-mask-desc-box">
+            <span class="cmh-mask-desc-tok-pill" id="me-assembled-tok">${initIsAssembled?'拼装约 0 tok':'约 0 tok'}</span>
             <div class="cmh-mf-row-head" style="padding-bottom:4px;border-bottom:1px solid rgba(186,208,234,0.48);">
               <div style="display:inline-flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;">
                 <label style="font-size:12px;font-weight:800;color:#3E3431;">我的描述</label>
@@ -5224,7 +5395,7 @@ const allRoleOptions=buildMaskRoleOptions(true,initRoleId,isEdit?existingMask.ro
                 <button type="button" class="cmh-help-q" data-term-tip="maskModes" title="了解完整面具与拼接面具的区别" aria-label="完整面具与拼接面具说明">?</button>
               </div>
               <div class="cmh-mf-row-acts">
-                <span id="me-assembled-tok" style="font-size:10px;color:#557CAB;font-weight:750;">${initIsAssembled?'拼装约 0 token':'约 0 token'}</span>
+                <button type="button" class="cmh-mf-act-btn" id="me-insert-dir-plain" ${initIsAssembled?'hidden':''} title="从人设通用指令库或番外×指令库多选插入指令">+ 插入指令</button>
                 <button type="button" class="cmh-mf-act-btn" id="me-copy-desc-full" title="复制我的描述全文">${initIsAssembled?'复制全文':'复制'}</button>
                 <button type="button" class="cmh-mf-act-btn" id="me-preview-toggle" ${initIsAssembled?'':'hidden'}>预览拼装</button>
               </div>
@@ -5296,15 +5467,31 @@ const allRoleOptions=buildMaskRoleOptions(true,initRoleId,isEdit?existingMask.ro
                 </div>
               </div>
 
+              <div class="cmh-mask-sep-bar">
+                <span class="cmh-part-tag is-sep">Part 1-2 分隔符</span>
+                <div class="cmh-mask-sep-wrap" style="flex:1;min-width:0;">
+                  <select class="cmh-pvp-select" id="me-sep-sel" title="选择人设与记忆区末尾的分隔方式或结束标签"></select>
+                  <button type="button" class="cmh-mf-act-btn" id="me-sep-del" hidden title="删除当前自定义分隔/标签" style="color:#C25567;border-color:rgba(220,126,142,0.68);flex:0 0 auto;height:26px;padding:0 6px;">删</button>
+                </div>
+              </div>
+
               <div class="cmh-mask-field">
-                <label class="cmh-part-lbl" style="line-height:1.45;flex-wrap:wrap;">
-                  <span class="cmh-part-tag is-dir">Part 3</span><span>选择全局指令</span><span style="color:#C25567;font-size:10px;font-weight:650;">（拼接在记忆区域下方，支持自定义分隔标签）</span>
-                </label>
-                <div class="cmh-mask-dir-grid">
-                  <select class="cmh-pvp-select" id="me-dir-sel">${dirOptionsHtml}</select>
-                  <div class="cmh-mask-sep-wrap">
-                    <select class="cmh-pvp-select" id="me-sep-sel" title="选择记忆区与全局指令之间的分隔方式或结束标签"></select>
-                    <button type="button" class="cmh-mf-act-btn" id="me-sep-del" hidden title="删除当前自定义分隔/标签" style="color:#C25567;border-color:rgba(220,126,142,0.68);flex:0 0 auto;height:26px;padding:0 6px;">删</button>
+                <div class="cmh-mf-row-head">
+                  <label class="cmh-part-lbl"><span class="cmh-part-tag is-dir">Part 3</span><span>指令编辑区</span></label>
+                  <div class="cmh-mf-row-acts">
+                    <span id="me-p3-tok" style="font-size:10px;color:#677A8F;">未使用</span>
+                    <button type="button" class="cmh-mf-act-btn" id="me-p3-extra-tgl">${part3ExtraOpen?'收起补充':'+ 补充手写'}</button>
+                  </div>
+                </div>
+                <button type="button" class="cmh-mdir-pick-btn" id="me-dir-pick-btn">
+                  <span id="me-dir-pick-txt">点击多选联动指令（人设通用指令库 / 番外×指令库）</span>
+                  <span style="opacity:.72;flex:0 0 auto;">▾</span>
+                </button>
+                <div class="cmh-mdir-chosen-chips" id="me-dir-list" hidden></div>
+                <div id="me-p3-extra-wrap" ${part3ExtraOpen?'':'hidden'} style="display:${part3ExtraOpen?'flex':'none'};flex-direction:column;gap:4px;">
+                  <div class="cmh-ta-wrap">
+                    <textarea class="cmh-pvp-textarea" id="me-p3-extra" rows="3" placeholder="可选：仅针对当前面具的补充手写指令（拼在已选联动指令下方，空一行分隔）">${escHtml(initPart3Extra)}</textarea>
+                    <button type="button" class="cmh-ta-expand-btn" id="me-expand-p3" title="放大填写" aria-label="放大填写">${ico('resize')}</button>
                   </div>
                 </div>
               </div>
@@ -5337,6 +5524,7 @@ const allRoleOptions=buildMaskRoleOptions(true,initRoleId,isEdit?existingMask.ro
               </div>
               <div class="cmh-mf-row-acts">
                 <span id="me-cmd-tok" style="font-size:10px;font-weight:700;color:${initCmdTok>1000?'#C25567':'#557CAB'};">约 ${initCmdTok} / 1000 token</span>
+                <button type="button" class="cmh-mf-act-btn" id="me-insert-dir-cmd" title="从人设通用指令库或番外×指令库多选插入指令">+ 插入指令</button>
                 <button type="button" class="cmh-mf-act-btn" id="me-copy-cmd">复制</button>
               </div>
             </div>
@@ -5365,17 +5553,19 @@ const allRoleOptions=buildMaskRoleOptions(true,initRoleId,isEdit?existingMask.ro
 const genderErrEl=mask.querySelector('#me-gender-err');const modeSegEl=mask.querySelector('#me-mode-seg');const plainWrapEl=mask.querySelector('#me-plain-wrap');const assembledWrapEl=mask.querySelector('#me-assembled-wrap');const plainDescEl=mask.querySelector('#me-plain-desc');const plainHeadSlotEl=mask.querySelector('#me-plain-head-slot');const plainEndBoxEl=mask.querySelector('#me-plain-end-box');
 const plainEndSummaryEl=mask.querySelector('#me-plain-end-summary');const plainEndClearBtn=mask.querySelector('#me-plain-end-clear');const plainEndToggleBtn=mask.querySelector('#me-plain-end-toggle');const plainEndPanelEl=mask.querySelector('#me-plain-end-panel');const plainEndInpEl=mask.querySelector('#me-plain-end-inp');const plainEndChipsEl=mask.querySelector('#me-plain-end-chips');
 const p2HeadSlotEl=mask.querySelector('#me-p2-head-slot');let plainEndOpen=false;const previewToggleBtn=mask.querySelector('#me-preview-toggle');const copyDescFullBtn=mask.querySelector('#me-copy-desc-full');const descEl=mask.querySelector('#me-desc');const memHeadBoxEl=mask.querySelector('#me-mem-head-box');const memHeadSummaryEl=mask.querySelector('#me-mem-head-summary');
-const memHeadEl=mask.querySelector('#me-mem-head');const memHeadUnlockBtn=mask.querySelector('#me-mem-head-unlock');const memHeadResetBtn=mask.querySelector('#me-mem-head-reset');const memEl=mask.querySelector('#me-mem');let currentEditMode=initEditMode;let preSplitPlainBackup=null;const dirSelEl=mask.querySelector('#me-dir-sel');const sepSelEl=mask.querySelector('#me-sep-sel');
-const sepDelBtn=mask.querySelector('#me-sep-del');const favEl=mask.querySelector('#me-fav');const cmdEl=mask.querySelector('#me-cmd');const attachMemLblEl=mask.querySelector('#me-attach-mem-lbl');const attachMemHintEl=mask.querySelector('#me-attach-mem-hint');const descTokEl=mask.querySelector('#me-desc-tok');const memTokEl=mask.querySelector('#me-mem-tok');const assembledTokEl=mask.querySelector('#me-assembled-tok');
-const favCntEl=mask.querySelector('#me-fav-cnt');const cmdTokEl=mask.querySelector('#me-cmd-tok');let selectedRoleId=initRoleId;let selectedRoleLabel=initOption?(initOption.tag?`${initOption.label}（${initOption.tag}）`:initOption.label):'面具暂存处（预设·未分类）';let selectedRoleCleanName=initOption&&isRealRoleId(initOption.id)?initOption.label:'';let comboOpen=false;let memHeadLocked=true;
-let lastValidSepVal=initSepMode;const renderSepSelectOptions=(selectedVal=lastValidSepVal)=>{const normSel=normalizeMaskSepMode(selectedVal);const customList=[...(state.maskCustomSeps||[])];const curCustomTag=getCustomMaskSepTag(normSel);if(curCustomTag&&!customList.includes(curCustomTag)){customList.push(curCustomTag);}
+const memHeadEl=mask.querySelector('#me-mem-head');const memHeadUnlockBtn=mask.querySelector('#me-mem-head-unlock');const memHeadResetBtn=mask.querySelector('#me-mem-head-reset');const memEl=mask.querySelector('#me-mem');let currentEditMode=initEditMode;let preSplitPlainBackup=null;const dirPickBtnEl=mask.querySelector('#me-dir-pick-btn');const dirPickTxtEl=mask.querySelector('#me-dir-pick-txt');
+const dirListEl=mask.querySelector('#me-dir-list');const p3TokEl=mask.querySelector('#me-p3-tok');const p3ExtraTglBtn=mask.querySelector('#me-p3-extra-tgl');const p3ExtraWrapEl=mask.querySelector('#me-p3-extra-wrap');const p3ExtraEl=mask.querySelector('#me-p3-extra');const insertDirPlainBtn=mask.querySelector('#me-insert-dir-plain');const insertDirCmdBtn=mask.querySelector('#me-insert-dir-cmd');
+const sepSelEl=mask.querySelector('#me-sep-sel');const sepDelBtn=mask.querySelector('#me-sep-del');const favEl=mask.querySelector('#me-fav');const cmdEl=mask.querySelector('#me-cmd');const attachMemLblEl=mask.querySelector('#me-attach-mem-lbl');const attachMemHintEl=mask.querySelector('#me-attach-mem-hint');const descTokEl=mask.querySelector('#me-desc-tok');const memTokEl=mask.querySelector('#me-mem-tok');
+const assembledTokEl=mask.querySelector('#me-assembled-tok');const favCntEl=mask.querySelector('#me-fav-cnt');const cmdTokEl=mask.querySelector('#me-cmd-tok');let selectedRoleId=initRoleId;let selectedRoleLabel=initOption?(initOption.tag?`${initOption.label}（${initOption.tag}）`:initOption.label):'面具暂存处（预设·未分类）';let selectedRoleCleanName=initOption&&isRealRoleId(initOption.id)?initOption.label:'';
+let comboOpen=false;let memHeadLocked=true;let lastValidSepVal=initSepMode;const renderSepSelectOptions=(selectedVal=lastValidSepVal)=>{const normSel=normalizeMaskSepMode(selectedVal);const customList=[...(state.maskCustomSeps||[])];const curCustomTag=getCustomMaskSepTag(normSel);if(curCustomTag&&!customList.includes(curCustomTag)){customList.push(curCustomTag);
+}
 const opts=[
 `<option value="newline" ${normSel==='newline'?'selected':''}>空行分隔</option>`,
 `<option value="dash" ${normSel==='dash'?'selected':''}>---- 分割</option>`,...customList.map((tag)=>{const val=`custom:${tag}`;return`<option value="${escHtml(val)}" ${normSel===val?'selected':''}>${escHtml(tag)}</option>`;}),
 `<option value="__new__">+ 新建分隔/标签...</option>`,];sepSelEl.innerHTML=opts.join('');sepSelEl.value=normSel;lastValidSepVal=normSel;if(sepDelBtn)sepDelBtn.hidden=!normSel.startsWith('custom:');};renderSepSelectOptions(initSepMode);const syncEditModeUI=()=>{const isPlain=currentEditMode==='plain';if(plainWrapEl){plainWrapEl.hidden=!isPlain;plainWrapEl.style.display=isPlain?'flex':'none';
 }
 if(assembledWrapEl){assembledWrapEl.hidden=isPlain;assembledWrapEl.style.display=isPlain?'none':'flex';}
-if(previewToggleBtn)previewToggleBtn.hidden=isPlain;if(copyDescFullBtn)copyDescFullBtn.textContent=isPlain?'复制':'复制全文';modeSegEl?.querySelectorAll('[data-me-mode]').forEach((b)=>{b.classList.toggle('is-active',b.dataset.meMode===currentEditMode);});const targetSlot=isPlain?plainHeadSlotEl:p2HeadSlotEl;if(targetSlot&&memHeadBoxEl&&memHeadBoxEl.parentElement!==targetSlot){
+if(previewToggleBtn)previewToggleBtn.hidden=isPlain;if(insertDirPlainBtn)insertDirPlainBtn.hidden=!isPlain;if(copyDescFullBtn)copyDescFullBtn.textContent=isPlain?'复制':'复制全文';modeSegEl?.querySelectorAll('[data-me-mode]').forEach((b)=>{b.classList.toggle('is-active',b.dataset.meMode===currentEditMode);});const targetSlot=isPlain?plainHeadSlotEl:p2HeadSlotEl;if(targetSlot&&memHeadBoxEl&&memHeadBoxEl.parentElement!==targetSlot){
 targetSlot.appendChild(memHeadBoxEl);}
 };const syncMemHeadLockUI=()=>{const isPlain=currentEditMode==='plain';memHeadBoxEl.classList.toggle('is-locked',memHeadLocked);memHeadEl.hidden=memHeadLocked;memHeadUnlockBtn.textContent=memHeadLocked?'解锁':'锁定';const termSpan=`<span class="cmh-term-link" data-term-tip="memoryArea" title="点击查看名词解释">记忆区域</span>`;memHeadSummaryEl.innerHTML=memHeadLocked
 ?`<span class="cmh-lock-ico" aria-hidden="true">${ico('lock')}</span><span>${termSpan}起始标题：${escHtml(getMemoryHeaderPreviewTitle(memHeadEl.value))}</span>`
@@ -5391,13 +5581,30 @@ if(plainEndChipsEl&&plainEndOpen){const pool=[...new Set(['---','===',...(state.
 ).join('');plainEndChipsEl.querySelectorAll('[data-end-chip]').forEach((b)=>{b.onclick=()=>{if(plainEndInpEl)plainEndInpEl.value=b.dataset.endChip||'';syncPlainEndTagUI();};});}
 };plainEndToggleBtn?.addEventListener('click',()=>{if(plainEndOpen){plainEndOpen=false;syncPlainEndTagUI();return;}
 const doOpenEnd=()=>{plainEndOpen=true;syncPlainEndTagUI();plainEndInpEl?.focus();};if(getMaskHintDismissFlags().end){doOpenEnd();}else{openMaskMarkerHintModal('end',{onConfirm:doOpenEnd});}
-});plainEndClearBtn?.addEventListener('click',()=>{if(plainEndInpEl)plainEndInpEl.value='';syncPlainEndTagUI();});plainEndInpEl?.addEventListener('input',syncPlainEndTagUI);syncEditModeUI();syncMemHeadLockUI();syncPlainEndTagUI();const getFormSnap=()=>JSON.stringify([currentEditMode,selectedRoleId,remarkEl.value,nameEl.value,genderEl.value,plainDescEl.value,plainEndInpEl?.value||'',descEl.value,memHeadEl.value,memEl.value,dirSelEl.value,sepSelEl.value,favEl.value,cmdEl.value,draftHiddenClues,]);
+});plainEndClearBtn?.addEventListener('click',()=>{if(plainEndInpEl)plainEndInpEl.value='';syncPlainEndTagUI();});plainEndInpEl?.addEventListener('input',syncPlainEndTagUI);syncEditModeUI();syncMemHeadLockUI();syncPlainEndTagUI();const getFormSnap=()=>JSON.stringify([currentEditMode,selectedRoleId,remarkEl.value,nameEl.value,genderEl.value,plainDescEl.value,plainEndInpEl?.value||'',descEl.value,memHeadEl.value,memEl.value,selectedDirIds.join(','),p3ExtraEl?p3ExtraEl.value:'',sepSelEl.value,favEl.value,cmdEl.value,draftHiddenClues,]);
 const initialSnap=getFormSnap();memHeadUnlockBtn.onclick=()=>{if(!memHeadLocked){memHeadLocked=true;syncMemHeadLockUI();return;}
 const doUnlock=()=>{memHeadLocked=false;syncMemHeadLockUI();memHeadEl.focus();};if(getMaskHintDismissFlags().head){doUnlock();}else{openMaskMarkerHintModal('head',{onConfirm:doUnlock});}
 };bindTermTriggers(mask);memHeadResetBtn.onclick=()=>{memHeadEl.value=DEFAULT_MASK_MEMORY_HEADER;syncMemHeadLockUI();refreshCounters();};const roleComboOpts=allRoleOptions.map((o)=>({value:o.id,label:o.label,tag:o.tag||'',search:o.id,}));const closeCombo=()=>{if(comboOpen)closeFloatingComboMenu(true);};const openCombo=()=>{comboOpen=true;roleBtnEl?.classList.add('is-open');
 openFloatingComboMenu({anchorEl:roleBtnEl||roleComboEl,wrapEl:roleComboEl,options:roleComboOpts,selectedValue:selectedRoleId,searchPlaceholder:'输入角色名或 ID 搜索...',emptyText:'无匹配角色',onPick:(opt)=>{selectedRoleId=opt.value||'';const lbl=opt.label||'';const tag=opt.tag||'';selectedRoleLabel=tag?`${lbl}（${tag}）`:lbl;selectedRoleCleanName=isRealRoleId(selectedRoleId)?lbl:'';
-if(roleTextEl)roleTextEl.textContent=selectedRoleLabel;comboOpen=false;roleBtnEl?.classList.remove('is-open');syncEditorMemStatusUI();refreshCounters();},onClose:()=>{comboOpen=false;roleBtnEl?.classList.remove('is-open');},});};roleBtnEl?.addEventListener('click',(e)=>{e.preventDefault();e.stopPropagation();if(comboOpen)closeCombo();else openCombo();});enhanceSelectToSearchCombo(dirSelEl,{
-compact:true,placeholder:'搜索或选择全局指令...',});const getCurrentMemoryDraftObj=()=>({memoryHeader:memHeadEl.value,memoryText:memEl.value,});const getAssembled3PartText=(applyClues=true)=>assembleMaskPayload({editMode:'assembled',userDesc:descEl.value,memoryHeader:memHeadEl.value,memoryText:memEl.value,directiveId:dirSelEl.value,sepMode:lastValidSepVal,hiddenClues:applyClues?draftHiddenClues:[],}).description;
+if(roleTextEl)roleTextEl.textContent=selectedRoleLabel;comboOpen=false;roleBtnEl?.classList.remove('is-open');syncEditorMemStatusUI();refreshCounters();},onClose:()=>{comboOpen=false;roleBtnEl?.classList.remove('is-open');},});};roleBtnEl?.addEventListener('click',(e)=>{e.preventDefault();e.stopPropagation();if(comboOpen)closeCombo();else openCombo();});const syncPart3ExtraUi=()=>{
+if(p3ExtraWrapEl){p3ExtraWrapEl.hidden=!part3ExtraOpen;p3ExtraWrapEl.style.display=part3ExtraOpen?'flex':'none';}
+if(p3ExtraTglBtn){const hasVal=Boolean(String(p3ExtraEl?.value||'').trim());p3ExtraTglBtn.textContent=part3ExtraOpen?'收起补充':(hasVal?'展开补充(已填)':'+ 补充手写');}
+};syncPart3ExtraUi();p3ExtraTglBtn?.addEventListener('click',()=>{part3ExtraOpen=!part3ExtraOpen;syncPart3ExtraUi();if(part3ExtraOpen)setTimeout(()=>p3ExtraEl?.focus(),20);});const renderSelectedPart3DirectivesUI=()=>{const entries=[];const cleanIds=[];for(const id of selectedDirIds){const ent=resolveMaskDirectiveEntry(id);if(ent){entries.push(ent);cleanIds.push(ent.id);
+}
+}
+selectedDirIds=cleanIds;if(dirPickTxtEl){if(!entries.length){dirPickTxtEl.textContent='点击多选联动指令（人设通用指令库 / 番外×指令库）';}else if(entries.length===1){dirPickTxtEl.textContent=`${entries[0].name}（约 ${estimateMaskTokens(entries[0].content)} token）`;}else{const totalTok=entries.reduce((s,d)=>s+estimateMaskTokens(d.content),0);dirPickTxtEl.textContent=`已联动 ${entries.length} 条指令（拖动下方胶囊排序 · 约 ${totalTok} token）`;
+}
+}
+if(!dirListEl)return;dirListEl.hidden=entries.length===0;if(!entries.length){dirListEl.innerHTML='';return;}
+dirListEl.innerHTML=entries.map((d,idx)=>`
+        <span class="cmh-mdir-chosen-chip ${d.source==='extras'?'is-ext':''}" data-drag-idx="${idx}" title="按住拖动调整顺序 · ${escHtml(d.name)}（约 ${estimateMaskTokens(d.content)} token）">
+          <span class="cmh-mdir-grip" aria-hidden="true">⋮⋮</span>
+          <span class="cmh-mdir-idx">${idx+1}</span>
+          <span class="cmh-mdir-chip-txt">${escHtml(d.name)}</span>
+          <button type="button" class="cmh-mdir-chip-act is-del" data-medir-rm="${escHtml(d.id)}" title="移出联动">×</button>
+        </span>
+      `).join('');dirListEl.querySelectorAll('[data-medir-rm]').forEach((b)=>{b.onclick=(e)=>{e.stopPropagation();selectedDirIds=selectedDirIds.filter((x)=>x!==b.dataset.medirRm);preSplitPlainBackup=null;renderSelectedPart3DirectivesUI();refreshCounters();};});bindDraggableChips(dirListEl,(fromIdx,toIdx)=>{const[moved]=selectedDirIds.splice(fromIdx,1);selectedDirIds.splice(toIdx,0,moved);
+preSplitPlainBackup=null;renderSelectedPart3DirectivesUI();refreshCounters();});};renderSelectedPart3DirectivesUI();const getCurrentMemoryDraftObj=()=>({memoryHeader:memHeadEl.value,memoryText:memEl.value,});const getAssembled3PartText=(applyClues=true)=>assembleMaskPayload({editMode:'assembled',userDesc:descEl.value,memoryHeader:memHeadEl.value,memoryText:memEl.value,directiveId:selectedDirIds[0]||'',directiveIds:selectedDirIds,part3ExtraText:p3ExtraEl?p3ExtraEl.value:'',sepMode:lastValidSepVal,hiddenClues:applyClues?draftHiddenClues:[],}).description;
 const getAssembledDescText=()=>(currentEditMode==='plain'
 ?renderTextWithHiddenClues(String(plainDescEl.value||'').replace(/\r\n/g,'\n'),draftHiddenClues,'desc').trim()
 :getAssembled3PartText(true)
@@ -5410,20 +5617,23 @@ if(attachMemHintEl)attachMemHintEl.hidden=!st.on;};const getEffectiveEditorComma
 :getEffectiveMaskCommand({command:cmdEl.value,roleId:selectedRoleId},selectedRoleId)
 );let tokSyncTimer=0;let tokSyncSeq=0;const scheduleOfficialTokenCalibration=()=>{clearTimeout(tokSyncTimer);tokSyncTimer=setTimeout(async()=>{if(!mask.isConnected)return;const mySeq=++tokSyncSeq;const effCmd=getEffectiveEditorCommand();const fullDesc=getAssembledDescText();const[exactCmd,exactFull]=await Promise.all([effCmd.trim()?fetchOfficialTokenCount(effCmd):Promise.resolve(0),fullDesc.trim()?fetchOfficialTokenCount(fullDesc):Promise.resolve(0),]);
 if(mySeq!==tokSyncSeq||!mask.isConnected)return;if(exactCmd!=null){cmdTokEl.textContent=`${exactCmd} / 1000 token`;cmdTokEl.style.color=exactCmd>1000?'#C25567':'#557CAB';}
-if(exactFull!=null){assembledTokEl.textContent=currentEditMode==='plain'?`${exactFull} token`:`拼装 ${exactFull} token`;}
+if(exactFull!=null){assembledTokEl.textContent=currentEditMode==='plain'?`${exactFull} tok`:`拼装 ${exactFull} tok`;}
 },420);};const refreshCounters=()=>{const hasFavClues=draftHiddenClues.some((c)=>c.field==='fav'&&!c.unlocked);if(!hasFavClues&&favEl.value.length>200)favEl.value=favEl.value.slice(0,200);if(favEl.value.length>600)favEl.value=favEl.value.slice(0,600);if(genderEl.value.length>10)genderEl.value=genderEl.value.slice(0,10);const effP1=renderTextWithHiddenClues(descEl.value,draftHiddenClues,'desc');
 descTokEl.textContent=`约 ${estimateMaskTokens(effP1)} token`;const memBlock=assembleMaskMemoryBlock(getCurrentMemoryDraftObj());if(memBlock){memTokEl.textContent=`约 ${estimateMaskTokens(memBlock)} token`;memTokEl.style.color='#488261';}else{memTokEl.textContent='未填回忆(不写入)';memTokEl.style.color='#8A96A6';}
+if(p3TokEl){const p3Entries=selectedDirIds.map((id)=>resolveMaskDirectiveEntry(id)).filter(Boolean);const p3Parts=p3Entries.map((d)=>String(d.content||'').trim()).filter(Boolean);const p3Ext=String(p3ExtraEl?.value||'').trim();if(p3Ext)p3Parts.push(p3Ext);if(p3Parts.length){p3TokEl.textContent=`约 ${estimateMaskTokens(p3Parts.join('\n\n'))} token`;p3TokEl.style.color='#6B5B9A';
+}else{p3TokEl.textContent='未使用';p3TokEl.style.color='#8A96A6';}
+}
 const fullDesc=getAssembledDescText();assembledTokEl.textContent=currentEditMode==='plain'
-?`约 ${estimateMaskTokens(fullDesc)} token`
-:`拼装约 ${estimateMaskTokens(fullDesc)} token`;const effFav=renderTextWithHiddenClues(favEl.value,draftHiddenClues,'fav');const fLen=effFav.length;favCntEl.textContent=`${fLen} / 200 字符`;favCntEl.style.color=fLen>=200?'#C25567':'#677A8F';const effCmd=getEffectiveEditorCommand();const cTok=estimateMaskTokens(effCmd);cmdTokEl.textContent=`约 ${cTok} / 1000 token`;
-cmdTokEl.style.color=cTok>1000?'#C25567':'#557CAB';scheduleOfficialTokenCalibration();};refreshCounters();nameEl.addEventListener('input',()=>{if(String(nameEl.value||'').trim())nameErrEl.hidden=true;});genderEl.addEventListener('input',()=>{if(genderEl.value.length>10)genderEl.value=genderEl.value.slice(0,10);if(String(genderEl.value||'').trim())genderErrEl.hidden=true;
-});memHeadEl.addEventListener('input',()=>{syncMemHeadLockUI();refreshCounters();});const plainRich=mountClueRichEditor({taEl:plainDescEl,field:'desc',placeholder:'请输入关于这个mask的完整描述（人设、世界观、规则等均可直接复制粘贴修改）',variant:'small',rowsClass:'is-rows-8',getClues:()=>draftHiddenClues.filter((c)=>c.field==='desc'),setClues:(nextDescClues)=>{draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='desc'),...(nextDescClues||[])];
+?`约 ${estimateMaskTokens(fullDesc)} tok`
+:`拼装约 ${estimateMaskTokens(fullDesc)} tok`;const effFav=renderTextWithHiddenClues(favEl.value,draftHiddenClues,'fav');const fLen=effFav.length;favCntEl.textContent=`${fLen} / 200 字符`;favCntEl.style.color=fLen>=200?'#C25567':'#677A8F';const effCmd=getEffectiveEditorCommand();const cTok=estimateMaskTokens(effCmd);cmdTokEl.textContent=`约 ${cTok} / 1000 token`;cmdTokEl.style.color=cTok>1000?'#C25567':'#557CAB';
+scheduleOfficialTokenCalibration();};refreshCounters();nameEl.addEventListener('input',()=>{if(String(nameEl.value||'').trim())nameErrEl.hidden=true;});genderEl.addEventListener('input',()=>{if(genderEl.value.length>10)genderEl.value=genderEl.value.slice(0,10);if(String(genderEl.value||'').trim())genderErrEl.hidden=true;});memHeadEl.addEventListener('input',()=>{
+syncMemHeadLockUI();refreshCounters();});const plainRich=mountClueRichEditor({taEl:plainDescEl,field:'desc',placeholder:'请输入关于这个mask的完整描述（人设、世界观、规则等均可直接复制粘贴修改）',variant:'small',rowsClass:'is-rows-8',getClues:()=>draftHiddenClues.filter((c)=>c.field==='desc'),setClues:(nextDescClues)=>{draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='desc'),...(nextDescClues||[])];
 },onSync:()=>{preSplitPlainBackup=null;refreshCounters();},});const descRich=mountClueRichEditor({taEl:descEl,field:'desc',placeholder:'请输入关于这个mask的描述（仅填写人设、补充设定、故事背景等）',variant:'small',rowsClass:'is-rows-4',getClues:()=>draftHiddenClues.filter((c)=>c.field==='desc'),setClues:(nextDescClues)=>{draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='desc'),...(nextDescClues||[])];
 },onSync:()=>{preSplitPlainBackup=null;refreshCounters();},});const favRich=mountClueRichEditor({taEl:favEl,field:'fav',placeholder:'请输入这个mask的喜好特征（写入平台最多200个字符）',variant:'small',rowsClass:'is-rows-2',getClues:()=>draftHiddenClues.filter((c)=>c.field==='fav'),setClues:(nextFavClues)=>{draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='fav'),...(nextFavClues||[])];
-},onSync:()=>{refreshCounters();},});memEl.addEventListener('input',()=>{preSplitPlainBackup=null;refreshCounters();});cmdEl.addEventListener('input',refreshCounters);modeSegEl?.querySelectorAll('[data-me-mode]').forEach((btn)=>{btn.onclick=()=>{const nextMode=btn.dataset.meMode==='assembled'?'assembled':'plain';if(nextMode===currentEditMode)return;if(nextMode==='assembled'){
-const rawPlain=String(plainDescEl.value||'');preSplitPlainBackup=rawPlain;const sp=trySplitSiteDescriptionWithDirectives(rawPlain,{memoryHeader:memHeadEl.value,directiveId:existingMask?.directiveId||'',sepMode:existingMask?.sepMode||state.maskDefaultSepMode||'newline',});descEl.value=sp.userDesc;if(sp.memoryText){memHeadEl.value=sp.memoryHeader||memHeadEl.value||DEFAULT_MASK_MEMORY_HEADER;
-}
-memEl.value=sp.memoryText||'';dirSelEl.value=sp.directiveId||'';dirSelEl.__syncCombo?.();const preferredSep=(sp.sepMode&&sp.sepMode!=='newline')
+},onSync:()=>{refreshCounters();},});memEl.addEventListener('input',()=>{preSplitPlainBackup=null;refreshCounters();});p3ExtraEl?.addEventListener('input',()=>{preSplitPlainBackup=null;syncPart3ExtraUi();refreshCounters();});cmdEl.addEventListener('input',refreshCounters);modeSegEl?.querySelectorAll('[data-me-mode]').forEach((btn)=>{btn.onclick=()=>{const nextMode=btn.dataset.meMode==='assembled'?'assembled':'plain';
+if(nextMode===currentEditMode)return;if(nextMode==='assembled'){const rawPlain=String(plainDescEl.value||'');preSplitPlainBackup=rawPlain;const sp=trySplitSiteDescriptionWithDirectives(rawPlain,{memoryHeader:memHeadEl.value,directiveId:existingMask?.directiveId||'',directiveIds:getMaskDirectiveIds(existingMask),sepMode:existingMask?.sepMode||state.maskDefaultSepMode||'newline',});
+descEl.value=sp.userDesc;if(sp.memoryText){memHeadEl.value=sp.memoryHeader||memHeadEl.value||DEFAULT_MASK_MEMORY_HEADER;}
+memEl.value=sp.memoryText||'';selectedDirIds=sp.directiveIds||(sp.directiveId?[sp.directiveId]:[]);renderSelectedPart3DirectivesUI();const preferredSep=(sp.sepMode&&sp.sepMode!=='newline')
 ?sp.sepMode
 :normalizeMaskSepMode(state.maskDefaultSepMode||'newline');renderSepSelectOptions(preferredSep);currentEditMode='assembled';syncEditModeUI();syncMemHeadLockUI();descRich?.renderFromModel();refreshCounters();const hitParts=[];if(sp.memoryText)hitParts.push('记忆区');if(sp.directiveId)hitParts.push('全局指令');showPortalToast(hitParts.length
 ?`已切为拼接面具（已自动拆出${hitParts.join('与')}）`
@@ -5441,18 +5651,25 @@ const nextSep=`custom:${clean}`;preSplitPlainBackup=null;renderSepSelectOptions(
 preSplitPlainBackup=null;lastValidSepVal=normalizeMaskSepMode(val);if(sepDelBtn)sepDelBtn.hidden=!lastValidSepVal.startsWith('custom:');const syncedCnt=await applyGlobalDefaultSepMode(lastValidSepVal);showPortalToast(`已设为默认分隔「${formatMaskSepLabel(lastValidSepVal)}」${syncedCnt?`（已同步 ${syncedCnt} 张拼接面具）`:''}`,2200,false);refreshCounters();});sepDelBtn?.addEventListener('click',async()=>{
 const curTag=getCustomMaskSepTag(lastValidSepVal);if(!curTag)return;if(!W.confirm(`确认删除自定义分隔/标签「${curTag}」吗？\n（使用该项的面具将切回「空行分隔」）`))return;state.maskCustomSeps=(state.maskCustomSeps||[]).filter((x)=>x!==curTag);if(getCustomMaskSepTag(state.maskDefaultSepMode)===curTag){state.maskDefaultSepMode='newline';}
 state.maskLibrary.forEach((m)=>{if(m&&getCustomMaskSepTag(m.sepMode)===curTag)m.sepMode='newline';});
-(state.maskSharedLibrary||[]).forEach((m)=>{if(m&&getCustomMaskSepTag(m.sepMode)===curTag)m.sepMode='newline';});maskDataLoaded=true;await saveMaskDataNow();renderSepSelectOptions('newline');showPortalToast(`已删除「${curTag}」`,1800,false);refreshCounters();});dirSelEl.addEventListener('change',()=>{preSplitPlainBackup=null;const chosenDir=state.maskDirectives.find((d)=>d.id===dirSelEl.value);
-const bodyNow=[descEl.value,assembleMaskMemoryBlock(getCurrentMemoryDraftObj())].filter(Boolean).join('\n\n');if(chosenDir&&isDirectiveContentAlreadyInBody(bodyNow,chosenDir.content)){showPortalToast('提示：正文中已包含此通用指令，拼装时已自动防重；如需用 Part 3 统一管理，请先删去正文里的旧指令',3600,false);}
-refreshCounters();});syncEditorMemStatusUI();attachMemLblEl?.addEventListener('click',()=>{const st=getEditorMemStatus();showPortalToast(st.tip,3200,false);});mask.querySelector('#me-preview-toggle').onclick=()=>{const titleHint=String(remarkEl.value||nameEl.value||'').trim();openMaskAssembledPreviewModal(titleHint,getAssembledDescText(),getEffectiveEditorCommand(),getEditorMemStatus().on);
+(state.maskSharedLibrary||[]).forEach((m)=>{if(m&&getCustomMaskSepTag(m.sepMode)===curTag)m.sepMode='newline';});maskDataLoaded=true;await saveMaskDataNow();renderSepSelectOptions('newline');showPortalToast(`已删除「${curTag}」`,1800,false);refreshCounters();});dirPickBtnEl?.addEventListener('click',()=>{openMaskPart3DirectivesModal({selectedIds:selectedDirIds,onConfirm:(nextIds)=>{
+preSplitPlainBackup=null;selectedDirIds=normalizeMaskDirectiveIds(nextIds);renderSelectedPart3DirectivesUI();const bodyNow=[descEl.value,assembleMaskMemoryBlock(getCurrentMemoryDraftObj())].filter(Boolean).join('\n\n');const dupNames=selectedDirIds
+.map((id)=>resolveMaskDirectiveEntry(id))
+.filter((d)=>d&&isDirectiveContentAlreadyInBody(bodyNow,d.content))
+.map((d)=>d.name);if(dupNames.length){showPortalToast(`提示：正文中已包含「${dupNames.join('、')}」，拼装时已自动防重`,3400,false);}
+refreshCounters();},});});const appendDirectivesToField=(taEl,richInst,targetLabel)=>{openMultiDirectiveInsertModal({targetLabel,onConfirm:(items)=>{if(!items||!items.length)return;if(richInst)richInst.syncFromDom();const cur=String(taEl.value||'').replace(/\r\n/g,'\n');const joined=items.map((it)=>String(it.content||'').replace(/\r\n/g,'\n').trim()).filter(Boolean).join('\n\n');
+if(!joined)return;taEl.value=cur.trim()?`${cur.replace(/[ \t\r\n]+$/,'')}\n\n${joined}`:joined;preSplitPlainBackup=null;if(richInst)richInst.renderFromModel();refreshCounters();showPortalToast(`已向「${targetLabel}」插入 ${items.length} 条指令（空一行分隔）`,2000,false);},});};insertDirPlainBtn?.addEventListener('click',()=>appendDirectivesToField(plainDescEl,plainRich,'我的描述（完整面具）'));
+insertDirCmdBtn?.addEventListener('click',()=>appendDirectivesToField(cmdEl,null,'底部指令框'));bindTaExpandBtn(mask.querySelector('#me-expand-p3'),()=>{openExpandedTextModal({title:'放大编辑 · Part 3 补充手写指令',initialValue:p3ExtraEl?p3ExtraEl.value:'',placeholder:'可选：仅针对当前面具的补充手写指令（拼在已选联动指令下方，空一行分隔）',onApply:(val)=>{if(p3ExtraEl)p3ExtraEl.value=val;preSplitPlainBackup=null;
+syncPart3ExtraUi();refreshCounters();},});});syncEditorMemStatusUI();attachMemLblEl?.addEventListener('click',()=>{const st=getEditorMemStatus();showPortalToast(st.tip,3200,false);});mask.querySelector('#me-preview-toggle').onclick=()=>{const titleHint=String(remarkEl.value||nameEl.value||'').trim();openMaskAssembledPreviewModal(titleHint,getAssembledDescText(),getEffectiveEditorCommand(),getEditorMemStatus().on);
 };const doCopyField=(text,label)=>{const val=String(text||'');if(!val.trim()){showPortalToast(`「${label}」暂无内容可复制`,1800,false);return;}
 void copyToClipboard(val).then((ok)=>showPortalToast(ok?`已复制「${label}」`:'复制失败',1800,false));};mask.querySelector('#me-copy-desc-full').onclick=()=>doCopyField(getAssembledDescText(),currentEditMode==='plain'?'我的描述':'我的描述（拼装全文）'
 );mask.querySelector('#me-copy-p1').onclick=()=>doCopyField(descEl.value,'Part 1 人设区域');mask.querySelector('#me-copy-p2').onclick=()=>doCopyField(assembleMaskMemoryBlock(getCurrentMemoryDraftObj()),'Part 2 记忆区域');mask.querySelector('#me-copy-fav').onclick=()=>doCopyField(favEl.value,'我的喜好');mask.querySelector('#me-copy-cmd').onclick=()=>doCopyField(cmdEl.value,'指令');
-bindTaExpandBtn(mask.querySelector('#me-expand-plain'),()=>{openExpandedTextModal({title:'放大编辑 · 我的描述（完整面具）',initialValue:plainDescEl.value,placeholder:'请输入关于这个mask的完整描述（人设、世界观、规则等均可直接复制粘贴修改）',clueConfig:{field:'desc',initialClues:draftHiddenClues.filter((c)=>c.field==='desc'),allRemarks:[...new Set(draftHiddenClues.map((c)=>String(c.remark||'').trim()).filter(Boolean))],onApplyClues:(nextDescClues)=>{
+bindTaExpandBtn(mask.querySelector('#me-expand-plain'),()=>{openExpandedTextModal({title:'放大编辑 · 我的描述（完整面具）',allowInsertDirectives:true,initialValue:plainDescEl.value,placeholder:'请输入关于这个mask的完整描述（人设、世界观、规则等均可直接复制粘贴修改）',clueConfig:{field:'desc',initialClues:draftHiddenClues.filter((c)=>c.field==='desc'),allRemarks:[...new Set(draftHiddenClues.map((c)=>String(c.remark||'').trim()).filter(Boolean))],onApplyClues:(nextDescClues)=>{
 draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='desc'),...(nextDescClues||[])];plainRich?.renderFromModel();refreshCounters();},},onApply:(val)=>{plainDescEl.value=val;preSplitPlainBackup=null;plainRich?.renderFromModel();refreshCounters();},});});bindTaExpandBtn(mask.querySelector('#me-expand-p1'),()=>{openExpandedTextModal({title:'放大编辑 · Part 1 人设区域',initialValue:descEl.value,placeholder:'请输入关于这个mask的描述（仅填写人设、补充设定、故事背景等）',clueConfig:{
 field:'desc',initialClues:draftHiddenClues.filter((c)=>c.field==='desc'),allRemarks:[...new Set(draftHiddenClues.map((c)=>String(c.remark||'').trim()).filter(Boolean))],onApplyClues:(nextDescClues)=>{draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='desc'),...(nextDescClues||[])];descRich?.renderFromModel();refreshCounters();},},onApply:(val)=>{descEl.value=val;descRich?.renderFromModel();refreshCounters();},});
 });bindTaExpandBtn(mask.querySelector('#me-expand-p2'),()=>{openExpandedTextModal({title:'放大编辑 · Part 2 记忆区域（正文）',initialValue:memEl.value,placeholder:'按时间顺序记录已发生的前序剧情回忆，例如：\n* [回忆1]: ...',onApply:(val)=>{memEl.value=val;refreshCounters();},});});bindTaExpandBtn(mask.querySelector('#me-expand-fav'),()=>{openExpandedTextModal({title:'放大编辑 · 我的喜好',initialValue:favEl.value,placeholder:'请输入这个mask的喜好特征（写入平台最多200个字符）',maxLength:600,maskedMaxLength:200,counterMode:'char',clueConfig:{
 field:'fav',initialClues:draftHiddenClues.filter((c)=>c.field==='fav'),allRemarks:[...new Set(draftHiddenClues.map((c)=>String(c.remark||'').trim()).filter(Boolean))],onApplyClues:(nextFavClues)=>{draftHiddenClues=[...draftHiddenClues.filter((c)=>c.field!=='fav'),...(nextFavClues||[])];favRich?.renderFromModel();refreshCounters();},},onApply:(val)=>{favEl.value=val.slice(0,600);favRich?.renderFromModel();refreshCounters();},});
-});bindTaExpandBtn(mask.querySelector('#me-expand-cmd'),()=>{openExpandedTextModal({title:'放大编辑 · 指令',initialValue:cmdEl.value,placeholder:'请输入这个mask的指令（最多1000token）',tokenLimit:1000,onApply:(val)=>{cmdEl.value=val;refreshCounters();},});});const tryCloseEditor=()=>{if(getFormSnap()!==initialSnap){if(!W.confirm('当前内容尚未保存，确定放弃修改并关闭吗？'))return;}
+});bindTaExpandBtn(mask.querySelector('#me-expand-cmd'),()=>{openExpandedTextModal({title:'放大编辑 · 指令',allowInsertDirectives:true,initialValue:cmdEl.value,placeholder:'请输入这个mask的指令（最多1000token）',tokenLimit:1000,onApply:(val)=>{cmdEl.value=val;refreshCounters();},});});const tryCloseEditor=()=>{if(getFormSnap()!==initialSnap){if(!W.confirm('当前内容尚未保存，确定放弃修改并关闭吗？'))return;
+}
 mask.remove();};const goMemoryRulesPage=()=>{mask.remove();if(panel)panel.hidden=false;navigateTo('memory');};mask.querySelector('#me-jump-mem-cfg')?.addEventListener('click',()=>{if(getFormSnap()===initialSnap){goMemoryRulesPage();return;}
 const pRoot=ensurePreviewPortal();pRoot.querySelector('.cmh-pvp-mask.unsaved-jump-mask')?.remove();const ask=document.createElement('div');ask.className='cmh-pvp-mask unsaved-jump-mask';ask.style.zIndex='2147483647';ask.innerHTML=`
         <div class="cmh-pvp-dialog" style="width:min(360px,100%);">
@@ -5481,7 +5698,7 @@ const rid=isRealRoleId(selectedRoleId)?selectedRoleId:'';const hitRole=rid?state
 ?(existingMask.lastSyncedHash||computeMaskPayloadHash(assembleMaskPayload(existingMask)))
 :'';const isSavingPlain=currentEditMode==='plain';const plainEndTagClean=normalizePlainMemoryEndTag(plainEndInpEl?.value||'');if(isSavingPlain&&plainEndTagClean&&!['---','==='].includes(plainEndTagClean)){if(!state.maskCustomEndTags.includes(plainEndTagClean)){state.maskCustomEndTags=[plainEndTagClean,...(state.maskCustomEndTags||[])].slice(0,20);}
 }
-const fields={editMode:currentEditMode,roleId:rid,roleName:rname,remark,maskName,gender,userDesc:isSavingPlain?String(plainDescEl.value||''):String(descEl.value||''),memoryHeader:memHeaderClean||DEFAULT_MASK_MEMORY_HEADER,memoryText:isSavingPlain?'':memBodyClean,memoryEndTag:'',plainMemoryEndTag:plainEndTagClean,directiveId:isSavingPlain?'':String(dirSelEl.value||'').trim(),sepMode:isSavingPlain?'newline':normalizeMaskSepMode(lastValidSepVal),favorite:favText,hiddenClues:[...resolveClueSpansInText(isSavingPlain?String(plainDescEl.value||''):String(descEl.value||''),draftHiddenClues,'desc').map((sp)=>sp.clue),...resolveClueSpansInText(favText,draftHiddenClues,'fav').map((sp)=>sp.clue),],command:String(cmdEl.value||''),memBlockNames:(isEdit&&!asCopy&&!isSharedMode)?String(existingMask?.memBlockNames||''):'',attachMemCmd:false,memCmdOptOut:false,updatedAt:Date.now(),};
+const fields={editMode:currentEditMode,roleId:rid,roleName:rname,remark,maskName,gender,userDesc:isSavingPlain?String(plainDescEl.value||''):String(descEl.value||''),memoryHeader:memHeaderClean||DEFAULT_MASK_MEMORY_HEADER,memoryText:isSavingPlain?'':memBodyClean,memoryEndTag:'',plainMemoryEndTag:plainEndTagClean,directiveId:isSavingPlain?'':(selectedDirIds[0]||''),directiveIds:isSavingPlain?[]:selectedDirIds.slice(),part3ExtraText:isSavingPlain?'':String(p3ExtraEl?.value||''),sepMode:isSavingPlain?'newline':normalizeMaskSepMode(lastValidSepVal),favorite:favText,hiddenClues:[...resolveClueSpansInText(isSavingPlain?String(plainDescEl.value||''):String(descEl.value||''),draftHiddenClues,'desc').map((sp)=>sp.clue),...resolveClueSpansInText(favText,draftHiddenClues,'fav').map((sp)=>sp.clue),],command:String(cmdEl.value||''),memBlockNames:(isEdit&&!asCopy&&!isSharedMode)?String(existingMask?.memBlockNames||''):'',attachMemCmd:false,memCmdOptOut:false,updatedAt:Date.now(),};
 if(isSharedMode){const sharedFields={...fields,roleId:'',roleName:'',sourceMaskId:'',lastSyncedHash:'',memBlockNames:''};if(isEdit&&!asCopy){Object.assign(existingMask,sharedFields);}else{state.maskSharedLibrary.unshift(normalizeLocalMaskRecord({id:makeMaskUid('shmsk'),...sharedFields}));}
 state.maskSharedOpen=true;maskDataLoaded=true;await saveMaskDataNow();mask.remove();const dispTitle=fields.remark||fields.maskName;showToast(isEdit&&!asCopy?`已保存共享母本「${dispTitle}」`:`已新建共享母本「${dispTitle}」`,'ok');renderAll();return true;}
 if(isEdit&&!asCopy){Object.assign(existingMask,fields);}else{const created=normalizeLocalMaskRecord({id:makeMaskUid('msk'),sourceMaskId:'',lastSyncedHash:'',...fields,});state.maskLibrary.unshift(created);}
@@ -5495,7 +5712,7 @@ return true;};mask.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=tryC
 function renderMasksView(){const q=String(state.maskSearchQuery||'').trim().toLocaleLowerCase('zh-CN');const chatCtx=getCurrentChatContextForMasks();const assignRoleOpts=buildMaskRoleOptions(false);const nowDirBadgeMs=Date.now();const hasStickyNewDir=state.maskDirectives.some((d)=>state.psUnreadMaskIds.has(d.id));const hasNewDir=hasStickyNewDir||state.maskDirectives.some((d)=>(state.newDirBadges.get(d.id)||0)>nowDirBadgeMs);
 const filteredDirs=state.maskDirectives.filter((d)=>!q||`${d.name} ${d.content}`.toLocaleLowerCase('zh-CN').includes(q));const isDirsOpen=state.maskDirectivesOpen||Boolean(q&&filteredDirs.length);const dirBodyHtml=isDirsOpen
 ?(filteredDirs.length
-?filteredDirs.map((d)=>{const snippet=String(d.content||'').replace(/\s+/g,' ').trim().slice(0,78)||'（空）';const usedCount=state.maskLibrary.filter((m)=>!isMaskPlainMode(m)&&m.directiveId===d.id).length;const isStickyDir=state.psUnreadMaskIds.has(d.id);const isNewDirBadge=isStickyDir||(state.newDirBadges.get(d.id)||0)>nowDirBadgeMs;return`
+?filteredDirs.map((d)=>{const snippet=String(d.content||'').replace(/\s+/g,' ').trim().slice(0,78)||'（空）';const usedCount=state.maskLibrary.filter((m)=>!isMaskPlainMode(m)&&maskHasDirectiveId(m,d.id)).length;const isStickyDir=state.psUnreadMaskIds.has(d.id);const isNewDirBadge=isStickyDir||(state.newDirBadges.get(d.id)||0)>nowDirBadgeMs;return`
               <div class="cmh-mask-dir-item" data-mask-card="dir:${escHtml(d.id)}">
                 <div class="cmh-mask-dir-top">
                   <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
@@ -5533,8 +5750,7 @@ const filteredDirs=state.maskDirectives.filter((d)=>!q||`${d.name} ${d.content}`
     `;const filteredShared=(state.maskSharedLibrary||[]).filter((m)=>{if(!q)return true;const hay=`${m.remark} ${m.maskName} ${m.userDesc} ${m.memoryText} ${m.command}`.toLocaleLowerCase('zh-CN');return hay.includes(q);});const hasStickyNewShared=(state.maskSharedLibrary||[]).some((m)=>state.psUnreadMaskIds.has(m.id));const isSharedOpen=state.maskSharedOpen||Boolean(q&&filteredShared.length);
 const sharedBodyHtml=isSharedOpen
 ?(filteredShared.length
-?filteredShared.map((m)=>{const title=getMaskDisplayTitle(m);const hasMem=hasMeaningfulMaskMemory(m);const willAttachMem=false;const descSnip=String(m.userDesc||'').replace(/\s+/g,' ').trim().slice(0,74);const dirObj=m.directiveId?state.maskDirectives.find((d)=>d.id===m.directiveId):null;const applyLabel=chatCtx.roleId?'应用并绑定':'应用到暂存处';const isStickyShared=state.psUnreadMaskIds.has(m.id);
-return`
+?filteredShared.map((m)=>{const title=getMaskDisplayTitle(m);const hasMem=hasMeaningfulMaskMemory(m);const willAttachMem=false;const descSnip=String(m.userDesc||'').replace(/\s+/g,' ').trim().slice(0,74);const dirObjs=getMaskDirectivesList(m);const applyLabel=chatCtx.roleId?'应用并绑定':'应用到暂存处';const isStickyShared=state.psUnreadMaskIds.has(m.id);return`
               <div class="cmh-mask-card" data-mask-card="shared:${escHtml(m.id)}">
                 <div class="cmh-mask-card-top">
                   <div style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1;">
@@ -5542,7 +5758,7 @@ return`
                     ${isStickyShared?`<span class="cmh-new-badge is-sticky" data-clear-sticky-id="${escHtml(m.id)}" data-mask-sticky-new="1" title="点击消除 NEW 标记">NEW</span>`:''}
                   </div>
                   <div style="display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;">
-                    ${dirObj?`<span class="cmh-pill vis-public">${escHtml(dirObj.name)}</span>`:''}
+                    ${dirObjs.length?`<span class="cmh-pill vis-public" title="${escHtml(dirObjs.map((d)=>d.name).join(' + '))}">${escHtml(dirObjs.length===1?dirObjs[0].name:`${dirObjs[0].name} +${dirObjs.length-1}`)}</span>`:''}
                     ${hasMem?`<span class="cmh-pill vis-link">含记忆</span>`:''}
                     ${willAttachMem?`<span class="cmh-pill vis-link">含记忆指令</span>`:''}
                   </div>
@@ -5574,13 +5790,12 @@ return`
 return groupMap.get(key);};if(!q){ensureGroup(MASK_GROUP_UNCLASSIFIED,'','面具暂存处');if(chatCtx.roleId){ensureGroup(chatCtx.roleId,chatCtx.roleId,chatCtx.roleName);}
 }
 for(const m of state.maskLibrary){const key=getMaskGroupKey(m);let rName='面具暂存处';if(isRealRoleId(key)){const roleHit=state.roles.find((r)=>r.id===key);rName=roleHit?getRoleDisplayName(roleHit):(m.roleName||`角色 ${key.slice(0,8)}`);}
-const dirObj=m.directiveId?state.maskDirectives.find((d)=>d.id===m.directiveId):null;if(q){const hay=`${rName} ${m.roleId} ${m.remark} ${m.maskName} ${m.gender} ${m.userDesc} ${m.memoryText||''} ${m.favorite} ${m.command} ${dirObj?.name||''}`.toLocaleLowerCase('zh-CN');if(!q.split(/\s+/).filter(Boolean).every((t)=>hay.includes(t)))continue;}
+const dirNamesStr=getMaskDirectivesList(m).map((d)=>d.name).join(' ');if(q){const hay=`${rName} ${m.roleId} ${m.remark} ${m.maskName} ${m.gender} ${m.userDesc} ${m.memoryText||''} ${m.favorite} ${m.command} ${dirNamesStr}`.toLocaleLowerCase('zh-CN');if(!q.split(/\s+/).filter(Boolean).every((t)=>hay.includes(t)))continue;}
 ensureGroup(key,key===MASK_GROUP_UNCLASSIFIED?'':key,rName).masks.push(m);}
 const groups=[...groupMap.values()];groups.sort((a,b)=>{if(a.isStaging!==b.isStaging)return a.isStaging?-1:1;if(a.isCurrentChat!==b.isCurrentChat)return a.isCurrentChat?-1:1;const aBound=isRealRoleId(a.roleId)&&state.maskBindings[a.roleId]?1:0;const bBound=isRealRoleId(b.roleId)&&state.maskBindings[b.roleId]?1:0;if(aBound!==bBound)return bBound-aBound;if(b.masks.length!==a.masks.length)return b.masks.length-a.masks.length;
 return a.roleName.localeCompare(b.roleName,'zh-CN');});if(pruneStaleMaskBindings()){void saveMaskDataNow();}
-const nowMaskBadgeMs=Date.now();const groupsHtml=groups.length
-?groups.map((g)=>{const isOpen=state.maskExpandedGroups.has(g.key)||Boolean(q);const boundMaskId=isRealRoleId(g.roleId)?state.maskBindings[g.roleId]:'';const boundMaskObj=boundMaskId?(state.maskLibrary.find((m)=>m.id===boundMaskId)||null):null;const boundInThisGroup=Boolean(boundMaskObj&&g.masks.some((m)=>m.id===boundMaskObj.id));const boundGrpKey=(boundMaskObj&&!boundInThisGroup)?getMaskGroupKey(boundMaskObj):'';
-const boundElsewhereWhere=boundGrpKey
+const nowMaskBadgeMs=Date.now();const renderRoleGroupCardHtml=(g)=>{const isOpen=state.maskExpandedGroups.has(g.key)||Boolean(q);const boundMaskId=isRealRoleId(g.roleId)?state.maskBindings[g.roleId]:'';const boundMaskObj=boundMaskId?(state.maskLibrary.find((m)=>m.id===boundMaskId)||null):null;const boundInThisGroup=Boolean(boundMaskObj&&g.masks.some((m)=>m.id===boundMaskObj.id));
+const boundGrpKey=(boundMaskObj&&!boundInThisGroup)?getMaskGroupKey(boundMaskObj):'';const boundElsewhereWhere=boundGrpKey
 ?(boundGrpKey===MASK_GROUP_UNCLASSIFIED?'暂存处':'他组')
 :'';let boundElsewhereLocName='';if(boundGrpKey){if(isRealRoleId(boundGrpKey)){const brHit=state.roles.find((r)=>r.id===boundGrpKey);boundElsewhereLocName=brHit?getRoleDisplayName(brHit):(boundMaskObj.roleName||`角色 ${boundGrpKey.slice(0,8)}`);}else{boundElsewhereLocName='面具暂存处';}
 }
@@ -5590,9 +5805,8 @@ const boundElsewhereBannerHtml=(isOpen&&boundMaskObj&&!boundInThisGroup)
 if(aActive!==bActive)return bActive-aActive;const aSticky=state.psUnreadMaskIds.has(a.id)?1:0;const bSticky=state.psUnreadMaskIds.has(b.id)?1:0;if(aSticky!==bSticky)return bSticky-aSticky;return Number(b.updatedAt||0)-Number(a.updatedAt||0);});const cardsHtml=isOpen
 ?(sortedMasks.length
 ?sortedMasks.map((m)=>{const title=getMaskDisplayTitle(m);const matchedSite=findMatchedSiteMaskForLocal(m);const inSiteNow=Boolean(matchedSite);const hasMem=hasMeaningfulMaskMemory(m);const isBoundForGroup=Boolean(isRealRoleId(g.roleId)&&boundMaskId===m.id);const isBoundForChat=Boolean(chatCtx.roleId&&state.maskBindings[chatCtx.roleId]===m.id);const isActiveMask=isBoundForGroup||isBoundForChat;
-const descSnip=String(m.userDesc||'').replace(/\s+/g,' ').trim().slice(0,78);const dirSelOpts=[
-`<option value="">不使用</option>`,...state.maskDirectives.map((d)=>`<option value="${escHtml(d.id)}" ${m.directiveId===d.id?'selected':''}>${escHtml(d.name)}</option>`),].join('');const catRoleOpts=buildMaskRoleOptions(true,m.roleId,m.roleName);const curCatId=isRealRoleId(m.roleId)?m.roleId:'';const catSelOpts=catRoleOpts.map((o)=>{const lbl=o.tag?`${o.label}（${o.tag}）`:o.label;
-return`<option value="${escHtml(o.id)}" ${o.id===curCatId?'selected':''}>${escHtml(lbl)}</option>`;}).join('');const applyBtnLabel=(chatCtx.roleId||isRealRoleId(m.roleId))
+const descSnip=String(m.userDesc||'').replace(/\s+/g,' ').trim().slice(0,78);const cardDirList=getMaskDirectivesList(m);const cardDirBrief=formatMaskDirectivesBrief(m);const cardDirTitle=cardDirList.length?cardDirList.map((d)=>d.name).join(' + '):'点击选择/多选通用指令';const catRoleOpts=buildMaskRoleOptions(true,m.roleId,m.roleName);const curCatId=isRealRoleId(m.roleId)?m.roleId:'';
+const catSelOpts=catRoleOpts.map((o)=>{const lbl=o.tag?`${o.label}（${o.tag}）`:o.label;return`<option value="${escHtml(o.id)}" ${o.id===curCatId?'selected':''}>${escHtml(lbl)}</option>`;}).join('');const applyBtnLabel=(chatCtx.roleId||isRealRoleId(m.roleId))
 ?'应用并绑定'
 :'写入平台';const willAttachMem=isMaskAttachingMemCmd(m);const leadParts=[];if(m.maskName)leadParts.push(m.maskName);if(m.gender)leadParts.push(m.gender);const leadHtml=leadParts.length
 ?`<span class="cmh-mask-lead">${escHtml(leadParts.join(' · '))}</span><span class="cmh-mask-lead-sep">｜</span>`
@@ -5619,7 +5833,10 @@ return`<option value="${escHtml(o.id)}" ${o.id===curCatId?'selected':''}>${escHt
                         <div class="cmh-mask-quick-grid">
                           <div class="cmh-mask-dir-row">
                             <span class="cmh-mask-dir-lbl">通用指令</span>
-                            <select class="cmh-select cmh-mask-inline-sel" data-msk-dir-sel="${escHtml(m.id)}" title="快速切换该面具搭配的通用指令">${dirSelOpts}</select>
+                            <button type="button" class="cmh-mask-inline-dirbtn" data-msk-dir-pick="${escHtml(m.id)}" title="${escHtml(cardDirTitle)}">
+                              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(cardDirBrief)}</span>
+                              <span style="opacity:.68;flex:0 0 auto;">▾</span>
+                            </button>
                           </div>
                           <div class="cmh-mask-dir-row">
                             <span class="cmh-mask-dir-lbl">角色</span>
@@ -5673,9 +5890,22 @@ return`<option value="${escHtml(o.id)}" ${o.id===curCatId?'selected':''}>${escHt
               </div>
               ${isOpen?`<div class="cmh-mask-grp-body">${boundElsewhereBannerHtml}${cardsHtml}</div>`:''}
             </div>
-          `;}).join('')
-:`<div class="cmh-empty">${q?'没有匹配的面具或角色。':'面具库为空。<br>可先点击上方「存入面具库」把平台现有面具备份进来，或点击「新建面具」。'}</div>`;listEl.innerHTML=directivesSectionHtml+sharedSectionHtml+groupsHtml;bindTermTriggers(listEl);listEl.querySelector('#msk-add-dir')?.addEventListener('click',(e)=>{e.stopPropagation();openMaskDirectiveEditorModal(null);});listEl.querySelector('#msk-add-shared')?.addEventListener('click',(e)=>{
-e.stopPropagation();openMaskEditorModal(null,'__shared__');});listEl.querySelectorAll('[data-sm-apply]').forEach((btn)=>{btn.onclick=()=>{const sm=state.maskSharedLibrary.find((x)=>x.id===btn.dataset.smApply);if(sm){clearPsUnreadMaskId(sm.id);void applySharedMaskMaster(sm);}
+          `;};const stagingGroup=groups.find((g)=>g.isStaging)||null;const roleOnlyGroups=groups.filter((g)=>!g.isStaging);const stagingHtml=stagingGroup?renderRoleGroupCardHtml(stagingGroup):'';let emptyFoldHtml='';let visibleSystemHtml='';if(q){if(filteredDirs.length)visibleSystemHtml+=directivesSectionHtml;if(filteredShared.length)visibleSystemHtml+=sharedSectionHtml;
+if(stagingGroup&&stagingGroup.masks.length)visibleSystemHtml+=stagingHtml;}else{const emptyDefaults=[];const nonEmptyDefaults=[];if(state.maskDirectives.length>0)nonEmptyDefaults.push(directivesSectionHtml);else emptyDefaults.push({label:'通用指令库',html:directivesSectionHtml});if((state.maskSharedLibrary||[]).length>0)nonEmptyDefaults.push(sharedSectionHtml);else emptyDefaults.push({label:'共享面具',html:sharedSectionHtml});
+if(stagingGroup){if(stagingGroup.masks.length>0)nonEmptyDefaults.push(stagingHtml);else emptyDefaults.push({label:'面具暂存处',html:stagingHtml});}
+visibleSystemHtml=nonEmptyDefaults.join('');if(emptyDefaults.length){const isEmptyOpen=Boolean(state.maskEmptyDefaultsOpen);const namesLabel=emptyDefaults.map((x)=>x.label).join('、');emptyFoldHtml=`
+          <div class="cmh-mask-empty-fold ${isEmptyOpen?'is-open':''}">
+            <button type="button" class="cmh-mask-empty-fold-btn" id="msk-empty-def-tgl">
+              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isEmptyOpen?'▾':'▸'} 已隐藏 ${emptyDefaults.length} 个空默认分组（${escHtml(namesLabel)}）</span>
+              <span style="font-size:10px;opacity:0.82;flex:0 0 auto;">${isEmptyOpen?'收起':'点击展开'}</span>
+            </button>
+            ${isEmptyOpen?`<div class="cmh-mask-empty-fold-body">${emptyDefaults.map((x)=>x.html).join('')}</div>`:''}
+          </div>
+        `;}
+}
+const roleGroupsHtml=roleOnlyGroups.map(renderRoleGroupCardHtml).join('');const finalHtml=emptyFoldHtml+visibleSystemHtml+roleGroupsHtml;listEl.innerHTML=finalHtml||`<div class="cmh-empty">${q?'没有匹配的面具或角色。':'面具库为空。<br>可先点击上方「存入面具库」把平台现有面具备份进来，或点击「新建面具」。'}</div>`;bindTermTriggers(listEl);listEl.querySelector('#msk-empty-def-tgl')?.addEventListener('click',()=>{
+state.maskEmptyDefaultsOpen=!state.maskEmptyDefaultsOpen;renderMainList();});listEl.querySelector('#msk-add-dir')?.addEventListener('click',(e)=>{e.stopPropagation();openMaskDirectiveEditorModal(null);});listEl.querySelector('#msk-add-shared')?.addEventListener('click',(e)=>{e.stopPropagation();openMaskEditorModal(null,'__shared__');});listEl.querySelectorAll('[data-sm-apply]').forEach((btn)=>{
+btn.onclick=()=>{const sm=state.maskSharedLibrary.find((x)=>x.id===btn.dataset.smApply);if(sm){clearPsUnreadMaskId(sm.id);void applySharedMaskMaster(sm);}
 };});listEl.querySelectorAll('[data-sm-edit]').forEach((btn)=>{btn.onclick=()=>{const sm=state.maskSharedLibrary.find((x)=>x.id===btn.dataset.smEdit);if(sm)openMaskEditorModal(sm,'__shared__');};});listEl.querySelectorAll('[data-sm-del]').forEach((btn)=>{btn.onclick=async()=>{const sm=state.maskSharedLibrary.find((x)=>x.id===btn.dataset.smDel);if(!sm)return;if(!W.confirm(`确认删除共享母本「${getMaskDisplayTitle(sm)}」吗？\n（不会影响各账号已经应用过的本地面具）`))return;
 clearPsUnreadMaskId(sm.id);state.maskSharedLibrary=state.maskSharedLibrary.filter((x)=>x.id!==sm.id);await saveMaskDataNow();showToast(`已删除共享母本「${getMaskDisplayTitle(sm)}」`,'ok');renderMainList();};});listEl.querySelectorAll('[data-clear-sticky-id]').forEach((badge)=>{badge.onclick=(e)=>{e.stopPropagation();clearPsUnreadMaskId(badge.dataset.clearStickyId);};});
 listEl.querySelectorAll('[data-mask-grp-toggle]').forEach((head)=>{head.onclick=(e)=>{if(e.target.closest('button'))return;const key=head.dataset.maskGrpToggle;pinListAnchor('data-mask-grp',key,false);if(key==='__directives__'){const opening=!state.maskDirectivesOpen;state.maskDirectivesOpen=opening;if(opening)clearPsUnreadMaskIds((state.maskDirectives||[]).map((d)=>d.id),false);
@@ -5687,19 +5917,22 @@ const mid=wrap.dataset.mskAssignWrap;const btn=wrap.querySelector('[data-msk-ass
 const targetId=opt.value||'';const targetName=opt.label||'';const m=state.maskLibrary.find((x)=>x.id===mid);if(!m||!targetId)return;pinListAnchor('data-mask-grp',MASK_GROUP_UNCLASSIFIED,false);m.roleId=targetId;m.roleName=isRealRoleId(targetId)?targetName:'';m.updatedAt=Date.now();await saveMaskDataNow();showToast(`已将「${getMaskDisplayTitle(m)}」归入「${targetName}」`,'ok');
 renderMainList();},onClose:()=>{isOpen=false;btn.classList.remove('is-open');},});};btn.addEventListener('click',(ev)=>{ev.preventDefault();ev.stopPropagation();if(isOpen)closeFloatingComboMenu(true);else openBox();});});listEl.querySelectorAll('[data-mdir-edit]').forEach((btn)=>{btn.onclick=()=>{const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirEdit);
 if(d)openMaskDirectiveEditorModal(d);};});listEl.querySelectorAll('[data-mdir-copy]').forEach((btn)=>{btn.onclick=()=>{const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirCopy);if(d)void copyToClipboard(d.content).then((ok)=>showToast(ok?`已复制「${d.name}」`:'复制失败',ok?'ok':'warn'));};});listEl.querySelectorAll('[data-mdir-del]').forEach((btn)=>{btn.onclick=async()=>{
-const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirDel);if(!d)return;if(!W.confirm(`确认删除通用指令「${d.name}」吗？（已关联它的面具会改为不使用）`))return;pinListAnchor('data-mask-grp','__directives__',false);clearPsUnreadMaskId(d.id);state.maskDirectives=state.maskDirectives.filter((x)=>x.id!==d.id);state.maskLibrary.forEach((m)=>{if(m.directiveId===d.id)m.directiveId='';});
-await saveMaskDataNow();showToast(`已删除指令「${d.name}」`,'ok');renderMainList();};});listEl.querySelectorAll('[data-msk-dir-sel]').forEach((sel)=>{enhanceSelectToSearchCombo(sel,{compact:true,placeholder:'搜通用指令...'});sel.onchange=async()=>{const m=state.maskLibrary.find((x)=>x.id===sel.dataset.mskDirSel);if(!m)return;const nextDirId=sel.value||'';const chosenDir=nextDirId?state.maskDirectives.find((d)=>d.id===nextDirId):null;
-const bodyNow=[m.userDesc,assembleMaskMemoryBlock(m)].filter(Boolean).join('\n\n');if(chosenDir&&isDirectiveContentAlreadyInBody(bodyNow,chosenDir.content)){showToast('该面具正文中已包含此通用指令，已拦截防重复拼接（如需统一管理请先进编辑删去正文里的旧指令）','warn');sel.value=m.directiveId||'';sel.__syncCombo?.();return;}
-pinListAnchor('data-mask-card',m.id,false);const prevSyncedHash=m.lastSyncedHash||computeMaskPayloadHash(assembleMaskPayload(m));m.directiveId=nextDirId;m.updatedAt=Date.now();await saveMaskDataNow();if(m.sourceMaskId){const syncRes=await syncUpdatedLocalMaskToSiteIfPresent(m,prevSyncedHash);if(syncRes.synced&&!syncRes.unchanged){showToast('已切换通用指令并自动同步更新网页面具','ok');
-}else{showToast('已切换通用指令，点「应用并绑定」即可写入平台','ok');}
-}else{showToast('已切换通用指令，点「应用并绑定」即可拼接写入平台','ok');}
-renderMainList();};});listEl.querySelectorAll('[data-msk-cat-sel]').forEach((sel)=>{enhanceSelectToSearchCombo(sel,{compact:true,placeholder:'搜角色归类...'});sel.onchange=async()=>{const m=state.maskLibrary.find((x)=>x.id===sel.dataset.mskCatSel);if(!m)return;const targetId=String(sel.value||'').trim();const oldRoleId=isRealRoleId(m.roleId)?m.roleId:'';if(targetId===oldRoleId)return;
+const d=state.maskDirectives.find((x)=>x.id===btn.dataset.mdirDel);if(!d)return;if(!W.confirm(`确认删除通用指令「${d.name}」吗？（已关联它的面具会改为不使用）`))return;pinListAnchor('data-mask-grp','__directives__',false);clearPsUnreadMaskId(d.id);state.maskDirectives=state.maskDirectives.filter((x)=>x.id!==d.id);for(const list of[state.maskLibrary,state.maskSharedLibrary||[]]){list.forEach((m)=>{
+if(!m)return;const nextIds=getMaskDirectiveIds(m).filter((id)=>id!==d.id);m.directiveIds=nextIds;m.directiveId=nextIds[0]||'';});}
+await saveMaskDataNow();showToast(`已删除指令「${d.name}」`,'ok');renderMainList();};});listEl.querySelectorAll('[data-msk-dir-pick]').forEach((btn)=>{btn.onclick=()=>{const m=state.maskLibrary.find((x)=>x.id===btn.dataset.mskDirPick);if(!m)return;openMaskPart3DirectivesModal({selectedIds:getMaskDirectiveIds(m),title:`通用指令联动 · ${getMaskDisplayTitle(m)}`,onConfirm:async(nextIds)=>{
+const cleanIds=normalizeMaskDirectiveIds(nextIds);const bodyNow=[m.userDesc,assembleMaskMemoryBlock(m)].filter(Boolean).join('\n\n');const dupNames=cleanIds
+.map((id)=>resolveMaskDirectiveEntry(id))
+.filter((d)=>d&&isDirectiveContentAlreadyInBody(bodyNow,d.content))
+.map((d)=>d.name);pinListAnchor('data-mask-card',m.id,false);const prevSyncedHash=m.lastSyncedHash||computeMaskPayloadHash(assembleMaskPayload(m));m.directiveIds=cleanIds;m.directiveId=cleanIds[0]||'';m.updatedAt=Date.now();await saveMaskDataNow();if(m.sourceMaskId){const syncRes=await syncUpdatedLocalMaskToSiteIfPresent(m,prevSyncedHash);if(syncRes.synced&&!syncRes.unchanged){
+showToast(`已更新通用指令（${cleanIds.length} 条）并自动同步网页面具${dupNames.length?`（正文重复项已防重）`:''}`,'ok');}else{showToast(`已更新通用指令（${cleanIds.length} 条），点「应用并绑定」即可写入平台`,'ok');}
+}else{showToast(`已更新通用指令（${cleanIds.length} 条），点「应用并绑定」即可拼接写入平台`,'ok');}
+renderMainList();},});};});listEl.querySelectorAll('[data-msk-cat-sel]').forEach((sel)=>{enhanceSelectToSearchCombo(sel,{compact:true,placeholder:'搜角色归类...'});sel.onchange=async()=>{const m=state.maskLibrary.find((x)=>x.id===sel.dataset.mskCatSel);if(!m)return;const targetId=String(sel.value||'').trim();const oldRoleId=isRealRoleId(m.roleId)?m.roleId:'';if(targetId===oldRoleId)return;
 let targetLabel='面具暂存处';if(isRealRoleId(targetId)){const hitRole=state.roles.find((r)=>r.id===targetId);targetLabel=hitRole?getRoleDisplayName(hitRole):(sel.options[sel.selectedIndex]?.textContent?.replace(/（当前对话）$/,'')||`角色 ${targetId.slice(0,8)}`);}
 let unboundOld=false;if(oldRoleId&&state.maskBindings[oldRoleId]===m.id){delete state.maskBindings[oldRoleId];unboundOld=true;}
 m.roleId=isRealRoleId(targetId)?targetId:'';m.roleName=isRealRoleId(targetId)?targetLabel:'';m.updatedAt=Date.now();const destGrpKey=m.roleId||MASK_GROUP_UNCLASSIFIED;state.maskExpandedGroups.clear();state.maskExpandedGroups.add(destGrpKey);await saveMaskDataNow();showToast(`已将「${getMaskDisplayTitle(m)}」移至「${targetLabel}」${unboundOld?'（已解除原角色绑定）':''}`,'ok');renderMainList();
 };});listEl.querySelectorAll('[data-msk-apply]').forEach((btn)=>{btn.onclick=()=>{const m=state.maskLibrary.find((x)=>x.id===btn.dataset.mskApply);if(m){clearPsUnreadMaskId(m.id);void applyLocalMaskToCharacter(m,{isAuto:false});}
 };});listEl.querySelectorAll('[data-msk-edit]').forEach((btn)=>{btn.onclick=()=>{const m=state.maskLibrary.find((x)=>x.id===btn.dataset.mskEdit);if(m)openMaskEditorModal(m);};});listEl.querySelectorAll('[data-msk-share]').forEach((btn)=>{btn.onclick=()=>{const m=state.maskLibrary.find((x)=>x.id===btn.dataset.mskShare);if(m)void saveMaskAsSharedMaster(m);};});
-listEl.querySelectorAll('[data-msk-clone]').forEach((btn)=>{btn.onclick=async()=>{const m=state.maskLibrary.find((x)=>x.id===btn.dataset.mskClone);if(!m)return;const baseTitle=getMaskDisplayTitle(m).replace(/（副本）$/,'').trim();const isPlainOrig=isMaskPlainMode(m);const cloned=normalizeLocalMaskRecord({id:makeMaskUid('msk'),editMode:isPlainOrig?'plain':'assembled',roleId:'',roleName:'',sourceMaskId:'',lastSyncedHash:'',remark:`${baseTitle}（副本）`.slice(0,2000),maskName:m.maskName||'',gender:m.gender||'',userDesc:isPlainOrig?stripPlainMaskMemorySection(m.userDesc,m.memoryHeader,m.plainMemoryEndTag):(m.userDesc||''),memoryHeader:m.memoryHeader||DEFAULT_MASK_MEMORY_HEADER,memoryText:'',memoryEndTag:'',plainMemoryEndTag:normalizePlainMemoryEndTag(m.plainMemoryEndTag),directiveId:isPlainOrig?'':(m.directiveId||''),sepMode:isPlainOrig?'newline':(m.sepMode||'newline'),favorite:m.favorite||'',command:m.command||'',memBlockNames:'',attachMemCmd:false,memCmdOptOut:false,updatedAt:Date.now(),});
+listEl.querySelectorAll('[data-msk-clone]').forEach((btn)=>{btn.onclick=async()=>{const m=state.maskLibrary.find((x)=>x.id===btn.dataset.mskClone);if(!m)return;const baseTitle=getMaskDisplayTitle(m).replace(/（副本）$/,'').trim();const isPlainOrig=isMaskPlainMode(m);const cloned=normalizeLocalMaskRecord({id:makeMaskUid('msk'),editMode:isPlainOrig?'plain':'assembled',roleId:'',roleName:'',sourceMaskId:'',lastSyncedHash:'',remark:`${baseTitle}（副本）`.slice(0,2000),maskName:m.maskName||'',gender:m.gender||'',userDesc:isPlainOrig?stripPlainMaskMemorySection(m.userDesc,m.memoryHeader,m.plainMemoryEndTag):(m.userDesc||''),memoryHeader:m.memoryHeader||DEFAULT_MASK_MEMORY_HEADER,memoryText:'',memoryEndTag:'',plainMemoryEndTag:normalizePlainMemoryEndTag(m.plainMemoryEndTag),directiveId:isPlainOrig?'':(getMaskDirectiveIds(m)[0]||''),directiveIds:isPlainOrig?[]:getMaskDirectiveIds(m),part3ExtraText:isPlainOrig?'':String(m.part3ExtraText||''),sepMode:isPlainOrig?'newline':(m.sepMode||'newline'),favorite:m.favorite||'',command:m.command||'',memBlockNames:'',attachMemCmd:false,memCmdOptOut:false,updatedAt:Date.now(),});
 state.maskLibrary.unshift(cloned);state.maskExpandedGroups.clear();state.maskExpandedGroups.add(MASK_GROUP_UNCLASSIFIED);maskDataLoaded=true;await saveMaskDataNow();showToast(`已复制「${getMaskDisplayTitle(cloned)}」到「面具暂存处」（已自动清空记忆区域）`,'ok');renderMainList();};});listEl.querySelectorAll('[data-msk-unbind]').forEach((btn)=>{btn.onclick=async()=>{const mid=String(btn.dataset.mskUnbind||'');
 const rid=String(btn.dataset.mskUnbindRole||'');const m=state.maskLibrary.find((x)=>x.id===mid);let removed=false;if(rid&&state.maskBindings[rid]===mid){delete state.maskBindings[rid];removed=true;}else{for(const[k,v]of Object.entries(state.maskBindings||{})){if(v===mid){delete state.maskBindings[k];removed=true;}
 }
@@ -7106,6 +7339,24 @@ const STYLE_CSS=`
       padding: 0 6px 6px;
       display: flex; flex-direction: column; gap: 6px;
     }
+    .cmh-mask-empty-fold {
+      border-radius: 13px;
+      border: 1px dashed rgba(164, 188, 220, 0.85);
+      background: rgba(242, 247, 253, 0.65);
+      overflow: hidden;
+    }
+    .cmh-mask-empty-fold-btn {
+      width: 100%; border: 0; background: transparent;
+      padding: 6.5px 11px; font-family: inherit;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 10.5px; font-weight: 750; color: #567399;
+      cursor: pointer; transition: background .14s ease;
+    }
+    .cmh-mask-empty-fold-btn:hover { background: rgba(230, 240, 252, 0.72); color: #3D608C; }
+    .cmh-mask-empty-fold-body {
+      padding: 0 6px 6px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
     .cmh-arch-item.main-sess.focus-highlight {
       border-color: #D47888;
       background: linear-gradient(135deg, #FFF7F8, #FDF9F3);
@@ -7545,6 +7796,14 @@ const STYLE_CSS=`
     .cmh-mask-inline-sel {
       flex: 1 1 auto; min-width: 0; padding: 3.5px 8px; font-size: 10.5px; border-radius: 9px;
     }
+    .cmh-mask-inline-dirbtn {
+      flex: 1; min-width: 0; height: 24px; padding: 0 7px; border-radius: 8px;
+      border: 1px solid rgba(190, 210, 234, 0.9); background: rgba(255, 255, 255, 0.94);
+      color: #3E3431; font-size: 11px; font-weight: 650; font-family: inherit;
+      display: inline-flex; align-items: center; justify-content: space-between; gap: 4px;
+      cursor: pointer; text-align: left;
+    }
+    .cmh-mask-inline-dirbtn:hover { background: #F2F7FE; border-color: #84A9D6; }
     .cmh-mask-switches {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
     }
@@ -9844,11 +10103,21 @@ const PV_PORTAL_CSS=`
     #cmh-pv-portal .cmh-mask-io-title { font-size: 12px; font-weight: 800; color: #3E3431; }
     #cmh-pv-portal .cmh-mask-io-desc { font-size: 10.5px; color: #677A8F; line-height: 1.48; }
     #cmh-pv-portal .cmh-mask-desc-box {
+      position: relative; margin-top: 8px;
       width: 100%; max-width: 100%; min-width: 0;
-      padding: 9px 10px; border-radius: 14px;
+      padding: 13px 10px 9px; border-radius: 14px;
       background: linear-gradient(160deg, rgba(238, 244, 252, 0.78), rgba(255, 255, 255, 0.88));
       border: 1px solid rgba(186, 208, 234, 0.80);
       display: flex; flex-direction: column; gap: 8px;
+    }
+    #cmh-pv-portal .cmh-mask-desc-tok-pill {
+      position: absolute; top: -10px; right: 12px; z-index: 2;
+      padding: 1.5px 9px; border-radius: 999px;
+      background: linear-gradient(135deg, #88AEE2, #6D96D2);
+      color: #FFFFFF; font-size: 10px; font-weight: 800; line-height: 1.38;
+      border: 1.5px solid rgba(255, 255, 255, 0.96);
+      box-shadow: 0 2px 7px rgba(84, 120, 174, 0.28);
+      pointer-events: none; white-space: nowrap; letter-spacing: 0.1px;
     }
     #cmh-pv-portal .cmh-mf-row-head {
       display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap;
@@ -9906,6 +10175,16 @@ const PV_PORTAL_CSS=`
     }
     #cmh-pv-portal .cmh-part-tag.is-dir {
       color: #6B5B9A; background: #EFEBF8; border-color: rgba(196, 184, 228, 0.85);
+    }
+    #cmh-pv-portal .cmh-part-tag.is-sep {
+      color: #8A6533; background: #FBF3E4; border-color: rgba(226, 198, 152, 0.85);
+      flex: 0 0 auto; white-space: nowrap;
+    }
+    #cmh-pv-portal .cmh-mask-sep-bar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 8px; border-radius: 10px;
+      background: rgba(246, 250, 255, 0.86);
+      border: 1px dashed rgba(182, 206, 234, 0.85);
     }
     #cmh-pv-portal .cmh-expand-dialog {
       width: min(740px, 96vw) !important;
@@ -10602,7 +10881,7 @@ const PV_PORTAL_CSS=`
     #cmh-pv-portal .cmh-clue-unlocked:hover { background: rgba(196, 232, 212, 0.68); }
     #cmh-pv-portal .cmh-clue-pop {
       position: fixed; z-index: 2147483647;
-      width: min(300px, calc(100vw - 20px)); box-sizing: border-box;
+      width: min(308px, calc(100vw - 20px)); box-sizing: border-box;
       padding: 9px 11px; border-radius: 13px;
       background: rgba(255, 255, 255, 0.98);
       border: 1.2px solid rgba(146, 184, 230, 0.92);
@@ -10610,6 +10889,118 @@ const PV_PORTAL_CSS=`
       display: flex; flex-direction: column; gap: 7px;
       animation: cmhCluePopIn .14s ease-out;
     }
+    #cmh-pv-portal .cmh-clue-pop.is-docked {
+      left: 10px !important; right: 10px !important; top: auto !important;
+      bottom: max(12px, env(safe-area-inset-bottom, 12px)) !important;
+      width: auto; max-width: 520px; margin: 0 auto;
+      border-radius: 15px; padding: 10px 12px;
+      box-shadow: 0 -4px 24px rgba(46, 78, 120, 0.22), 0 10px 28px rgba(46, 78, 120, 0.24);
+    }
+    #cmh-pv-portal .cmh-mdir-pick-btn {
+      width: 100%; box-sizing: border-box; min-height: 30px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 5px 9px; border-radius: 9px; cursor: pointer; font-family: inherit;
+      background: rgba(255, 255, 255, 0.96); border: 1px solid rgba(190, 210, 234, 0.92);
+      color: #3E3431; font-size: 11.5px; font-weight: 650; text-align: left;
+      transition: border-color .14s ease, background .14s ease;
+    }
+    #cmh-pv-portal .cmh-mdir-pick-btn:hover { background: #F5F9FE; border-color: #84A9D6; }
+    #cmh-pv-portal .cmh-mdir-pick-btn > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    #cmh-pv-portal .cmh-mdir-chosen-chips {
+      display: flex; flex-wrap: wrap; gap: 5px;
+    }
+    #cmh-pv-portal .cmh-mdir-chosen-chips[hidden] { display: none !important; }
+    #cmh-pv-portal .cmh-mdir-chosen-chip {
+      display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+      padding: 3.5px 7px 3.5px 6px; border-radius: 999px;
+      background: #EDF5FF; border: 1px solid rgba(146, 184, 230, 0.85);
+      font-size: 10.5px; font-weight: 700; color: #355E91;
+      cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none;
+      transition: transform .12s ease, opacity .12s ease, border-color .12s ease, box-shadow .12s ease;
+    }
+    #cmh-pv-portal .cmh-mdir-chosen-chip.is-ext {
+      background: #F4F0FC; border-color: rgba(186, 172, 224, 0.88); color: #564587;
+    }
+    #cmh-pv-portal .cmh-mdir-chosen-chip.is-ext .cmh-mdir-idx { background: #8A76C2; }
+    #cmh-pv-portal .cmh-mdir-chosen-chip:active { cursor: grabbing; }
+    #cmh-pv-portal .cmh-mdir-chosen-chip.is-dragging { opacity: 0.35; transform: scale(0.96); }
+    #cmh-pv-portal .cmh-mdir-chosen-chip.is-drag-over {
+      border-color: #4A82C4; box-shadow: 0 0 0 2px rgba(74, 130, 196, 0.28); transform: scale(1.03);
+    }
+    #cmh-pv-portal .cmh-mdir-drag-ghost {
+      position: fixed; z-index: 2147483647; pointer-events: none;
+      opacity: 0.94; transform: scale(1.05);
+      box-shadow: 0 8px 20px rgba(46, 78, 120, 0.28);
+    }
+    #cmh-pv-portal .cmh-mdir-grip {
+      font-size: 10px; letter-spacing: -1px; opacity: 0.55; line-height: 1;
+    }
+    #cmh-pv-portal .cmh-mdir-idx {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 15px; height: 15px; border-radius: 50%; flex: 0 0 15px;
+      background: #6E9DD4; color: #FFFFFF; font-size: 9.5px; font-weight: 800;
+    }
+    #cmh-pv-portal .cmh-mdir-chip-txt {
+      max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    #cmh-pv-portal .cmh-mdir-chip-act {
+      border: 0; background: transparent; padding: 0 2px; cursor: pointer; font-family: inherit;
+      color: #5378A6; font-size: 11px; font-weight: 800; line-height: 1;
+    }
+    #cmh-pv-portal .cmh-mdir-chip-act.is-del { color: #C25567; font-size: 13px; }
+    #cmh-pv-portal .cmh-mdir-grp-box {
+      border: 1px solid rgba(202, 218, 238, 0.85); border-radius: 10px;
+      background: rgba(248, 251, 255, 0.92); overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    #cmh-pv-portal .cmh-mdir-grp-box.is-open { border-color: rgba(154, 186, 226, 0.92); }
+    #cmh-pv-portal .cmh-mdir-grp-btn {
+      width: 100%; box-sizing: border-box; border: 0; margin: 0;
+      padding: 6.5px 9px; background: transparent; cursor: pointer; font-family: inherit;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 11px; font-weight: 800; color: #3A5A82; text-align: left;
+    }
+    #cmh-pv-portal .cmh-mdir-grp-btn:hover { background: rgba(235, 244, 255, 0.72); }
+    #cmh-pv-portal .cmh-mdir-grp-chev { font-size: 10px; opacity: 0.78; width: 10px; flex: 0 0 10px; }
+    #cmh-pv-portal .cmh-mdir-grp-cnt {
+      font-size: 9.5px; font-weight: 700; color: #6E84A0;
+      background: rgba(226, 238, 252, 0.85); border-radius: 999px; padding: 0.5px 6px;
+    }
+    #cmh-pv-portal .cmh-mdir-grp-sel {
+      font-size: 9.5px; font-weight: 800; color: #FFFFFF;
+      background: #6D9AD2; border-radius: 999px; padding: 1px 7px; flex: 0 0 auto;
+    }
+    #cmh-pv-portal .cmh-mdir-grp-body {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 5px 6px 6px; border-top: 1px dashed rgba(196, 214, 236, 0.78);
+      background: rgba(255, 255, 255, 0.88);
+    }
+    #cmh-pv-portal .cmh-mdir-tabs {
+      display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px;
+    }
+    #cmh-pv-portal .cmh-mdir-tab {
+      border: 1px solid rgba(190, 210, 234, 0.88); background: rgba(246, 250, 255, 0.92);
+      color: #557295; font-size: 11.5px; font-weight: 750; padding: 6px 8px;
+      border-radius: 10px; cursor: pointer; font-family: inherit; transition: all .14s ease;
+    }
+    #cmh-pv-portal .cmh-mdir-tab.is-active {
+      background: linear-gradient(135deg, #86B2E2, #6492C9); color: #FFFFFF; border-color: transparent;
+      box-shadow: 0 3px 9px rgba(96, 140, 198, 0.24);
+    }
+    #cmh-pv-portal .cmh-mdir-pick-list {
+      max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
+      padding: 2px 2px 2px 0;
+    }
+    #cmh-pv-portal .cmh-mdir-grp-head {
+      font-size: 10px; font-weight: 800; color: #537297; padding: 3px 4px 1px;
+    }
+    #cmh-pv-portal .cmh-mdir-pick-row {
+      display: flex; align-items: flex-start; gap: 7px; padding: 6px 8px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.94); border: 1px solid rgba(202, 218, 238, 0.85);
+      cursor: pointer; transition: background .13s ease, border-color .13s ease;
+    }
+    #cmh-pv-portal .cmh-mdir-pick-row:hover { background: #F4F9FF; border-color: #96B8E0; }
+    #cmh-pv-portal .cmh-mdir-pick-row.is-checked { background: #EBF4FF; border-color: #6E9DD4; }
     @keyframes cmhCluePopIn {
       from { opacity: 0; transform: translateY(4px) scale(0.97); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -11436,7 +11827,7 @@ const PV_PORTAL_CSS=`
       #cmh-pv-portal .cmh-pvp-mask { padding: 8px; }
       #cmh-pv-portal .cmh-pvp-dialog { padding: 11px; border-radius: 18px; max-height: 92dvh; }
       #cmh-pv-portal .cmh-mask-form-scroll { max-height: 70dvh; padding-right: 0; }
-      #cmh-pv-portal .cmh-mask-desc-box { padding: 8px; }
+      #cmh-pv-portal .cmh-mask-desc-box { padding: 13px 8px 8px; }
       #cmh-pv-portal .cmh-mask-dir-grid { grid-template-columns: minmax(0, 1fr) minmax(112px, 144px); }
       #cmh-pv-portal .cmh-mask-sep-wrap .cmh-pvp-select { font-size: 10px; padding: 4.5px 5px; }
     }
@@ -12904,9 +13295,9 @@ listEl.innerHTML=`
                 </div>
                 <div class="cmh-roles-hero-desc">面具管理、复制，支持完整和拼接双模式</div>
               </button>
-              <div class="cmh-home-sync-tile cmh-home-mem-tile ${getMemoryConfig().enabled?'is-tool-on':''}" role="button" tabindex="0" data-go="memory" title="点击进入归档工具 / 记忆区设置；下方开关可一键启停聊天页挂件">
+              <div class="cmh-home-sync-tile cmh-home-mem-tile ${getMemoryConfig().enabled?'is-tool-on':''}" role="button" tabindex="0" data-go="memory" title="点击进入记忆区设置；下方开关启停聊天页小月亮">
                 <div class="cmh-home-sync-ico">${ico('miniMoon')}</div>
-                <div class="cmh-home-sync-lbl">${isRoleNativeMemoryMode(getCurrentChattingRoleId())?'归档工具':'记忆区'}</div>
+                <div class="cmh-home-sync-lbl">记忆区</div>
                 <button type="button" class="cmh-mini-switch ${getMemoryConfig().enabled?'is-on':''}" id="cmh-home-mem-switch" aria-pressed="${getMemoryConfig().enabled?'true':'false'}" title="${getMemoryConfig().enabled?'已开启（点击关闭）':'已关闭（点击开启）'}">
                   <span class="cmh-mini-switch-knob"></span>
                 </button>
@@ -17589,12 +17980,20 @@ gMenu.hidden=true;}
 });gInp?.addEventListener('input',()=>{renderGroupMenu(gInp.value);if(gMenu)gMenu.hidden=false;});mask.addEventListener('click',(e)=>{if(gMenu&&!gMenu.hidden&&!comboBox?.contains(e.target)){gMenu.hidden=true;}
 if(e.target===mask)mask.remove();});mask.querySelector('#ex-ed-expand')?.addEventListener('click',()=>{openExpandedTextModal({title:`放大编辑 · ${rInp?.value?.trim()||`${typeLabel}正文`}`,initialValue:cTa?.value||'',placeholder:cTa?.placeholder||'',counterMode:'token',onApply:(val)=>{if(cTa)cTa.value=val;},});});mask.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>mask.remove();});
 saveBtn?.addEventListener('click',async()=>{const content=String(cTa?.value||'').replace(/\r\n/g,'\n').trim();if(!content){showPortalToast(`请填写${typeLabel}正文`,1800,false);cTa?.focus();return;}
-const group=normalizeExtrasGroupName(gInp?.value);const remark=String(rInp?.value||'').replace(/\r\n/g,'\n').trim().slice(0,48);const list=getExtrasListByKind(kind).slice();if(existingItem){const hit=list.find((x)=>x.id===existingItem.id);if(hit){hit.group=group;hit.remark=remark;hit.content=content;hit.updatedAt=Date.now();}
+const group=normalizeExtrasGroupName(gInp?.value);const remark=String(rInp?.value||'').replace(/\r\n/g,'\n').trim().slice(0,48);const linkedExtKey=(!isStory&&existingItem)?`ext:${existingItem.id}`:'';const linkedMasksBefore=linkedExtKey
+?(state.maskLibrary||[])
+.filter((m)=>maskHasDirectiveId(m,linkedExtKey)&&m.sourceMaskId)
+.map((m)=>({mask:m,prevHash:m.lastSyncedHash||computeMaskPayloadHash(assembleMaskPayload(m))}))
+:[];const list=getExtrasListByKind(kind).slice();if(existingItem){const hit=list.find((x)=>x.id===existingItem.id);if(hit){hit.group=group;hit.remark=remark;hit.content=content;hit.updatedAt=Date.now();}
 }else{list.unshift({id:makeMaskUid(isStory?'es':'qc'),group,remark,content,updatedAt:Date.now(),});}
 setExtrasListByKind(kind,list);if(group){const gArr=Array.isArray(state.extrasGroups?.[kind])?state.extrasGroups[kind]:[];if(!gArr.includes(group)){state.extrasGroups={...state.extrasGroups,[kind]:[...gArr,group],cmdInit:true,storyInit:true};}
 }
-await saveExtrasHubDataNow();mask.remove();const dispName=remark||content.replace(/\s+/g,' ').slice(0,14);showPortalToast(existingItem?`已保存「${dispName}」`:`已新增「${dispName}」`,1800,false);if(typeof onSaved==='function')onSaved();if(uiReady&&(state.view==='extras'||state.view==='home'))renderMainList();refreshMoonQuickToolsIfOpen();});setTimeout(()=>{(existingItem?cTa:rInp)?.focus();},30);
+await saveExtrasHubDataNow();mask.remove();let syncedMaskCnt=0;if(linkedMasksBefore.length){for(const item of linkedMasksBefore){const r=await syncUpdatedLocalMaskToSiteIfPresent(item.mask,item.prevHash);if(r.synced&&!r.unchanged)syncedMaskCnt++;}
 }
+const dispName=remark||content.replace(/\s+/g,' ').slice(0,14);showPortalToast(existingItem
+?`已保存「${dispName}」${syncedMaskCnt?`（已同步更新 ${syncedMaskCnt} 个面具）`:''}`
+:`已新增「${dispName}」`,2000,false
+);if(typeof onSaved==='function')onSaved();if(uiReady&&(state.view==='extras'||state.view==='home'))renderMainList();refreshMoonQuickToolsIfOpen();});setTimeout(()=>{(existingItem?cTa:rInp)?.focus();},30);}
 function openExtrasGroupManagerModal(kind='cmd',onChanged=null){const isStory=kind==='story';const typeLabel=isStory?'番外库':'指令库';const portal=ensurePreviewPortal();portal.querySelector('.cmh-pvp-mask.extras-grp-mask')?.remove();const mask=document.createElement('div');mask.className='cmh-pvp-mask extras-grp-mask';mask.style.zIndex='2147483647';const renderBody=()=>{
 const groups=getExtrasAllGroups(kind);const list=getExtrasListByKind(kind);const rowsHtml=groups.length
 ?groups.map((g)=>{const cnt=list.filter((x)=>{const xg=normalizeExtrasGroupName(x.group);return xg===g||(!xg&&g===EXTRAS_DEFAULT_GROUP);}).length;return`
@@ -17801,7 +18200,10 @@ listEl.querySelectorAll('[data-ex-new-in]').forEach((b)=>{b.onclick=(e)=>{e.stop
 else extrasRuntime.homeCollapsedGroups.add(gk);renderExtrasHubView();};});listEl.querySelectorAll('[data-ex-copy]').forEach((b)=>{b.onclick=async()=>{const item=allItems.find((x)=>x.id===b.dataset.exCopy);if(!item)return;const ok=await copyToClipboard(item.content);showToast(ok?`已复制「${getExtrasItemDisplayLabel(item,14)}」`:'复制失败',ok?'ok':'err');};});listEl.querySelectorAll('[data-ex-fill]').forEach((b)=>{
 b.onclick=()=>{const item=allItems.find((x)=>x.id===b.dataset.exFill);if(item){if(panel)panel.hidden=true;void fillExtraStoryIntoChatInput(item,true);}
 };});listEl.querySelectorAll('[data-ex-edit]').forEach((b)=>{b.onclick=()=>{const item=allItems.find((x)=>x.id===b.dataset.exEdit);if(item)openExtrasItemEditorModal(kind,item);};});listEl.querySelectorAll('[data-ex-del]').forEach((b)=>{b.onclick=async()=>{const item=allItems.find((x)=>x.id===b.dataset.exDel);if(!item)return;const dispName=getExtrasItemDisplayLabel(item,18);
-if(!W.confirm(`确认删除${typeLabel}「${dispName}」吗？`))return;setExtrasListByKind(kind,allItems.filter((x)=>x.id!==item.id));extrasRuntime.onceIds.delete(item.id);extrasRuntime.longIds.delete(item.id);await saveExtrasHubDataNow();showToast(`已删除「${dispName}」`,'ok');renderExtrasHubView();refreshMoonQuickToolsIfOpen();};});}
+if(!W.confirm(`确认删除${typeLabel}「${dispName}」吗？`))return;setExtrasListByKind(kind,allItems.filter((x)=>x.id!==item.id));extrasRuntime.onceIds.delete(item.id);extrasRuntime.longIds.delete(item.id);if(!isStory){const extKey=`ext:${item.id}`;let maskTouched=false;for(const mList of[state.maskLibrary||[],state.maskSharedLibrary||[]]){mList.forEach((m)=>{if(!m||!maskHasDirectiveId(m,extKey))return;
+const nextIds=getMaskDirectiveIds(m).filter((id)=>id!==extKey);m.directiveIds=nextIds;m.directiveId=nextIds[0]||'';maskTouched=true;});}
+if(maskTouched)await saveMaskDataNow();}
+await saveExtrasHubDataNow();showToast(`已删除「${dispName}」`,'ok');renderExtrasHubView();refreshMoonQuickToolsIfOpen();};});}
 function renderMoonPanelModelViewInner(containerEl){if(!containerEl)return;const rid=getCurrentChattingRoleId();const cur=resolveCurrentChatModelInfo();const pref=state.gemPreference;const bf=mmRuntime.panelModelBilling||'all';const stLabel=cur?mmGetStatusLabel(cur.item.stabilityStatus):'检测中';const stKind=cur?cur.statusKind:'ok';const curShort=cur?cur.shortName:'未检测到模型';
 const curSub=cur
 ?`${cur.item.isDirect?'直连':'按次'}${cur.item.priceText?` · ${cur.item.priceText}`:''} · ${stLabel}`
@@ -18553,13 +18955,14 @@ seenDir.set(fp,id);}else{const prev=dirPack.items[prevId];if((Number(item.update
 }
 }
 }
-const psIsRealRole=(rid)=>{const s=String(rid||'').trim();return Boolean(s&&s!=='__unclassified__'&&s!=='__general__'&&s!=='__shared__');};const psMaskCoreFp=(m)=>[String(m.editMode||'').trim(),String(m.maskName||'').trim(),String(m.remark||'').trim(),String(m.gender||'').trim(),String(m.userDesc||'').trim(),String(m.memoryHeader||'').trim(),String(m.memoryText||'').trim(),String(m.directiveId||'').trim(),String(m.sepMode||'').trim(),String(m.favorite||'').trim(),JSON.stringify(normalizeHiddenClues(m.hiddenClues).map((c)=>[c.field,c.orig,c.maskText,c.remark||'',c.unlocked?1:0])),String(m.command||'').trim(),String(m.memBlockNames||'').trim(),m.attachMemCmd?'1':'0',].join('\u001f');
+const psIsRealRole=(rid)=>{const s=String(rid||'').trim();return Boolean(s&&s!=='__unclassified__'&&s!=='__general__'&&s!=='__shared__');};const psMaskCoreFp=(m)=>[String(m.editMode||'').trim(),String(m.maskName||'').trim(),String(m.remark||'').trim(),String(m.gender||'').trim(),String(m.userDesc||'').trim(),String(m.memoryHeader||'').trim(),String(m.memoryText||'').trim(),getMaskDirectiveIds(m).join(','),String(m.part3ExtraText||'').trim(),String(m.sepMode||'').trim(),String(m.favorite||'').trim(),JSON.stringify(normalizeHiddenClues(m.hiddenClues).map((c)=>[c.field,c.orig,c.maskText,c.remark||'',c.unlocked?1:0])),String(m.command||'').trim(),String(m.memBlockNames||'').trim(),m.attachMemCmd?'1':'0',].join('\u001f');
 const psMaskSameIdentity=(a,b)=>{const aRole=String(a.roleId||'').trim();const bRole=String(b.roleId||'').trim();if(psIsRealRole(aRole)&&psIsRealRole(bRole)&&aRole!==bRole)return{match:false,exact:false};if(psMaskCoreFp(a)===psMaskCoreFp(b))return{match:true,exact:true};const aSrc=String(a.sourceMaskId||'').trim();const bSrc=String(b.sourceMaskId||'').trim();
 if(aSrc&&bSrc&&aSrc===bSrc){const aRem=String(a.remark||a.maskName||'').trim().toLocaleLowerCase('zh-CN');const bRem=String(b.remark||b.maskName||'').trim().toLocaleLowerCase('zh-CN');const aName=String(a.maskName||'').trim().toLocaleLowerCase('zh-CN');const bName=String(b.maskName||'').trim().toLocaleLowerCase('zh-CN');if((aRem&&aRem===bRem)||(aName&&aName===bName))return{match:true,exact:false};
 }
 return{match:false,exact:false};};for(const[sk,pack]of Object.entries(out.stores)){if(pack?.type!=='list'||!pack.items)continue;if(!sk.endsWith('_mask_library_v1')&&sk!=='cmh_global_mask_shared_v1')continue;const bindKey=sk.endsWith('_mask_library_v1')?sk.replace(/_mask_library_v1$/,'_mask_bindings_v1'):'';const bindItems=bindKey&&out.stores[bindKey]?.type==='map'?out.stores[bindKey].items:null;
-const boundIds=new Set(bindItems?Object.values(bindItems).map(String):[]);const maskRemap=Object.create(null);const keptIds=[];for(const[id,item]of Object.entries(pack.items)){if(!item||typeof item!=='object')continue;if(item.directiveId&&dirRemap[item.directiveId])item.directiveId=dirRemap[item.directiveId];let matchedIdx=-1;let matchedExact=false;for(let ki=0;ki<keptIds.length;ki++){
-const prev=pack.items[keptIds[ki]];if(!prev)continue;const res=psMaskSameIdentity(prev,item);if(res.match){matchedIdx=ki;matchedExact=res.exact;break;}
+const boundIds=new Set(bindItems?Object.values(bindItems).map(String):[]);const maskRemap=Object.create(null);const keptIds=[];for(const[id,item]of Object.entries(pack.items)){if(!item||typeof item!=='object')continue;const remappedIds=getMaskDirectiveIds(item).map((did)=>dirRemap[did]||did);if(remappedIds.length||Array.isArray(item.directiveIds)){item.directiveIds=normalizeMaskDirectiveIds(remappedIds);
+item.directiveId=item.directiveIds[0]||'';}
+let matchedIdx=-1;let matchedExact=false;for(let ki=0;ki<keptIds.length;ki++){const prev=pack.items[keptIds[ki]];if(!prev)continue;const res=psMaskSameIdentity(prev,item);if(res.match){matchedIdx=ki;matchedExact=res.exact;break;}
 }
 if(matchedIdx===-1){keptIds.push(id);continue;}
 const dupId=keptIds[matchedIdx];const prev=pack.items[dupId];const curTime=Number(item.updatedAt)||0;const prevTime=Number(prev?.updatedAt)||0;const curHasRole=psIsRealRole(item.roleId)?1:0;const prevHasRole=psIsRealRole(prev?.roleId)?1:0;const keepCur=curTime>prevTime
@@ -18572,7 +18975,7 @@ if(bindItems&&Object.keys(maskRemap).length){for(const[rk,mid]of Object.entries(
 }
 return psClean(out);}
 function psMaskComparableObj(item,isDir=false){if(!item||typeof item!=='object')return item;if(isDir){return{name:String(item.name||'').trim(),content:String(item.content||'').trim()};}
-return{editMode:String(item.editMode||'').trim(),maskName:String(item.maskName||'').trim(),remark:String(item.remark||'').trim(),gender:String(item.gender||'').trim(),userDesc:String(item.userDesc||'').trim(),memoryHeader:String(item.memoryHeader||'').trim(),memoryText:String(item.memoryText||'').trim(),directiveId:String(item.directiveId||'').trim(),sepMode:String(item.sepMode||'').trim(),favorite:String(item.favorite||'').trim(),hiddenClues:normalizeHiddenClues(item.hiddenClues).map((c)=>({f:c.field,o:c.orig,m:c.maskText,r:c.remark||'',u:c.unlocked})),command:String(item.command||'').trim(),memBlockNames:String(item.memBlockNames||'').trim(),attachMemCmd:Boolean(item.attachMemCmd),};
+return{editMode:String(item.editMode||'').trim(),maskName:String(item.maskName||'').trim(),remark:String(item.remark||'').trim(),gender:String(item.gender||'').trim(),userDesc:String(item.userDesc||'').trim(),memoryHeader:String(item.memoryHeader||'').trim(),memoryText:String(item.memoryText||'').trim(),directiveIds:getMaskDirectiveIds(item),part3ExtraText:String(item.part3ExtraText||'').trim(),sepMode:String(item.sepMode||'').trim(),favorite:String(item.favorite||'').trim(),hiddenClues:normalizeHiddenClues(item.hiddenClues).map((c)=>({f:c.field,o:c.orig,m:c.maskText,r:c.remark||'',u:c.unlocked})),command:String(item.command||'').trim(),memBlockNames:String(item.memBlockNames||'').trim(),attachMemCmd:Boolean(item.attachMemCmd),};
 }
 async function psApply(before,after){let refresh=false;const syncedUnreadIds=[];for(const[k,p]of Object.entries(after.stores)){const isDir=k==='cmh_global_mask_directives_v1';const isMask=k==='cmh_global_mask_shared_v1'||k.endsWith('_mask_library_v1');if((!isDir&&!isMask)||p?.type!=='list'||!p.items)continue;const beforeItems=before.stores?.[k]?.type==='list'?(before.stores[k].items||{}):{};
 const beforeCompList=Object.values(beforeItems).map((b)=>psMaskComparableObj(b,isDir));for(const[id,item]of Object.entries(p.items)){if(!item||typeof item!=='object')continue;const afterComp=psMaskComparableObj(item,isDir);const prev=beforeItems[id];if(prev){if(!psEq(psMaskComparableObj(prev,isDir),afterComp))syncedUnreadIds.push(id);}else{if(!beforeCompList.some((bc)=>psEq(bc,afterComp)))syncedUnreadIds.push(id);
